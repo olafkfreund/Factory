@@ -759,3 +759,252 @@ def test_submit_to_test_handoff_preserves_correlation_key_per_surface(
     else:
         _, test_args = next(call for call in mcp_calls if call[0] == "factory_test")
         assert test_args["correlation_key"] == "pf-337-x"
+
+
+def test_acceptance_pilot_dry_run_selects_four_cli_arms(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(socket.socket, "connect", lambda *_: pytest.fail("network call"))
+    assert (
+        run.main(
+            [
+                "--slice",
+                "acceptance-pilot",
+                "--dry-run",
+                "--evidence-root",
+                str(tmp_path),
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr().out
+    assert output.count(": S1") == 4 and "$60" in output
+    assert output.count("freeze independent acceptance design") == 2
+    rows = json.loads(next(tmp_path.glob("*/run.meta.json")).read_text())["journeys"]
+    assert [(row["project"], row["surface"], row["pilot"]["arm"]) for row in rows] == [
+        ("P1", "cli", "current"),
+        ("P1", "cli", "pilot"),
+        ("P5", "cli", "current"),
+        ("P5", "cli", "pilot"),
+    ]
+
+
+def test_live_acceptance_requires_designer_before_preflight(monkeypatch, capsys):
+    monkeypatch.setattr(run, "run_live", lambda *_: pytest.fail("preflight"))
+    with pytest.raises(SystemExit):
+        run.main(["--slice", "acceptance-pilot", "--live"])
+    assert "--designer-checkout and --designer-python" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("arm", "early_stop", "order"),
+    [
+        ("current", False, ["pin", "submit"]),
+        ("pilot", False, ["pin", "design", "submit"]),
+        ("pilot", True, ["pin"]),
+    ],
+)
+def test_pilot_freezes_before_combined_submit(arm, early_stop, order, tmp_path, monkeypatch):
+    calls = []
+    journey = Journey("P5", "cli", "Claude", 1, arm=arm)
+    fake_github = SimpleNamespace(
+        create_repo=lambda name: {"node_id": "R1", "full_name": f"olafkfreund/{name}"},
+        set_topics=lambda *_: None,
+        push_starter=lambda *_: None,
+        protect_main=lambda *_: None,
+        create_issue=lambda *_: {"number": 1},
+    )
+    fake_services = SimpleNamespace(
+        read_resource=lambda _service, kind, identity: {
+            "key" if kind == "card" else "id": identity
+        },
+        enable_pr_endgame=lambda *_: None,
+        register_cf_repository=lambda *_: {"id": 7},
+        create_card=lambda *_: {"key": tmp_path.name},
+        rejected_session=lambda *_: {"id": "rejected"} if early_stop else None,
+    )
+    guard = _fake_guard()
+    ops = stages.LiveOperations(journey, guard, fake_services, fake_github, tmp_path)
+    monkeypatch.setattr(ops, "onboard", lambda *_: {"id": "project"})
+    monkeypatch.setattr(ops, "pin_fixture", lambda: calls.append("pin"))
+    monkeypatch.setattr(ops, "design", lambda _: calls.append("design"))
+    monkeypatch.setattr(
+        ops,
+        "submit",
+        lambda *_: calls.append("submit") or {"session_id": "s1", "correlation_key": "pf-s1"},
+    )
+    built = stages.build(journey, guard, ops, tmp_path.name)
+    built["S1"](999, lambda *_: None)
+    result = built["S2"](999, lambda *_: None)
+    assert calls == order
+    assert ops._correlation_key is None
+    if early_stop:
+        assert result == {"session_id": "rejected", "outcome": "rejected"}
+        assert ops.pilot["design"]["status"] == "not_run"
+
+
+def test_p5_requires_a_typed_confirmed_stop_and_skips_later_stages():
+    from scripts.e2e.cost import Budget  # noqa: PLC0415
+
+    journey = Journey("P5", "cli", "Claude", 1, arm="pilot")
+    s1 = {
+        "registered": True,
+        "branch_protection": True,
+        "cards": 1,
+        "projects": dict.fromkeys(("pfactory", "aifactory", "tfactory"), 1),
+    }
+    generic = {"needs_you": True, "review_findings": 4}
+    row = {
+        "status": "rejected",
+        "review": {
+            "readiness": {
+                "results": [
+                    {
+                        "check_id": "criteria-self-consistent",
+                        "status": "fail",
+                        "evidence": {
+                            "contradictions": [{"criterion": "AC#3", "relation_from": "AC#2"}]
+                        },
+                    }
+                ]
+            }
+        },
+    }
+    finding = services.Services.contradiction("S2", row)
+    processed = {**row, "status": "processed"}
+    assert services.Services.contradiction("S2", processed) is None
+    row["review"]["readiness"]["results"][0]["hard"] = True
+    assert services.Services.contradiction("S2", processed) == finding
+    assert finding["criterion_ids"] == ["AC-2", "AC-3"]
+    stages_by_name = {
+        "S1": lambda *_: s1,
+        "S2": lambda *_: generic,
+        "S3": lambda *_: pytest.fail("dispatched after P5 stop"),
+    }
+    with pytest.raises(AssertionError, match="without an independently confirmed contradiction"):
+        journey.run(stages_by_name, Budget(_fake_guard()), "rejected", readback=lambda _, row: row)
+    result = journey.run(
+        stages_by_name,
+        Budget(_fake_guard()),
+        "confirmed",
+        readback=lambda stage, row: row
+        if stage == "S1"
+        else {**row, "contradiction": finding, "no_merge": True},
+    )
+    assert result["stop_stage"] == "S2" and result["expected_stop"]
+    assert {result["stage_results"][stage]["status"] for stage in ("S3", "S4", "S5", "X")} == {
+        "not_run",
+    }
+
+
+def test_pilot_cost_snapshots_deduplicate_events_and_producer_totals(tmp_path):
+    from scripts.e2e.cost import CumulativeUsage  # noqa: PLC0415
+
+    ops = stages.LiveOperations(
+        Journey("P1", "cli", "Claude", 1, arm="pilot"),
+        _fake_guard(),
+        None,
+        None,
+        tmp_path,
+    )
+    ops._correlation_key = "exact-key"
+
+    def event(task, cost, *, key="exact-key", phase="test"):
+        return {
+            "task_id": task,
+            "service": "tfactory",
+            "correlation_key": key,
+            "usage": {"cost_usd": cost},
+            "phase": phase,
+        }
+
+    item = {
+        "correlation_key": "exact-key",
+        "tfactory": {"task_id": "tf:t/verify", "usage": {"cost_usd": 2.0}},
+        "timeline": [
+            event("t:handoff", 0.5),
+            event("t:handoff", 1.0),
+            event("t:handoff", 1.0),
+            event("verify", 2.0),
+            event("other:verify", 90),
+            event("t:verify", 75, key="other"),
+            event("t:verify", 30, phase="worker"),
+        ],
+    }
+    costs = ops.observed_usage(item, "tfactory", {"t:handoff", "t:verify"})
+    assert costs == {"cost_usd": 3}
+    usage = CumulativeUsage()
+    usage.observe({"aifactory": 4, "tfactory": costs["cost_usd"]})
+    usage.observe({"aifactory": 6, "tfactory": 2, "design": 1})
+    assert usage.total == 10
+
+
+def test_pilot_report_ingests_actual_runner_metadata_and_missing_terminal(tmp_path):
+    ops = stages.LiveOperations(
+        Journey("P1", "cli", "Claude", 1, arm="pilot"),
+        _fake_guard(),
+        None,
+        None,
+        tmp_path,
+    )
+    ops._correlation_key = "exact-key"
+    ops._task_id = "a:build"
+    ops._registered_tf = {"t:verify"}
+    ops.pilot = {
+        "session_id": "p1",
+        "post_merge_spec": "t:verify",
+        "hidden_green": True,
+        "aif_usage": {"turns": 0, "totalTokens": 0, "totalCostUsd": 0},
+        "workitem_observed": {
+            "correlation_key": "exact-key",
+            "timeline": [
+                {
+                    "correlation_key": "exact-key",
+                    "service": "tfactory",
+                    "task_id": "t:verify",
+                    "status": "running",
+                },
+                {
+                    "correlation_key": "other",
+                    "service": "tfactory",
+                    "task_id": "t:verify",
+                    "status": "triaged",
+                },
+            ],
+        },
+        "verification": {
+            "traceability": [
+                {
+                    "ac_id": "AC-1",
+                    "tests": [],
+                    "status": "not_run",
+                    "val_level": "VAL-0",
+                    "reason": "uncovered",
+                }
+            ],
+        },
+    }
+    row = {"project": "P1", "status": "passed", "stage_results": {"X": {"cost_reconciled": True}}}
+    row.update(run.pilot_fields(ops, row, {}, 0.5, "card"))
+    arm = run.pilot_summary([row])["pairs"]["P1"]["arms"]["pilot"]
+    assert arm["uncovered_criteria"] == ["AC-1"]
+    assert arm["observed_subtotal_reconciled"] is True
+    assert not arm["usage_complete"] and not arm["terminal_events_present"]
+    assert row["pilot"]["usage"]["aifactory"]["status"] == "missing"
+
+
+def test_control_traceability_keeps_tfactory_criterion_ids():
+    rows = [
+        {
+            "ac_id": "AC#2",
+            "text": "Formatting",
+            "status": "verified",
+            "tests": [{"test_id": "format"}],
+        },
+        {"ac_id": "AC#3", "text": "Exit codes", "status": "flagged_only", "tests": []},
+    ]
+    trace = run.normal_traceability(rows)
+
+    assert [(row["ac_id"], row["status"]) for row in trace] == [
+        ("AC#2", "passed"),
+        ("AC#3", "not_run"),
+    ]
+    assert trace[1]["reason"]

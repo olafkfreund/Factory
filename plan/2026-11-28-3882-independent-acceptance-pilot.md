@@ -53,3 +53,9 @@ The agy review used Gemini 4 Neon Medium and the approved spec, draft plan, and 
 - Confirmed the design record cannot contain the future merge SHA. Step 2 now defines when each record is frozen and how the runner binds to them.
 - The review could not verify SDK isolation from the provided excerpt. Step 1 now requires isolation in the actual SDK options and an explicit test. Runtime isolation is still an implementation check.
 - Confirmed the revision pins were under-specified and the PFactory-first stop is a defensive case on the combined CLI path. Steps 3 and 4 clarify both.
+
+## Implementation review
+
+- Codex implemented the designer, runner and guarded journeys. The designer uses the existing Claude SDK client and bounded call with a small result collector, since the normal session adds project logging and persistence. Antigravity implemented the report and evidence filtering. The manager connected and verified the integrated result.
+- The cross-provider results review identified incorrect classification of quality failures, missing-cost handling, incomplete negative-stop telemetry and role comparison gaps. The integrated code preserves quality failures for comparison, records unmeasured cost explicitly, distinguishes unrun events, and checks runtime receipts even when a role ran in only one arm. The TFactory control-arm fidelity rows keep the service's derived criterion IDs distinct from the pilot's approved spec IDs.
+- The cross-provider safety review timed out on both attempts. Local verification covers the restricted designer configuration, real bubblewrap controls, stale bindings and detached Job stop refusal. The live slice remains the check of provider behavior and service receipts.
