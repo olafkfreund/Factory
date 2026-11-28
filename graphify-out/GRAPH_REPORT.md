@@ -1,7 +1,7 @@
 # Graph Report - pilot  (2026-11-28)
 
 ## Corpus Check
-- 933 files · ~1,748,129 words
+- 933 files · ~1,748,280 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 29 file(s) not represented in the graph (top: (none) 9, .toml 6, .css 3)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `af61ab46`
+- Built from commit: `47c5fbb9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2119,13 +2119,13 @@ Nodes (4): Plan: vatcalc UK invoice VAT and total quote calculator, Rollback, St
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `PARR seam regression reusable workflow` connect `Agent-Skills Manifest contract` to `Parr Regression`, `Security Lint`?**
-  _High betweenness centrality (0.130) - this node is a cross-community bridge._
+  _High betweenness centrality (0.132) - this node is a cross-community bridge._
 - **What connects `AWS_DEFAULT_REGION`, `FRONTEND_URL`, `SCOREBOARD_URL` to the rest of the system?**
   _618 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `GitHub CLI Client` be split into smaller, more focused modules?**
   _Cohesion score 0.024875621890547265 - nodes in this community are weakly interconnected._
 - **Why does `Agent-Skills Manifest contract` connect `Agent-Skills Manifest contract` to `RFC-0002 Task Contract v2`, `RFC-0019 Agent-Native Planning Control Plane`, `Aifactory.Openapi`, `CFactory MCP control plane`, `Pfactory.Openapi`, `Factory Planning Card contract (RFC-0019 Phase 1)`?**
-  _High betweenness centrality (0.130) - this node is a cross-community bridge._
+  _High betweenness centrality (0.132) - this node is a cross-community bridge._
 - **Should `HTTP GitHub Provider Tests` be split into smaller, more focused modules?**
   _Cohesion score 0.04240221529941156 - nodes in this community are weakly interconnected._
 - **Should `github_provider.py` be split into smaller, more focused modules?**

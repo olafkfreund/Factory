@@ -6540,9 +6540,9 @@
     "semantic_hash": ""
   },
   "scripts/e2e/acceptance.py": {
-    "mtime": 1795863690.4685035,
-    "seen": 1795863765.5596669,
-    "ast_hash": "a4bb82e156c62e640f4e41d356384e06",
+    "mtime": 1795873433.242764,
+    "seen": 1795873483.694394,
+    "ast_hash": "9b36bbe2092e2efeed73a9f1232f5cf5",
     "semantic_hash": ""
   },
   "scripts/e2e/cleanup.py": {
@@ -6762,9 +6762,9 @@
     "semantic_hash": ""
   },
   "tests/e2e/unit/test_acceptance.py": {
-    "mtime": 1795863709.0086617,
-    "seen": 1795863765.5652645,
-    "ast_hash": "f2edd6048d3a5081a44dd4de9439f734",
+    "mtime": 1795873414.025639,
+    "seen": 1795873483.6989095,
+    "ast_hash": "d08c514185eb5c81fb759ddf73dcf494",
     "semantic_hash": ""
   },
   "tests/e2e/unit/test_harness.py": {
@@ -6828,9 +6828,9 @@
     "semantic_hash": ""
   },
   "plan/2026-11-28-3882-independent-acceptance-pilot.md": {
-    "mtime": 1795863726.1048734,
-    "seen": 1795863765.5827231,
-    "ast_hash": "3e81437903e74d99d520c12e892cb6b9",
+    "mtime": 1795873433.2488878,
+    "seen": 1795873483.71539,
+    "ast_hash": "03ae8348ff7ffd9a7c6097f84d67339d",
     "semantic_hash": ""
   },
   "spec/2026-11-24-3882-e2e-campaign.md": {
