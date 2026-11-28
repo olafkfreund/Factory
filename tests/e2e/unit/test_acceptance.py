@@ -210,13 +210,29 @@ def test_sandboxed_pytest_reports_real_starter_and_reference(tmp_path):
     )
     operations._bundle.mkdir()
     (operations._bundle / "test_independent.py").write_text(SOURCE)
+    cli_node = "test_cli.py::test_cli_from_scratch"
+    (operations._bundle / "test_cli.py").write_text(
+        "import subprocess, sys\n"
+        "def test_cli_from_scratch(tmp_path):\n"
+        "    result = subprocess.run(\n"
+        "        [sys.executable, '-m', 'wordfreq', '--json'], cwd=tmp_path,\n"
+        "        input='dog DOG', capture_output=True, text=True, check=False,\n"
+        "    )\n"
+        "    assert result.returncode == 0, result.stderr\n"
+        '    assert result.stdout == \'[{"word": "dog", "count": 2}]\\n\'\n'
+    )
+    nodes = [NODE, cli_node]
     work = tmp_path / "fixture"
     shutil.copytree(FIXTURES / "P1" / "starter", work)
-    assert operations._acceptance_tests(work, [NODE], time.monotonic() + 10) == {
+    assert operations._acceptance_tests(work, nodes, time.monotonic() + 10) == {
         NODE: "assertion_failed",
+        cli_node: "assertion_failed",
     }
     shutil.copytree(FIXTURES / "P1" / "reference", work, dirs_exist_ok=True)
-    assert operations._acceptance_tests(work, [NODE], time.monotonic() + 10) == {NODE: "passed"}
+    assert operations._acceptance_tests(work, nodes, time.monotonic() + 10) == {
+        NODE: "passed",
+        cli_node: "passed",
+    }
 
 
 def test_designer_failure_keeps_only_fixed_classification(tmp_path, monkeypatch, request_data):

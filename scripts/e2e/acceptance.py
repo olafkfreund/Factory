@@ -366,6 +366,8 @@ class Results:
         reports.setdefault(item.nodeid, {})[result.when] = outcome
 
 sys.path.insert(0, '/work')
+# Give child Python processes the fixture even when they change directory.
+os.environ['PYTHONPATH'] = '/work'
 with (open(os.devnull, 'w') as quiet, contextlib.redirect_stdout(quiet),
       contextlib.redirect_stderr(quiet)):
     status = pytest.main(
