@@ -10,7 +10,7 @@ author: olafkfreund
 
 TFactory restores terminal verdicts from detached verify Jobs, but CFactory can show a triaged polling status without a terminal TFactory event or usage for the same correlated work item. This makes a successful verification look incomplete and leaves campaign cost totals incomplete.
 
-This happened on the P1 runs documented in #3882. The deployed TFactory configuration enables detached verify Jobs and configures the completion webhook on the web process. A local manifest build from the deployed TFactory revision showed that the detached Job inherits neither the completion webhook setting nor the shared API credential. The job-side notifier requires the webhook setting, and the control-plane restore path restores the status and verdict without a terminal publication step.
+This happened on the P1 runs documented in #3882. The deployed TFactory configuration enables detached verify Jobs and configures the completion webhook on the web process. A local manifest build from the deployed TFactory revision showed that the detached Job inherits neither the completion webhook setting nor the shared API credential. The registered P1 pre-merge and post-merge spec records still have their own nonzero usage, while CFactory has no terminal TFactory events or usage for either correlated item. The job-side notifier requires the webhook setting, and the control-plane restore path restores the status and verdict without a terminal publication step.
 
 CFactory has a second gap once events arrive: it keeps both terminal events in the timeline but uses the latest TFactory usage slice for the rollup. In a local store, two distinct terminal runs with 10 and 20 tokens produced two timeline entries and a 20-token total.
 
