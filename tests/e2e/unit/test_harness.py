@@ -764,9 +764,11 @@ def test_journey_run_happy_deadline_and_p5(guarded):
         stages(True),
         budget,
         "p5",
-        readback=lambda stage, row: row
-        if stage == "S2"
-        else {key: value for key, value in observations[stage].items() if key != "tf_receipts"},
+        readback=lambda stage, row: (
+            row
+            if stage == "S2"
+            else {key: value for key, value in observations[stage].items() if key != "tf_receipts"}
+        ),
     )
     assert p5["expected_stop"] and set(p5["stage_results"]) == {"S1", "S2", "X"}
     with pytest.raises(TimeoutError):

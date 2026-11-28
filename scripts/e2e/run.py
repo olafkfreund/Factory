@@ -203,31 +203,46 @@ def tf_receipts(
             or event.get("status") not in TF_TERMINAL
             or event.get("phase") in {"worker", "worker_progress", "progress"}
             or event.get("worker") is not None
+            or not event.get("id")
             or not event.get("usage")
         ):
             continue
         stamp = event.get("time") or event.get("updated_at")
-        if not stamp:
+        if not isinstance(stamp, str):
             continue
-        when = datetime.fromisoformat(stamp)
+        try:
+            when = datetime.fromisoformat(stamp)
+        except ValueError:
+            continue
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
         if matched_role not in latest or when >= latest[matched_role]:
             latest[matched_role] = when
             receipts[matched_role] = event
-    return {role: event for role, event in receipts.items() if event.get("id")}
+    return receipts
+
+
+def measured_cost(usage: dict[str, Any]) -> float | None:
+    cost = usage.get("cost_usd")
+    if isinstance(cost, int | float) and not isinstance(cost, bool) and 0 <= cost < math.inf:
+        return float(cost)
+    return None
 
 
 def measured(usage: object) -> tuple[int, float] | None:
     if not isinstance(usage, dict):
         return None
-    tokens, cost = usage.get("total_tokens"), usage.get("cost_usd")
-    if (
-        type(tokens) is int
-        and tokens >= 0
-        and isinstance(cost, int | float)
-        and not isinstance(cost, bool)
-        and 0 <= cost < math.inf
-    ):
-        return tokens, float(cost)
+    tokens, cost = usage.get("total_tokens"), measured_cost(usage)
+    if tokens is None:
+        input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
+        if (
+            type(input_tokens) is int
+            and type(output_tokens) is int
+            and min(input_tokens, output_tokens) >= 0
+        ):
+            tokens = input_tokens + output_tokens
+    if type(tokens) is int and tokens >= 0 and cost is not None:
+        return tokens, cost
     return None
 
 
@@ -297,6 +312,7 @@ def observe_p1_x(
     )
     total = measured(token_row)
     aif_rollup = measured((workitem.get("aifactory") or {}).get("usage"))
+    aif_cost = measured_cost(aif)
     pf_usage = (workitem.get("pfactory") or {}).get("usage")
     pf_rollup = measured(pf_usage)
     expected = [*amounts, *(amount for amount in (aif_rollup, pf_rollup) if amount is not None)]
@@ -304,9 +320,9 @@ def observe_p1_x(
     expected_cost = sum(cost for _, cost in expected)
     if (
         aif_rollup is None
-        or measured(aif) is None
+        or aif_cost is None
         or not aif_rollup[1]
-        or abs(aif_rollup[1] - aif["cost_usd"]) > max(aif_rollup[1] * 0.05, 0.01)
+        or abs(aif_rollup[1] - aif_cost) > max(aif_rollup[1] * 0.05, 0.01)
     ):
         mismatches.append("aifactory")
     if pf_usage is not None and pf_rollup is None:

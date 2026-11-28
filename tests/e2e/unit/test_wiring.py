@@ -822,6 +822,11 @@ def test_source_ancestry_compares_in_registered_repo(
     ("case", "missing", "scope_errors", "mismatches"),
     [
         ("both", [], [], []),
+        ("source_components", [], [], []),
+        ("aif_cost_only", [], [], []),
+        ("idless_event", [], [], []),
+        ("malformed_event_time", [], [], []),
+        ("naive_event_time", [], [], []),
         ("late", [], [], []),
         ("after_deadline", ["post_merge"], [], []),
         ("missing", ["post_merge"], [], []),
@@ -893,6 +898,9 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
                 usage["total_tokens"] = 21
             if case == "source_cost":
                 usage["cost_usd"] = 0.3
+            if case == "source_components":
+                usage.pop("total_tokens")
+                usage.update(input_tokens=12, output_tokens=8)
         return {
             "id": identity,
             "spec_id": identity.split(":")[1],
@@ -927,6 +935,8 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
     }
     if case == "foreign_bare_event":
         post_receipt["project_id"] = "other"
+    if case == "naive_event_time":
+        post_receipt["time"] = "2026-11-28T10:03:00"
     calls: list[float] = []
 
     def workitem(key: str) -> dict[str, Any]:
@@ -940,6 +950,10 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
             timeline.append(post_receipt)
         if case not in {"missing", "after_deadline"} and (case != "late" or tick >= 1):
             timeline.append(post_receipt)
+        if case == "idless_event":
+            timeline.append({**post_receipt, "id": None, "time": "2026-11-28T10:05:00Z"})
+        if case == "malformed_event_time":
+            timeline.append({**post_receipt, "id": "invalid-time", "time": "invalid"})
         timeline.extend(
             [
                 {**pre_receipt, "id": "older", "time": "2026-11-28T10:01:00Z", "usage": post_usage},
@@ -997,6 +1011,7 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
     client = SimpleNamespace(
         usage=lambda _: {
             **aif_rollup,
+            "total_tokens": None if case == "aif_cost_only" else aif_rollup["total_tokens"],
             "cost_usd": 0.6 if case == "aif_cost" else aif_rollup["cost_usd"],
             "qaEvidence": {"reviewed_head": merge if case == "unreviewed" else head},
         },
@@ -1018,9 +1033,9 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
         check=lambda *_: {"repo_node_id": "R1"},
         create_resource=register,
         registry=SimpleNamespace(
-            find=lambda service, kind, _: {"full_name": repo}
-            if (service, kind) == ("github", "repo")
-            else None
+            find=lambda service, kind, _: (
+                {"full_name": repo} if (service, kind) == ("github", "repo") else None
+            )
         ),
     )
     observed = run.observe_p1_x(

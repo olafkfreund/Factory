@@ -48,9 +48,9 @@ Run each step's focused tests before handoff, then run `git diff --check` in eve
 
 ## Implementation notes
 
-- Step 1 preserves a copied receipt on the control-plane volume when the outbox write fails. The next sweep retries its saved envelope even if a newer Job has replaced the worker reference. Pending and dead-lettered entries keep their state. The relay can repeat delivery with the same event ID after a restart.
-- Step 2 also serializes concurrent event writes for the same work item with a row lock on PostgreSQL and an immediate transaction on SQLite. A local two-writer reproduction demonstrated that a read-modify-write race could drop one of the receipts before the rollup saw it. No database migration is needed.
-- Step 3 checks the pre-merge source is after the recorded PR base and lies on the reviewed head's ancestry. It registers the verified handoff spec and refuses an ambiguous listing. Both historical P1 handoffs satisfy this tighter range.
+- Step 1 preserves a copied receipt on the control-plane volume when the outbox write fails. The next sweep retries its saved envelope if a newer Job has replaced the worker reference or the old spec has been removed. Pending and dead-lettered entries keep their state. The relay can repeat delivery with the same event ID after a restart.
+- Step 2 also serializes concurrent event writes for the same work item with a row lock on PostgreSQL and an immediate transaction on SQLite. A local two-writer reproduction demonstrated that a read-modify-write race could drop one of the receipts before the rollup saw it. The timeline view orders delayed events by their original timestamp and keeps its latency nonnegative. No database migration is needed.
+- Step 3 checks the pre-merge source is after the recorded PR base and lies on the reviewed head's ancestry. It registers the verified handoff spec and refuses an ambiguous listing. Both historical P1 handoffs satisfy this tighter range. The oracle accepts older source records with both token components and filters malformed receipts before selecting the newest one.
 - Step 4 pairs the relay flag with the TFactory image that implements packed completion. Start the P1 proof after the release rollout has finished so both verification Jobs are observed by the new control plane.
 
 ## Rollback
