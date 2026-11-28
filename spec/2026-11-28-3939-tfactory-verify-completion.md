@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3939
 intent: intent/2026-11-28-3939-tfactory-verify-completion.md
 ---
