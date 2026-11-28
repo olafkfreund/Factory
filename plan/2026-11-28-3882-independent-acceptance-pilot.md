@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3882
 spec: spec/2026-11-28-3882-independent-acceptance-pilot.md
 coders:
