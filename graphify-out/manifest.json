@@ -6540,9 +6540,9 @@
     "semantic_hash": ""
   },
   "scripts/e2e/acceptance.py": {
-    "mtime": 1795860568.8701828,
-    "seen": 1795860585.891724,
-    "ast_hash": "9186a5adb5ddc61621265efd15e6314d",
+    "mtime": 1795863690.4685035,
+    "seen": 1795863765.5596669,
+    "ast_hash": "a4bb82e156c62e640f4e41d356384e06",
     "semantic_hash": ""
   },
   "scripts/e2e/cleanup.py": {
@@ -6612,15 +6612,15 @@
     "semantic_hash": ""
   },
   "scripts/e2e/run.py": {
-    "mtime": 1795860898.2167559,
-    "seen": 1795861018.7718298,
-    "ast_hash": "91ffc423faa4332c9416b8e7307d2674",
+    "mtime": 1795863673.5491986,
+    "seen": 1795863765.5600326,
+    "ast_hash": "dbf452ba71741d03c833a0cb171e99d0",
     "semantic_hash": ""
   },
   "scripts/e2e/services.py": {
-    "mtime": 1795860890.3152003,
-    "seen": 1795861018.7718325,
-    "ast_hash": "0c87095926e10484e975513ede544f2c",
+    "mtime": 1795863598.4712927,
+    "seen": 1795863765.5600348,
+    "ast_hash": "01317b6cc08bebe7b8c9d4cb4a1e330c",
     "semantic_hash": ""
   },
   "scripts/e2e/stages.py": {
@@ -6762,9 +6762,9 @@
     "semantic_hash": ""
   },
   "tests/e2e/unit/test_acceptance.py": {
-    "mtime": 1795860568.8338666,
-    "seen": 1795860585.8920472,
-    "ast_hash": "81e58d75a02267cd19a8395d2c84e459",
+    "mtime": 1795863709.0086617,
+    "seen": 1795863765.5652645,
+    "ast_hash": "f2edd6048d3a5081a44dd4de9439f734",
     "semantic_hash": ""
   },
   "tests/e2e/unit/test_harness.py": {
@@ -6780,9 +6780,9 @@
     "semantic_hash": ""
   },
   "tests/e2e/unit/test_wiring.py": {
-    "mtime": 1795860907.780419,
-    "seen": 1795861018.776361,
-    "ast_hash": "0fbfb7152ba8f958d890af35b0d908ed",
+    "mtime": 1795863598.4473338,
+    "seen": 1795863765.5653424,
+    "ast_hash": "56d3ebefbdf33fea9c497ec258f33f89",
     "semantic_hash": ""
   },
   "intent/2026-11-24-3882-e2e-campaign.md": {
@@ -6828,9 +6828,9 @@
     "semantic_hash": ""
   },
   "plan/2026-11-28-3882-independent-acceptance-pilot.md": {
-    "mtime": 1795859410.9205859,
-    "seen": 1795860585.8932533,
-    "ast_hash": "c97f7f09bb87480ab1f4cc1a52c03f75",
+    "mtime": 1795863726.1048734,
+    "seen": 1795863765.5827231,
+    "ast_hash": "3e81437903e74d99d520c12e892cb6b9",
     "semantic_hash": ""
   },
   "spec/2026-11-24-3882-e2e-campaign.md": {

@@ -1,30 +1,30 @@
 # Graph Report - pilot  (2026-11-28)
 
 ## Corpus Check
-- 933 files · ~1,747,614 words
+- 933 files · ~1,748,129 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 29 file(s) not represented in the graph (top: (none) 9, .toml 6, .css 3)
 
 ## Summary
-- 7954 nodes · 16771 edges · 478 communities (372 shown, 106 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 1238 edges (avg confidence: 0.87)
+- 7959 nodes · 16780 edges · 478 communities (381 shown, 97 thin omitted)
+- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 1239 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `82741772`
+- Built from commit: `af61ab46`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - GitHub CLI Client
 - HTTP GitHub Provider Tests
-- IssueComment
+- github_provider.py
 - Governance Drift Workflows
 - artifact_store.py
 - Code Provider Factory
 - _gitops_tree
 - verify_rfc0011_e2e.py
-- test_branch_protection_intent.py
+- _emit
 - DORA Deployment Metrics
 - test_fides_gate_preflight.py
 - GitLab Provider
@@ -35,7 +35,7 @@
 - Nix Flake Provisioner
 - Agent CLI Freshness Tests
 - Benchmark Report Builder
-- apply_evidence_gate
+- test_run_pipeline_task.py
 - Planning Card Conformance
 - nightly_eval.py
 - RFC-0022 Work-Item Seam
@@ -53,7 +53,7 @@
 - Verification Gate
 - PFactory Catalog & API
 - Planning Card Tests
-- Self-test the comparator before trusting its verdict
+- Journey
 - Gate Liveness Check
 - Cost Router Core
 - Check Banned Constructs
@@ -62,11 +62,11 @@
 - Prune Agent Worktrees
 - Ratchet Lint
 - Check Chart Vs Gitops
-- Rate Limiter
+- TokenBucket
 - Benchmark Matrix Runbook
 - Test Merge Attribution
 - Bitbucket Provider
-- Test Url Safety
+- testrun.py
 - Test Http
 - Test Security Lint
 - Test Chart Vs Gitops
@@ -81,18 +81,18 @@
 - Access Review Report
 - test_factory_cli.py
 - Parr Regression
-- .get_instance
+- ProviderType
 - Extension Registry
 - Test Git Metadata
 - Substitution Score
 - Standards Conformance Gate
 - Git Metadata
 - Test G1 Gates Security Cleanup
-- AIFactory (Act)
+- PFactory (Prepare)
 - test_shared_http_consumption.py
 - Decisions
 - RFC-0020 Multi-Provider Git Integration
-- dataclasses
+- transport.py
 - Check Orphaned Pr Commits
 - Test Ratchet Helpers
 - Language Descriptors
@@ -109,7 +109,7 @@
 - Test Ratchet Renames
 - check_codeql_fork_validation.py
 - Security Roles, Management Review and Continuous Monitoring
-- pytest
+- test_harness.py
 - Security Lint
 - Factory Contracts
 - gitartifacts.py
@@ -117,7 +117,7 @@
 - Test Fides Gate Verdict
 - Test Ratchet Tool Failure
 - Test Provider Comments
-- IssueData
+- sys
 - 0017 Full Job Native Execution And Scale
 - os
 - Soc2 Gap Assessment
@@ -126,7 +126,7 @@
 - Tsconfig.Base
 - Deploy
 - test_pin_freshness.py
-- _NoRedirect
+- GuardRefusalError
 - Rfc 0022 Protocol Split
 - Gate Honesty
 - Cloud Development
@@ -135,19 +135,19 @@
 - Test Run Aws Demo Conductor
 - Apply Branch Protection
 - Test Logsafe
-- _scan_file
+- check_codeql_query_suite.py
 - Test Provider Comments
 - Test Provider Credential Repr
 - Compliance Records Refresh
 - test_safety_review.py
 - Check Factory Sandbox Drift
-- Check Factory Ui Drift
+- ratchet_lint.py
 - LiveOperations
 - register_project
 - Check Workflow Duplication
 - Factory Compliance Program README
 - RFC-0002 Task Contract v2
-- status.py
+- dataclasses
 - Test Provider Comments
 - Test String Issue Identifier
 - Test Github Assign To User
@@ -165,7 +165,7 @@
 - Conductor
 - Only Claim It When You Can Prove It
 - SWE-bench Verified baseline 2026-07-11
-- agent_sandbox/__init__.py
+- test_branch_protection_intent.py
 - Test Ratchet Scope
 - Ratchet Helpers
 - Security Alerts
@@ -178,10 +178,11 @@
 - Portals Tour
 - .Jscpd
 - Services
-- Fleet Rbac Role Model
+- Nightly standing evaluation (Factory#3713)
 - test_wiring.py
 - Dr Encryption Offsite
 - Test Pin Freshness
+- Verification honesty gate caps unverified builds
 - ArtifactRef
 - Fleet Rbac Role Model
 - Slsa Build L2
@@ -195,14 +196,14 @@
 - Test Ratchet Foreign Errors
 - Pfactory.Openapi
 - Scrub Regulated Default
-- _send_json
+- _signatures
 - Chart Vs Cluster
 - WorkColumn.tsx
 - Web Performance Auditor
 - build_mcp_server
 - Test Pin Freshness
 - acceptance.py
-- StoreConfig
+- _register
 - Factory Sandbox
 - factory_cli/__main__.py
 - Blocking Check Names
@@ -232,14 +233,14 @@
 - Memory Scratchpad
 - Gateway Features
 - Agent-Skills Manifest contract
-- LabelData
+- _vendor/factory_common/secrets.py
 - Ws Review Followups
 - basic_auth
 - Enforce Admins Main
 - Factory
 - Supplier Management
 - Teams
-- Commands
+- Decisions
 - Memory Followups
 - Url Safety
 - WorkCard.tsx
@@ -250,17 +251,17 @@
 - Netpol Node Probe
 - .request
 - Skill
-- Action
+- _repo_table
 - Extension Registry
 - Gateway Routes
 - Factory Sandbox
 - Audit Readiness
-- RFC-0001 Correlation Key and Completion Event
-- e2e/report.py
+- RFC-0015 Spec-Driven Interop and Validated-Gap Features
+- What shipped in the Factory, August to November 2026
 - AWS App Runner account restriction
-- test_seam_oidc_token.py
+- FACTORY_TOKEN and per-service *_TOKENs
 - Demo Runbook
-- subprocess
+- codeql_ratchet.py
 - Test Pin Freshness
 - Offsite Mirror Cap
 - Runtime Node Glibc
@@ -282,7 +283,7 @@
 - Ephemeral Live Check And Audit Docs
 - Kotlin In Cluster Lane
 - Bring Your Own Ollama Cloudflare Tunnel
-- RFC-0001a Completion-Event Evidence Gates
+- AIFactory (Act)
 - Change Management and Separation of Duties
 - Vulnerability Register
 - bearer_auth
@@ -297,7 +298,7 @@
 - Bump Plan Slug
 - Backup Cronjob Failures
 - Test Nix Provisioner Language
-- test_parr_endpoint_resolution.py
+- _pytest_path_args
 - Skill
 - Runner Image Missing Not Run
 - Agent Git Identity
@@ -310,7 +311,7 @@
 - Iam Residuals
 - Planning That Reads Your Code
 - Four Portals One Product
-- parse_or_self_test
+- report_self_test
 - Config
 - Revision 1: after the Codex and agy spec reviews
 - Ws All Task Org Filter
@@ -346,7 +347,7 @@
 - Orphan Worktree Cleanup
 - Fleet Match Tfactory Blind
 - Cfactory Trivy Claude Layer
-- check_codeql_exclude_pairing.py
+- parametrize
 - Provisioner Token Tables
 - Merger Seat
 - Provider Install Uv
@@ -365,7 +366,7 @@
 - Evidence Ilm 396D
 - Site Refresh
 - Rfc 0025 Renumber
-- check_test_collection.py
+- _annotated
 - Handoff Gate Survey
 - Intent: one design system for the five Factory portals
 - Runtime Node Glibc
@@ -409,15 +410,15 @@
 - Job Ttl After Finished
 - Orphan Worktree Cleanup
 - Plan: hub-owned shared shell (#3876)
-- _FakeS3
-- sys
-- AppShellProps
+- _fake_store
+- validate_catalog.py
+- starter/tests/test_wordfreq.py
 - Social post templates
 - Plan: hub design tokens and gates (#3874)
 - CommandPalette.tsx
 - Decisions
 - build_job_manifest
-- test_import_resolution.py
+- check_import_resolution.py
 - test_hidden_wordfreq.py
 - main.py
 - .log_message
@@ -435,7 +436,7 @@
 - Factory Concurrency Conventions (RFC-0016)
 - api
 - Design
-- check_import_resolution.py
+- test_gen_contracts.py
 - _selftest
 - _raise_for_status
 - test_no_pull_request_trigger_at_all_is_flagged
@@ -443,7 +444,7 @@
 - test_only_a_required_gate_is_held_to_an_unfiltered_trigger
 - test_the_contracts_gate_reads_a_differently_named_pin
 - test_the_gate_knows_which_services_it_covers
-- test_add_comment_still_exists_unchanged
+- ProjectSwitcher.tsx
 - factory-cli
 - reference/tests/test_wordfreq.py
 - job_dispatch.py
@@ -451,36 +452,39 @@
 - _require
 - Azure DevOps Factory task template
 - assert_sarif_has_rules.py
-- AST
-- build_prediction_record
-- RateLimiter
+- Factory agent red-flags and rationalizations
+- Spec: wordfreq deterministic word frequency CLI
+- Intent: vatcalc UK invoice VAT and total quote calculator
 - starter/wordfreq/cli.py
 - E2E Campaign Fixtures
 - Intent: prove the Factory suite works end to end, through every surface and model
 - Intent: build Job names must not collide across projects
 - Intent: `factory test` files its verify under the run's correlation key
 - Intent for the independent acceptance pilot
-- visit
-- CostTracker
+- test_nix_provisioner_attrs_eval.py
+- Cloud credentials GCP and Azure
 - Intent: wordfreq deterministic word frequency CLI
 - reference/vatcalc/calc.py
 - starter/vatcalc/calc.py
+- Reproducible test environments (RFC-0005 Tier A, Nix)
 - Plan for the independent acceptance pilot
+- _all_repos
 - Spec for the independent acceptance pilot
-- test_mid_thread_failure_raises_instead_of_returning_a_partial
+- _assert_no_strip
 - Plan: hash the full job id into Job names and prove ownership from it
 - Spec: hash the full job id into Job names and prove ownership from it
 - Plan: wordfreq deterministic word frequency CLI
 - Plan: vatcalc UK invoice VAT and total quote calculator
+- test_every_required_context_matches_a_real_job_name
 - test_chart_vs_gitops_gate_is_honest
 - test_cli_freshness_gate_is_honest
-- branch-protection drift workflow
+- test_every_canonical_module_is_vendored_by_someone
 - test_every_gate_is_covered_here_or_named_as_exempt
 - test_planning_card_conformance_gate_is_honest
 - test_is_success
 - vatcalc
 - wordfreq
-- test_a_pip_install_line_is_not_an_invocation
+- test_the_hub_tree_is_accounted_for
 
 ## God Nodes (most connected - your core abstractions)
 1. `HttpGitHubProvider` - 67 edges
@@ -580,31 +584,31 @@
 - **WebSocket org access controls** — spec_2026_11_16_3703_ws_task_org_access_task_access, spec_2026_11_16_3724_ws_all_task_org_filter_all_access, spec_2026_11_16_3703_ws_task_org_access_may_receive, spec_2026_11_16_3702_per_org_cockpit_tokens_org_tokens [INFERRED 0.85]
 - **RFC-0021 memory phase intents** — intent_2026_11_16_389_memory_caps_expiry, intent_2026_11_16_389_rfc0021_decisions_phase3_split, intent_2026_11_17_3765_memory_ranking, intent_2026_11_17_3766_memory_scratchpad [INFERRED 0.95]
 
-## Communities (478 total, 106 thin omitted)
+## Communities (478 total, 97 thin omitted)
 
 ### Community 0 - "GitHub CLI Client"
-Cohesion: 0.03
-Nodes (8): GHClient, GHCommandError, GHCommandResult, GHTimeoutError, PRTooLargeError, GitHubProvider, test_no_token_keeps_the_gh_cli_provider_unchanged(), test_every_provider_satisfies_the_extended_protocol()
+Cohesion: 0.02
+Nodes (7): GHClient, GHCommandError, GHCommandResult, GHTimeoutError, PRTooLargeError, GitHubProvider, test_every_provider_satisfies_the_extended_protocol()
 
 ### Community 1 - "HTTP GitHub Provider Tests"
 Cohesion: 0.04
-Nodes (32): HttpGitHubProvider, fetch_page(), _recording(), test_a_failing_comment_page_raises_rather_than_truncating(), test_a_github_enterprise_base_url_is_honoured(), test_a_graphql_error_in_a_200_response_is_raised_not_swallowed(), test_a_non_list_comment_page_raises_rather_than_truncating(), test_a_response_without_an_issue_number_is_an_error() (+24 more)
+Nodes (32): HttpGitHubProvider, LabelData, _recording(), test_a_failing_comment_page_raises_rather_than_truncating(), test_a_github_enterprise_base_url_is_honoured(), test_a_graphql_error_in_a_200_response_is_raised_not_swallowed(), test_a_non_list_comment_page_raises_rather_than_truncating(), test_a_response_without_an_issue_number_is_an_error() (+24 more)
 
-### Community 2 - "IssueComment"
-Cohesion: 0.07
-Nodes (18): assign_actors(), collect_comment_pages(), group_bulk_comments(), issue_number_from_url(), milestone_title(), parse_comment(), parse_datetime(), as_issue_int() (+10 more)
+### Community 2 - "github_provider.py"
+Cohesion: 0.10
+Nodes (11): assign_actors(), collect_comment_pages(), group_bulk_comments(), issue_number_from_url(), milestone_title(), parse_comment(), parse_datetime(), _already_exists() (+3 more)
 
 ### Community 3 - "Governance Drift Workflows"
-Cohesion: 0.08
-Nodes (32): assert_no_dev(), _authored(), _build_backflow(), _build_benign(), _build_dependabot(), _build_squashed(), _build_stranded(), CannotDetermineError (+24 more)
+Cohesion: 0.05
+Nodes (49): setup-python-311 composite action, Dependabot config, branch divergence workflow, branch-protection drift workflow, chart vs gitops workflow, agent-CLI freshness workflow, code-quality ratchet workflow, CodeQL workflow (+41 more)
 
 ### Community 4 - "artifact_store.py"
-Cohesion: 0.10
-Nodes (16): _escapes(), _evil_archive(), _fake_store(), _is_within(), parse_uri(), _require(), _safe_extract(), _selftest_get_bytes_cap() (+8 more)
+Cohesion: 0.15
+Nodes (9): _escapes(), _evil_archive(), _is_within(), parse_uri(), _safe_extract(), _selftest_safety(), _tar_workspace(), _vet_member() (+1 more)
 
 ### Community 5 - "Code Provider Factory"
-Cohesion: 0.05
-Nodes (3): CodeProvider, GitProvider, WorkItemProvider
+Cohesion: 0.04
+Nodes (9): _canonical_ref(), CodeProvider, fanout_comments(), fetch_comments(), GitProvider, IssueComment, _ref_sort_key(), SupportsFetchComments (+1 more)
 
 ### Community 6 - "_gitops_tree"
 Cohesion: 0.11
@@ -614,16 +618,16 @@ Nodes (9): _gitops_tree(), test_a_direct_python_script_run_collects_that_file(),
 Cohesion: 0.12
 Nodes (10): _load_real_modules(), main(), _RealStub, Result, run(), check(), _sibling_paths(), _Stub (+2 more)
 
-### Community 8 - "test_branch_protection_intent.py"
-Cohesion: 0.05
-Nodes (38): _all_repos(), _codeowners_verdict(), _emit(), _live_shaped(), _normalise(), _repo_table(), _signatures(), _stdin_hook() (+30 more)
+### Community 8 - "_emit"
+Cohesion: 0.20
+Nodes (10): _emit(), _live_shaped(), _normalise(), test_check_contexts_are_per_repo(), test_contexts_read_from_checks_when_contexts_absent(), test_gitops_gates_the_branch_that_reaches_the_cluster(), test_matching_live_response_compares_equal(), test_one_field_of_divergence_is_detected() (+2 more)
 
 ### Community 9 - "DORA Deployment Metrics"
 Cohesion: 0.05
 Nodes (45): compute_dora_metrics(), deploy_history(), DeployEvent, DeployHistory, DeploymentFrequency, dora_metrics(), DoraContext, DoraMetricsResult (+37 more)
 
 ### Community 10 - "test_fides_gate_preflight.py"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (18): _all_present(), local_release(), _LocalRelease, _release_env(), _run(), test_a_digest_mismatch_refuses_to_install(), test_a_download_that_404s_is_an_error_not_a_silent_pass(), test_a_locally_served_release_installs_and_is_runnable() (+10 more)
 
 ### Community 12 - "Jira Client Errors"
@@ -632,11 +636,11 @@ Nodes (33): JiraError, JiraTransitionError, to_adf(), _issue(), _list(), _provid
 
 ### Community 13 - "Azure DevOps Provider"
 Cohesion: 0.04
-Nodes (19): AzureDevOpsProvider, _q_literal(), _bitbucket_enabled(), get_code_provider(), get_provider(), get_work_item_provider(), is_provider_available(), list_available_providers() (+11 more)
+Nodes (13): AzureDevOpsProvider, _wiql_literal(), _q_literal(), FanoutCommentsMixin, IssueData, IssueFilters, oldest_first(), PRData (+5 more)
 
 ### Community 14 - "check_codeql_analysis_honesty.py"
-Cohesion: 0.11
-Nodes (15): check(), _cite(), _configure(), evidence(), latest_by_category(), main(), run_check(), _self_test() (+7 more)
+Cohesion: 0.13
+Nodes (13): check(), _cite(), _configure(), evidence(), latest_by_category(), main(), run_check(), _self_test() (+5 more)
 
 ### Community 15 - "Gate Honesty Tests"
 Cohesion: 0.10
@@ -654,9 +658,9 @@ Nodes (24): _bump_api(), _doc(), _stub_refs(), fake_registry(), test_a_bump_merg
 Cohesion: 0.08
 Nodes (36): _as_dicts(), backend_table(), build_report(), _fmt_count(), _fmt_min(), _fmt_usd(), _group(), _is_result_record() (+28 more)
 
-### Community 19 - "apply_evidence_gate"
-Cohesion: 0.40
-Nodes (3): apply_evidence_gate(), test_apply_evidence_gate_on_completed(), test_apply_evidence_gate_passes_through_non_completed_status()
+### Community 19 - "test_run_pipeline_task.py"
+Cohesion: 0.14
+Nodes (13): apply_evidence_gate(), build_prediction_record(), _main_args(), _stub_pipeline(), test_apply_evidence_gate_on_completed(), test_apply_evidence_gate_passes_through_non_completed_status(), test_build_meta_record_shape(), test_build_prediction_record_empty_diff_still_emits() (+5 more)
 
 ### Community 20 - "Planning Card Conformance"
 Cohesion: 0.09
@@ -671,8 +675,8 @@ Cohesion: 0.08
 Nodes (38): GitTarget.work_item_side, UNRESOLVED_PROVIDER marker, git_connection.work_item_connection_id, RFC-0022 Work-item and code seams, Plan: JiraProvider and structured Jira credential, CFACTORY_JIRA_ENABLED flag (default off), Structured Jira credential {email, api_token}, Plan: Bitbucket code provider (+30 more)
 
 ### Community 23 - "Agent Env Allowlist"
-Cohesion: 0.14
-Nodes (23): _agent_value(), child_env(), get_agent_env_blanks(), is_agent_env_allowed(), strip_proxy_userinfo(), test_aifactory_child_env_flags(), test_allowed(), test_blank_exempt() (+15 more)
+Cohesion: 0.10
+Nodes (29): _agent_value(), child_env(), get_agent_env_blanks(), is_agent_env_allowed(), is_denied_env_key(), _log_dropped(), strip_proxy_userinfo(), without_host_secrets() (+21 more)
 
 ### Community 24 - "Agent Job Tracing"
 Cohesion: 0.06
@@ -687,28 +691,28 @@ Cohesion: 0.07
 Nodes (24): canonical_paths(), check(), commits_since(), fetch_pin(), fetch_workflow(), Gate, _gather(), _git() (+16 more)
 
 ### Community 27 - "check_test_collection.py"
-Cohesion: 0.11
-Nodes (17): Boundary, _collected(), _is_collected(), _is_skippable(), _logical_lines(), main(), _pfactory_tree(), _registry() (+9 more)
+Cohesion: 0.13
+Nodes (19): Boundary, _collected(), Exemption, _is_collected(), _is_skippable(), _load_registry(), _logical_lines(), main() (+11 more)
 
 ### Community 28 - "Policies index"
 Cohesion: 0.13
 Nodes (28): IR tabletop scenario and record, Leaked token / auth-failure burst / odd egress scenario, Acceptable Use Policy, Access Control Policy, Agentic-AI Governance, Egress control (agent-action boundary), Independent verification and evidence gates, Prompt-injection containment (+20 more)
 
 ### Community 29 - "Pipeline Task Runner"
-Cohesion: 0.14
-Nodes (18): append_jsonl(), build_meta_record(), _exclude_venv(), _extract_cost(), extract_patch(), extract_worktree_patch(), get_task_detail(), _load_problem_statement() (+10 more)
+Cohesion: 0.13
+Nodes (20): append_jsonl(), build_meta_record(), _extract_cost(), extract_patch(), extract_worktree_patch(), get_task_detail(), _load_problem_statement(), main() (+12 more)
 
 ### Community 30 - "Nix Provisioner Test Helpers"
 Cohesion: 0.09
 Nodes (26): flake_for(), has_attr(), test_a_declared_node_language_does_not_double_the_runtime(), test_a_declared_unknown_language_is_refused(), test_a_full_go_patch_version_is_kept(), test_a_real_attr_that_is_also_a_language_keeps_its_own_meaning(), test_a_rust_browser_lane_does_not_buy_the_python_web_stack(), test_an_absent_language_still_gets_the_python_harness() (+18 more)
 
 ### Community 31 - "Jira Provider"
-Cohesion: 0.10
+Cohesion: 0.09
 Nodes (7): adf_to_text(), JiraProvider, _jql_quote(), _label(), _parse_datetime(), _state(), _too_many_pages()
 
 ### Community 32 - "Verification Core Tests"
-Cohesion: 0.09
-Nodes (21): _make_canonical(), _make_service(), test_byte_change_is_flagged(), test_deleting_a_layout_entry_turns_the_gate_red(), test_deleting_a_real_service_mapping_turns_the_gate_red(), test_empty_layout_over_a_carrying_tree_is_red(), test_empty_layout_over_an_empty_tree_has_no_drift(), test_every_canonical_module_is_vendored_by_someone() (+13 more)
+Cohesion: 0.10
+Nodes (20): _make_canonical(), _make_service(), test_byte_change_is_flagged(), test_deleting_a_layout_entry_turns_the_gate_red(), test_deleting_a_real_service_mapping_turns_the_gate_red(), test_empty_layout_over_a_carrying_tree_is_red(), test_empty_layout_over_an_empty_tree_has_no_drift(), test_extra_service_file_is_ignored() (+12 more)
 
 ### Community 33 - "Model Gateway Plan"
 Cohesion: 0.08
@@ -726,9 +730,9 @@ Nodes (42): PFactory MCP control plane, MCP plan tools (create/get/enrich/review
 Cohesion: 0.09
 Nodes (25): _errors(), _example(), test_a_card_in_the_factory_carries_the_rfc0001_key(), test_a_github_issue_state_is_not_a_card_status(), test_a_planned_card_has_a_null_correlation_key(), test_acceptance_criteria_is_a_list_of_strings_and_may_be_empty(), test_card_examples_validate(), test_card_key_accepts_a_server_key_or_an_external_one() (+17 more)
 
-### Community 37 - "Self-test the comparator before trusting its verdict"
-Cohesion: 0.13
-Nodes (18): Security-cleanup gates 1, 2, 5 (CodeQL breadth, exclude pairing, banned constructs), Gate liveness workflow, Job watchdog heartbeat workflow, JOB_WATCHDOG_HEARTBEAT repo variable, Orphaned PR commits workflow, Pin freshness workflow, Pin freshness comparator (Factory#519), Security-cleanup gates workflow (+10 more)
+### Community 37 - "Journey"
+Cohesion: 0.05
+Nodes (37): Budget, stop_once(), CumulativeUsage, StopUnconfirmedError, Journey, poll(), stop_all(), valid_stop() (+29 more)
 
 ### Community 38 - "Gate Liveness Check"
 Cohesion: 0.11
@@ -739,8 +743,8 @@ Cohesion: 0.12
 Nodes (24): admit_within_budget(), capability_floor_class(), Caps, cheapest_capable_model(), _check(), _entry_class(), estimate_cost(), _fixture() (+16 more)
 
 ### Community 40 - "Check Banned Constructs"
-Cohesion: 0.09
-Nodes (26): Gate 5 banned-constructs grandfather allowlist, raw-exception-in-response rule, check(), _emit_allowlist(), _file_findings(), _find_exists_then_read(), _find_raw_exception_in_response(), _find_small_text() (+18 more)
+Cohesion: 0.08
+Nodes (27): Gate 5 banned-constructs grandfather allowlist, raw-exception-in-response rule, check(), _emit_allowlist(), _file_findings(), _find_exists_then_read(), _find_raw_exception_in_response(), _find_small_text() (+19 more)
 
 ### Community 41 - "What The Hermes Agent Taught Us"
 Cohesion: 0.05
@@ -755,16 +759,16 @@ Cohesion: 0.08
 Nodes (19): classify(), git(), hours_idle(), lock_holder_alive(), main(), parse_worktrees(), pid_is_alive(), process_in_tree() (+11 more)
 
 ### Community 44 - "Ratchet Lint"
-Cohesion: 0.08
-Nodes (23): is_test_file(), ruff_stdin_argv(), write_temp(), changed_python_files(), _emit(), file_at_base(), main(), mypy_command() (+15 more)
+Cohesion: 0.11
+Nodes (14): ruff_stdin_argv(), write_temp(), changed_python_files(), _emit(), file_at_base(), main(), mypy_command(), mypy_count() (+6 more)
 
 ### Community 45 - "Check Chart Vs Gitops"
 Cohesion: 0.11
 Nodes (18): _app_container(), _chart_automount(), _compare_presence(), compare_service(), _deployment(), Findings, InputUnavailableError, _live_automount() (+10 more)
 
 ### Community 47 - "Benchmark Matrix Runbook"
-Cohesion: 0.05
-Nodes (45): Creating issues and work-items the Factory can run, Difficulty tier labels (low/medium/hard/parallel), Label-driven intake (GitHub/GitLab/Azure DevOps), Work-item indexing and end-to-end tracking, Running the PARR benchmark matrix on the live fleet, aifactory-demo benchmark harness, Live fleet topology, human_review counts as success (+37 more)
+Cohesion: 0.08
+Nodes (31): Creating issues and work-items the Factory can run, Difficulty tier labels (low/medium/hard/parallel), Label-driven intake (GitHub/GitLab/Azure DevOps), Work-item indexing and end-to-end tracking, Running the PARR benchmark matrix on the live fleet, aifactory-demo benchmark harness, Live fleet topology, human_review counts as success (+23 more)
 
 ### Community 48 - "Test Merge Attribution"
 Cohesion: 0.10
@@ -774,9 +778,9 @@ Nodes (19): assess(), classify(), fetch(), main(), Merge, parse(), report(), _se
 Cohesion: 0.11
 Nodes (4): BitbucketProvider, _origin(), _parse_datetime(), _user_name()
 
-### Community 50 - "Test Url Safety"
-Cohesion: 0.13
-Nodes (11): assert_safe_outbound_url(), test_a_rejection_is_marked_safe_to_hand_back(), test_a_url_with_no_host_is_refused(), test_it_is_still_a_valueerror(), test_metadata_is_refused_in_both_postures(), test_non_http_schemes_are_refused_in_both_postures(), test_permissive_posture_allows_the_self_hosted_case(), test_strict_posture_refuses_loopback() (+3 more)
+### Community 50 - "testrun.py"
+Cohesion: 0.07
+Nodes (30): Approved decisions, Deviations (diff review, 2026-11-27), Plan: `factory test` files its verify under the run's correlation key, Review (plan draft, 2026-11-27), Rollback, Steps, Tests, parse_slug() (+22 more)
 
 ### Community 51 - "Test Http"
 Cohesion: 0.23
@@ -784,15 +788,15 @@ Nodes (19): HttpClient, _FakeResponse, _http_error(), _install(), test_4xx_retur
 
 ### Community 52 - "Test Security Lint"
 Cohesion: 0.09
-Nodes (19): _run(), test_a_broken_ruff_invocation_fails_closed(), test_a_malformed_issue_reference_fails(), test_a_planted_pickle_load_turns_the_gate_red(), test_a_second_occurrence_beyond_the_count_fails(), test_a_stale_entry_fails_so_the_list_can_only_shrink(), test_an_allowlist_entry_suppresses_exactly_that_finding(), test_an_entry_without_an_issue_reference_fails() (+11 more)
+Nodes (20): ruff(), _run(), test_a_broken_ruff_invocation_fails_closed(), test_a_malformed_issue_reference_fails(), test_a_planted_pickle_load_turns_the_gate_red(), test_a_second_occurrence_beyond_the_count_fails(), test_a_stale_entry_fails_so_the_list_can_only_shrink(), test_an_allowlist_entry_suppresses_exactly_that_finding() (+12 more)
 
 ### Community 53 - "Test Chart Vs Gitops"
 Cohesion: 0.07
 Nodes (16): _chart(), _sa(), test_a_chart_only_pdb_fails_when_nothing_waives_it(), test_a_control_the_chart_declares_and_gitops_omits_fails(), test_a_reasonless_waiver_is_rejected(), test_a_waiver_suppresses_the_failure_but_not_the_report(), test_a_weakened_control_fails_as_hard_as_an_absent_one(), test_an_unreadable_input_is_never_a_pass() (+8 more)
 
 ### Community 54 - "Gen Contracts"
-Cohesion: 0.08
-Nodes (16): factory-contracts staleness gate workflow, Generated factory-contracts staleness check, _emit(), generate(), load_taxonomy(), main(), _py_frozenset_literal(), render_python() (+8 more)
+Cohesion: 0.12
+Nodes (12): factory-contracts staleness gate workflow, Generated factory-contracts staleness check, _emit(), generate(), load_taxonomy(), main(), _py_frozenset_literal(), render_python() (+4 more)
 
 ### Community 55 - "Check Verification Core Drift"
 Cohesion: 0.12
@@ -803,44 +807,44 @@ Cohesion: 0.14
 Nodes (16): _api(), assess(), _bump(), fetch_dockerfile(), fetch_registry(), main(), parse_pins(), Pin (+8 more)
 
 ### Community 58 - "ProjectBreadcrumb.tsx"
-Cohesion: 0.17
-Nodes (6): BreadcrumbProject, CommandPalette Switch project, Spec 3858 factory-ui breadcrumb, check_factory_ui_drift.py NOT_YET_PINNED, PortalSwitcher project prop, Vendored standards contract and drift gate
+Cohesion: 0.18
+Nodes (4): BreadcrumbProject, CommandPalette Switch project, Spec 3858 factory-ui breadcrumb, PortalSwitcher project prop
 
 ### Community 59 - "Catalog Info"
 Cohesion: 0.10
 Nodes (31): AIFactory MCP control plane doc, AIFactory OpenAPI spec, AIFactory Backstage catalog descriptor, aifactory-api API entity, aifactory-mcp API entity, AIFactory component, factory-completion-events (RFC-0001), AIFactory mkdocs config (+23 more)
 
 ### Community 60 - "Test Standards Vendored Contract"
-Cohesion: 0.07
-Nodes (19): check(), _declarations(), main(), _mode_luminances(), _relative_luminance(), sanitize_log(), contains_secret(), _p() (+11 more)
+Cohesion: 0.08
+Nodes (22): find_unguarded(), _is_skippable(), _iter_source_files(), main(), run_check(), _self_test(), SinkClass, check() (+14 more)
 
 ### Community 61 - "Test Git Pins"
-Cohesion: 0.12
-Nodes (17): merge_driver_pins(), evil_repo(), _git(), _git_hooks_path(), iso_env(), test_check_failure_propagates(), test_child_env_pins_hooks(), test_fail_closed() (+9 more)
+Cohesion: 0.09
+Nodes (21): candidate_runner(), oracle_runner(), verify(), merge_driver_pins(), pin_git_config(), evil_repo(), _git(), _git_hooks_path() (+13 more)
 
 ### Community 62 - "Access Review Report"
-Cohesion: 0.17
-Nodes (20): _age(), build(), check_bindings(), check_keys(), check_members(), _day(), _has_token(), _load() (+12 more)
+Cohesion: 0.10
+Nodes (31): Plan: fleet RBAC role model and quarterly access review, Epic Factory#312 (SOC 2 controls), Principal kinds: human, service principal, agent, Plan: CFactory cockpit presents a scoped key per factory, authenticate_websocket acw_ branch (_ws_acw_principal), Plan: confine /ws/events to the caller's orgs, _event_org(payload) project-to-org resolver with 30s cache, _may_receive(client, org) delivery predicate (fail closed) (+23 more)
 
 ### Community 63 - "test_factory_cli.py"
-Cohesion: 0.08
-Nodes (63): RuntimeContext, main(), handle_factory_doctor(), handle_factory_project_list(), handle_factory_status(), handle_factory_submit(), handle_factory_test(), run_submit() (+55 more)
+Cohesion: 0.06
+Nodes (88): RuntimeContext, main(), handle_factory_doctor(), handle_factory_project_list(), handle_factory_status(), handle_factory_submit(), run_submit(), _approved_doc() (+80 more)
 
 ### Community 64 - "Parr Regression"
 Cohesion: 0.14
 Nodes (13): _call(), check_build_lifecycle(), check_cfactory_threading(), check_health(), check_pfactory_ingest_shape(), check_tfactory_ingest_shape(), _endpoint(), main() (+5 more)
 
-### Community 65 - ".get_instance"
-Cohesion: 0.16
-Nodes (5): example_usage(), rate_limited(), decorator(), async_wrapper(), sync_wrapper()
+### Community 65 - "ProviderType"
+Cohesion: 0.10
+Nodes (11): _bitbucket_enabled(), get_code_provider(), get_provider(), get_work_item_provider(), is_provider_available(), list_available_providers(), register_provider(), ProviderType (+3 more)
 
 ### Community 66 - "Extension Registry"
 Cohesion: 0.16
 Nodes (17): by_category(), _check(), enabled_only(), Extension, _fixture(), load_registry(), _test(), _test_filters() (+9 more)
 
 ### Community 67 - "Test Git Metadata"
-Cohesion: 0.18
-Nodes (21): check_git_metadata(), record_baseline(), _shared_snapshot(), _write_snapshot(), _write_worktree_baseline(), _git(), repo(), test_baseline_taken_late_when_missing() (+13 more)
+Cohesion: 0.19
+Nodes (19): check_git_metadata(), record_baseline(), _shared_snapshot(), _git(), repo(), test_baseline_taken_late_when_missing(), test_carriage_return_change_is_detected(), test_merge_driver_pins_runs_the_check() (+11 more)
 
 ### Community 68 - "Substitution Score"
 Cohesion: 0.10
@@ -851,47 +855,47 @@ Cohesion: 0.12
 Nodes (15): _house_standards(), _negative_ignored_config(), _negative_lane_not_run(), _negative_unwaived_deviation(), _positive_contract(), run(), _as_list(), _baseline() (+7 more)
 
 ### Community 70 - "Git Metadata"
-Cohesion: 0.15
-Nodes (13): _baseline_dir(), _baseline_dir_hint(), baseline_file(), _baseline_path(), _is_dangerous_git_config(), _is_tracked_config_key(), _load_baseline(), _parse_config() (+5 more)
+Cohesion: 0.12
+Nodes (16): _baseline_dir(), _baseline_dir_hint(), baseline_file(), _baseline_path(), GitMetadataChangedError, _is_dangerous_git_config(), _is_tracked_config_key(), _load_baseline() (+8 more)
 
 ### Community 71 - "Test G1 Gates Security Cleanup"
-Cohesion: 0.07
-Nodes (24): analysis_workflows(), check_sarif_floor(), _config_file_queries(), effective_suite(), _find_init_step_queries(), main(), run_check(), _self_test() (+16 more)
+Cohesion: 0.11
+Nodes (16): _allowlist(), _repo_with_one_finding(), _reported_functions(), test_a_live_allowlist_entry_still_suppresses(), test_a_logger_argument_is_suppressed(), test_a_response_near_a_logger_call_is_still_caught(), test_an_allowlist_entry_that_matches_nothing_fails(), test_an_entry_for_a_path_that_moved_fails() (+8 more)
 
-### Community 73 - "AIFactory (Act)"
-Cohesion: 0.07
-Nodes (45): AIFactory (Act), CFactory control tower (Review), COMPLETED.json sentinel fallback, Completion event, Completion-event collector, Handback on failing verdict, PFactory (Prepare), TFactory (Reflect) (+37 more)
+### Community 73 - "PFactory (Prepare)"
+Cohesion: 0.15
+Nodes (17): CFactory control tower (Review), COMPLETED.json sentinel fallback, Completion event, Completion-event collector, PFactory (Prepare), WorkItem view keyed by correlation key, AIFactory#1771 board in_progress when monitor raises, CFactory#478 card stays in_progress (+9 more)
 
 ### Community 74 - "test_shared_http_consumption.py"
-Cohesion: 0.19
-Nodes (8): _FakeResponse, _install(), test_parr_call_network_failure_returns_zero(), test_parr_call_returns_status_and_json(), test_sync_http_json_raises_on_error(), test_sync_http_json_returns_dict(), test_sync_http_json_unwraps_array(), _Transport
+Cohesion: 0.08
+Nodes (19): test_absent_env_var_falls_back_to_default(), test_empty_env_var_falls_back_to_default(), test_no_caller_swallows_the_exit_code(), test_scheme_less_endpoint_fails_with_a_useful_message(), test_set_env_var_wins_and_trailing_slash_is_stripped(), _clear(), _stub_transport(), test_partial_config_returns_empty() (+11 more)
 
 ### Community 75 - "Decisions"
 Cohesion: 0.11
 Nodes (23): API and Contracts, RFC-0001 correlation key and completion-event envelope, RFC-0002 Task Contract v2, RFC-0003 GitHub Agentic Integration, AIFactory, CFactory, Architecture, PARR pipeline (+15 more)
 
 ### Community 76 - "RFC-0020 Multi-Provider Git Integration"
-Cohesion: 0.24
-Nodes (13): Credential custody, RFC-0020 Multi-Provider Git Integration, Vendored canonical git provider layer (shared/factory-github), Explicit stage actions (plan, code, test), Tenant-scoped git configuration, Bitbucket code provider (FACTORY_BITBUCKET_ENABLED), RFC-0022 Work-Item and Code Seams, JiraProvider mapping (+5 more)
+Cohesion: 0.14
+Nodes (20): RFC-0003 GitHub Agentic Integration, GitHub agentic surface (Copilot agent, Models API, MCP), Shared label taxonomy (aifactory:run, pfactory:run, tfactory:run ...), GitHub text is untrusted data, not instructions, merge_policy and risk class, Difficulty tiers factory:low/medium/hard and autonomy_tier, Cost- and capability-aware model router and model catalog, Credential custody (+12 more)
 
-### Community 77 - "dataclasses"
-Cohesion: 0.06
-Nodes (29): _build_ok_outcome(), _evaluate_emit_response(), extract_aifactory_task_id(), _extract_children(), _extract_hard_failures(), _handle_non_200(), _ingest_and_emit(), _parse_session_state() (+21 more)
+### Community 77 - "transport.py"
+Cohesion: 0.03
+Nodes (31): _build_tracked_opener(), _parse_json(), _read_all_response_bytes(), _resolves_exclusively_to_loopback(), _SendTrackingHTTPConnection, _SendTrackingHTTPHandler, _SendTrackingHTTPSConnection, _SendTrackingHTTPSHandler (+23 more)
 
 ### Community 78 - "Check Orphaned Pr Commits"
 Cohesion: 0.17
 Nodes (14): as_int(), as_str(), branches_of(), classify(), die(), eprint(), gh_json(), main() (+6 more)
 
 ### Community 79 - "Test Ratchet Helpers"
-Cohesion: 0.20
-Nodes (19): _res(), test_blocking_error_in_the_file_under_test_is_still_measured(), test_clean_file_with_a_broken_import_is_not_newly_hard_failed(), test_clean_run_is_an_empty_measurement(), test_empty_stdout_is_not_clean(), test_failure_surfaces_the_tool_output_for_diagnosis(), test_findings_are_counted_per_rule_code(), test_fixed_source_on_stdout_is_not_read_as_findings() (+11 more)
+Cohesion: 0.17
+Nodes (22): test_guard_refuses_unregistered_and_resource_mismatch(), test_guard_requires_org_and_active_repo(), test_usage_rollup_sums_fieldwise(), _res(), test_blocking_error_in_the_file_under_test_is_still_measured(), test_clean_file_with_a_broken_import_is_not_newly_hard_failed(), test_clean_run_is_an_empty_measurement(), test_empty_stdout_is_not_clean() (+14 more)
 
 ### Community 80 - "Language Descriptors"
 Cohesion: 0.08
 Nodes (18): DescriptorError, detect_signals(), LaneSupport, LanguageDescriptor, _load_default(), _load_dir(), load_languages(), nix_attrs_for_language() (+10 more)
 
 ### Community 81 - "Test Secrets"
-Cohesion: 0.14
+Cohesion: 0.12
 Nodes (14): contains_secret(), _p(), redact(), scan(), SecretPattern, test_authorization_bearer_preserves_context(), test_basic_auth_header_redacted(), test_clean_text_is_unchanged() (+6 more)
 
 ### Community 82 - "Contract Schema"
@@ -903,7 +907,7 @@ Cohesion: 0.15
 Nodes (16): _errors(), _example(), test_a_body_less_service_entry_is_still_rejected(), test_fleet_aggregate_is_not_stale(), test_fleet_example_validates(), test_invocation_payload_must_match_its_kind(), test_manifest_is_declared_readable_without_auth(), test_remote_mcp_transport_requires_an_endpoint() (+8 more)
 
 ### Community 84 - "Test Validate Catalog"
-Cohesion: 0.35
+Cohesion: 0.25
 Nodes (13): test_cross_repo_api_is_accepted(), test_missing_openapi_target_fails(), test_missing_owner_fails(), test_mkdocs_external_url_nav_entry_is_skipped(), test_mkdocs_missing_nav_target_fails(), test_mkdocs_optional_when_absent(), test_mkdocs_present_and_valid_passes(), test_non_openapi_3_fails() (+5 more)
 
 ### Community 85 - "Test Nix Provisioner Jest"
@@ -924,7 +928,7 @@ Nodes (24): Optional security-alert-webhook Secret, cred-broker CronJob, job_hea
 
 ### Community 89 - "Provenance"
 Cohesion: 0.18
-Nodes (13): collect(), git_head(), label(), prompt_hash(), read_default_models(), resolve_model_name(), _aifactory(), _git() (+5 more)
+Nodes (12): collect(), git_head(), label(), prompt_hash(), read_default_models(), _aifactory(), _git(), test_collect_records_commits_and_nulls() (+4 more)
 
 ### Community 90 - "Readme"
 Cohesion: 0.09
@@ -935,28 +939,28 @@ Cohesion: 0.17
 Nodes (11): _git(), _inside(), _new_repo(), _repo_with_a_move(), test_a_genuinely_new_file_still_reads_an_empty_baseline(), test_a_renamed_file_is_gated_at_all(), test_an_unreadable_rename_lookup_says_so_instead_of_degrading_quietly(), test_rename_sources_is_empty_when_nothing_moved() (+3 more)
 
 ### Community 92 - "check_codeql_fork_validation.py"
-Cohesion: 0.18
-Nodes (9): compare(), Comparison, extract_sources(), _flows(), _load_manifest(), main(), report(), say() (+1 more)
+Cohesion: 0.15
+Nodes (11): PFactory server (D3, A1-A4, A8), compare(), Comparison, extract_sources(), _flows(), _load_manifest(), main(), report() (+3 more)
 
 ### Community 93 - "Security Roles, Management Review and Continuous Monitoring"
 Cohesion: 0.12
 Nodes (43): Audit readiness checklist and mock-audit plan, Control-to-Framework Matrix, Automated evidence collection, Framework mapping (ISO 27001, SOC 2, etc.), Statement of Applicability, Framework Applicability Decision Record, Re-scope triggers and owner premise check, Management Review and Internal Audit Programme (+35 more)
 
-### Community 94 - "pytest"
-Cohesion: 0.03
-Nodes (75): Budget, stop_once(), poll_usage(), reconcile(), registry_costs(), StopUnconfirmedError, NoRedirect, GuardRefusalError (+67 more)
+### Community 94 - "test_harness.py"
+Cohesion: 0.04
+Nodes (60): poll_usage(), reconcile(), registry_costs(), redact(), safe_fields(), _safe_mapping(), _safe_pilot(), NoRedirect (+52 more)
 
 ### Community 95 - "Security Lint"
-Cohesion: 0.18
-Nodes (12): _check_expiry(), _emit(), Entry, Finding, load_allowlist(), main(), reconcile(), _relative() (+4 more)
+Cohesion: 0.08
+Nodes (30): Security-cleanup gates 1, 2, 5 (CodeQL breadth, exclude pairing, banned constructs), Gate liveness workflow, Job watchdog heartbeat workflow, JOB_WATCHDOG_HEARTBEAT repo variable, Orphaned PR commits workflow, Pin freshness workflow, Pin freshness comparator (Factory#519), Security-cleanup gates workflow (+22 more)
 
 ### Community 96 - "Factory Contracts"
 Cohesion: 0.16
 Nodes (21): RFC-0001, CompletionEvent, CorrelationBlock, DONE_TOKENS, FAILED_TOKENS, isActive(), isDone(), isFailed() (+13 more)
 
 ### Community 97 - "gitartifacts.py"
-Cohesion: 0.06
-Nodes (40): ApprovedArtifact, check_sha1_repo(), _find_approval_commit(), find_repo_root(), git_blob_sha1(), _git_env(), normalize_remote_url(), parse_frontmatter_status() (+32 more)
+Cohesion: 0.09
+Nodes (24): ApprovedArtifact, check_sha1_repo(), _find_approval_commit(), find_repo_root(), git_blob_sha1(), _git_env(), normalize_remote_url(), parse_frontmatter_status() (+16 more)
 
 ### Community 98 - "Ws Review Followups"
 Cohesion: 0.11
@@ -971,12 +975,16 @@ Cohesion: 0.23
 Nodes (14): _Res, _stub(), _stub_mypy(), run(), test_mypy_blocking_error_is_counted_not_treated_as_a_crash(), test_mypy_clean_file_still_counts_zero(), test_mypy_errors_are_still_counted(), test_mypy_failure_surfaces_stderr_for_diagnosis() (+6 more)
 
 ### Community 101 - "Test Provider Comments"
-Cohesion: 0.14
-Nodes (20): _ado_comment(), _ado_thread_comment(), _azure(), _gitlab(), _gl_note(), test_avatar_url_is_filled_from_each_providers_own_shape(), test_azure_follows_the_continuation_token(), test_azure_pr_comments_apply_since_client_side() (+12 more)
+Cohesion: 0.12
+Nodes (21): _ado_comment(), _ado_thread_comment(), _azure(), _gitlab(), _gl_note(), test_add_comment_still_exists_unchanged(), test_avatar_url_is_filled_from_each_providers_own_shape(), test_azure_follows_the_continuation_token() (+13 more)
+
+### Community 102 - "sys"
+Cohesion: 0.11
+Nodes (6): load_instance_ids(), main(), check(), _fail(), main(), _say()
 
 ### Community 103 - "0017 Full Job Native Execution And Scale"
-Cohesion: 0.20
-Nodes (14): RFC-0017 Job-Native Execution and Scale-Out, Job-native log streaming and default kubejob split, Baked -nix build image, Redis-backed multi-replica rmux, RFC-0016 Horizontal Concurrent Execution, Workspace pack/unpack to object storage, Regression diff classification (regression, fixed, flaky, quarantined), RFC-0018 Regression Suite and Continuous Verification (+6 more)
+Cohesion: 0.17
+Nodes (16): RFC-0017 Job-Native Execution and Scale-Out, Job-native log streaming and default kubejob split, Baked -nix build image, Redis-backed multi-replica rmux, RFC-0016 Horizontal Concurrent Execution, Workspace pack/unpack to object storage, Regression diff classification (regression, fixed, flaky, quarantined), RFC-0018 Regression Suite and Continuous Verification (+8 more)
 
 ### Community 104 - "os"
 Cohesion: 0.14
@@ -1005,6 +1013,10 @@ Nodes (18): /api/win and /api/leaderboard endpoints, loadBoardScores(), play(), 
 ### Community 110 - "test_pin_freshness.py"
 Cohesion: 0.12
 Nodes (9): _epoch(), _far_future(), test_a_pin_at_head_is_clean(), test_a_re_added_paths_filter_is_flagged(), test_an_unreadable_pin_is_never_a_pass(), test_every_layout_service_is_reachable_by_the_fetcher(), test_offline_mode_refuses_to_run_with_pins_missing(), test_the_planning_card_gate_watches_the_contract_it_pins() (+1 more)
+
+### Community 111 - "GuardRefusalError"
+Cohesion: 0.15
+Nodes (11): GuardRefusalError, CLI, action(), MCP, test_cli_refuses_extra_ids(), test_every_probe_specific_reason(), test_guard_accepts_registered_live_resource(), test_guard_refuses_unsafe_repo_for_every_service() (+3 more)
 
 ### Community 112 - "Rfc 0022 Protocol Split"
 Cohesion: 0.15
@@ -1038,13 +1050,13 @@ Nodes (17): apply_one(), assert_no_strip(), blocking_verdict(), build_payload(),
 Cohesion: 0.17
 Nodes (9): sanitize_log(), _capture(), test_carriage_return_and_crlf_are_escaped(), test_control_characters_are_escaped_but_tab_survives(), test_escaping_is_counted_before_truncation(), test_forged_log_line_does_not_appear(), test_length_cap(), test_non_strings_are_stringified() (+1 more)
 
-### Community 120 - "_scan_file"
-Cohesion: 0.31
-Nodes (3): Finding, Resolver, _scan_file()
+### Community 120 - "check_codeql_query_suite.py"
+Cohesion: 0.19
+Nodes (10): analysis_workflows(), check_sarif_floor(), _config_file_queries(), effective_suite(), _find_init_step_queries(), main(), run_check(), _self_test() (+2 more)
 
 ### Community 121 - "Test Provider Comments"
-Cohesion: 0.12
-Nodes (7): Alternatives rejected, Design, Risks, Spec: wordfreq deterministic word frequency CLI, Verification, FakeHTTPClient, FakeResponse
+Cohesion: 0.14
+Nodes (4): FakeGHClient, FakeHTTPClient, FakeResponse, test_mid_thread_failure_raises_instead_of_returning_a_partial()
 
 ### Community 122 - "Test Provider Credential Repr"
 Cohesion: 0.16
@@ -1055,20 +1067,20 @@ Cohesion: 0.16
 Nodes (17): Stale compliance records refresh with evidence E1-E12, Compliance control matrix, R-012 runtime isolation (gVisor) accepted risk AR-001, R-014 Postgres at rest unencrypted, R-016 manual secret rotation, Compliance risk register, SOC 2 gap assessment, SOC 2 / ISO 27001 gap assessment (+9 more)
 
 ### Community 124 - "test_safety_review.py"
-Cohesion: 0.04
-Nodes (39): DeleteClient, _exists(), LiveDelete, sweep(), unregistered_repos(), Guard, Registry, age_registry() (+31 more)
+Cohesion: 0.05
+Nodes (33): DeleteClient, _exists(), LiveDelete, sweep(), unregistered_repos(), Guard, Registry, age_registry() (+25 more)
 
 ### Community 125 - "Check Factory Sandbox Drift"
 Cohesion: 0.20
 Nodes (8): check_drift(), _emit(), main(), run_check(), _self_test(), test_builtin_self_test_passes(), test_main_checks_a_copy(), test_real_canonical_is_fully_listed()
 
-### Community 126 - "Check Factory Ui Drift"
-Cohesion: 0.20
-Nodes (10): check_service(), compared_evidence(), _default_canonical(), _emit(), main(), _missing_from_contract(), _pinned_modules(), _self_test() (+2 more)
+### Community 126 - "ratchet_lint.py"
+Cohesion: 0.16
+Nodes (9): is_test_file(), test_production_files_do_not(), test_production_paths_are_not_test_files(), test_ruff_exempts_every_shape_of_test_path(), test_ruff_still_holds_production_to_the_assert_bar(), test_same_source_is_judged_by_path_not_content(), test_test_files_get_the_relaxing_flags(), test_test_paths_are_recognised() (+1 more)
 
 ### Community 127 - "LiveOperations"
 Cohesion: 0.06
-Nodes (5): s2(), LiveOperations, read_task(), Operations, test_sandboxed_pytest_reports_real_starter_and_reference()
+Nodes (5): LiveOperations, read_task(), Operations, test_sandboxed_pytest_reports_real_starter_and_reference(), test_pilot_cost_snapshots_deduplicate_events_and_producer_totals()
 
 ### Community 128 - "register_project"
 Cohesion: 0.12
@@ -1083,16 +1095,16 @@ Cohesion: 0.08
 Nodes (40): Accepted exceptions AR-004 AR-005 MFA, Six-step review checklist, Access review record template, Read-only exports (members keys bindings keycloak), access-review-reminder workflow, access_review_report.py generator, Access Review Runbook, acw_ token shape guard (+32 more)
 
 ### Community 131 - "RFC-0002 Task Contract v2"
-Cohesion: 0.11
-Nodes (41): Cross-repo architecture, RFC-0002 Task Contract v2, Task Contract v2 (WHAT/HOW/VERIFY signed document), Trusted-plan HMAC fast path (from-plan), RFC-0005 Environment Manifest and Toolchain Provisioning, Environment Manifest, factory-sandbox ephemeral runner primitive (k8s Job backend), Materialize-or-HALT evidence gate (+33 more)
+Cohesion: 0.14
+Nodes (36): Cross-repo architecture, RFC-0001 Correlation Key and Completion Event, Completion-event envelope (CloudEvents-based), Shared correlation key (repo#issue), PARR spine, RFC-0001a Completion-Event Evidence Gates, Evidence block (proof of work in completion events), Per-stage evidence gates (no_evidence downgrade) (+28 more)
 
-### Community 132 - "status.py"
-Cohesion: 0.17
-Nodes (20): _extract_aifactory_task_id(), _follow_aifactory_task(), _handle_portal_error(), _make_transport(), _portal_error_detail(), _rejected_status(), run_status(), _safe_request() (+12 more)
+### Community 132 - "dataclasses"
+Cohesion: 0.09
+Nodes (36): _extract_aifactory_task_id(), _follow_aifactory_task(), _handle_portal_error(), _make_transport(), _portal_error_detail(), _rejected_status(), run_status(), _safe_request() (+28 more)
 
 ### Community 133 - "Test Provider Comments"
-Cohesion: 0.13
-Nodes (11): FakeGHClient, _gh_comment(), _github(), test_avatar_url_defaults_to_empty_when_the_provider_sends_none(), test_bulk_of_nothing_makes_no_calls(), test_github_cold_backfill_costs_one_call_per_issue_and_no_more(), test_github_follows_every_page_of_a_long_thread(), test_github_incremental_backfill_of_46_issues_is_one_api_call() (+3 more)
+Cohesion: 0.17
+Nodes (10): _gh_comment(), _github(), test_avatar_url_defaults_to_empty_when_the_provider_sends_none(), test_bulk_of_nothing_makes_no_calls(), test_github_cold_backfill_costs_one_call_per_issue_and_no_more(), test_github_follows_every_page_of_a_long_thread(), test_github_incremental_backfill_of_46_issues_is_one_api_call(), test_github_page_cap_is_an_error_not_a_truncation() (+2 more)
 
 ### Community 134 - "Test String Issue Identifier"
 Cohesion: 0.20
@@ -1103,12 +1115,12 @@ Cohesion: 0.30
 Nodes (9): _actors(), _provider(), test_alias_is_case_insensitive_and_mixes_with_real_logins(), test_copilot_alias_assigns_the_agent(), test_disabled_copilot_is_a_silent_noop(), test_empty_assignees_make_no_calls(), test_missing_issue_node_skips_the_mutation(), test_unresolvable_logins_mutate_nothing() (+1 more)
 
 ### Community 136 - "AppShell.tsx"
-Cohesion: 0.10
-Nodes (8): Plan 3858: shared project breadcrumb, AppShellLabels, Portal, Theme, FactoryPortal, ProjectSwitcherLabels, ProjectSwitcherProps, SwitcherProject
+Cohesion: 0.12
+Nodes (5): Plan 3858: shared project breadcrumb, AppShellLabels, Portal, Theme, FactoryPortal
 
 ### Community 137 - "test_provider_redirect_posture.py"
-Cohesion: 0.13
-Nodes (5): _async_client_calls(), _RecorderHandler, _RedirectHandler, _serve(), test_every_async_client_states_follow_redirects_false()
+Cohesion: 0.11
+Nodes (7): _async_client_calls(), _RecorderHandler, _RedirectHandler, _serve(), test_every_async_client_states_follow_redirects_false(), test_redirect_does_not_carry_the_credential_onward(), _fetch()
 
 ### Community 138 - "Factory Sandbox"
 Cohesion: 0.15
@@ -1123,8 +1135,8 @@ Cohesion: 0.19
 Nodes (6): _query_for(), _read_wiql_literal(), _split_at_project(), test_project_name_cannot_escape_the_where_clause(), test_state_filter_still_applies(), test_wiql_literal_round_trips_and_consumes_everything()
 
 ### Community 141 - "Test Check Factory Ui Drift"
-Cohesion: 0.24
-Nodes (12): _make_canonical(), _make_service(), test_byte_identical_copies_pass(), test_cfactory_partial_pin_requires_existing_controls(), test_completeness_guard_is_wired_into_check_service(), test_missing_vendored_copy_is_reported(), test_module_absent_from_pinned_canonical_is_tolerated_only_when_listed(), test_one_byte_drift_is_detected() (+4 more)
+Cohesion: 0.13
+Nodes (22): check_service(), compared_evidence(), _default_canonical(), _emit(), main(), _missing_from_contract(), _pinned_modules(), _self_test() (+14 more)
 
 ### Community 143 - "CFactory MCP control plane"
 Cohesion: 0.16
@@ -1140,23 +1152,23 @@ Nodes (13): Legacy rewrites guide, Brownfield planning reads existing code, Regr
 
 ### Community 146 - "pathlib"
 Cohesion: 0.04
-Nodes (22): _key_file(), Limit, _rate_limit_wait(), Probe, aif_usage_observed(), matches_task(), isolated_env(), resolve_uv() (+14 more)
+Nodes (25): _key_file(), Limit, canonical(), pilot_fields(), aif_usage_observed(), matches_task(), isolated_env(), resolve_uv() (+17 more)
 
 ### Community 147 - "Conductor"
 Cohesion: 0.26
 Nodes (12): AWS_DEFAULT_REGION, c(), die(), FRONTEND_URL, getval(), ok(), run_tf(), SCORE_TOKEN (+4 more)
 
 ### Community 148 - "Only Claim It When You Can Prove It"
-Cohesion: 0.17
-Nodes (16): AIFactory red flags (zero-token build, stub plan, 401), Factory agent red-flags and rationalizations, Red flags and rebuttals pattern, PFactory red flags (zero issues emitted, missing label), RFC-0001a completion evidence gates, TFactory red flags (null verdict, zero tests, replan stuck), Branch protection as code, CI curl|sh step reporting success after 404 (+8 more)
+Cohesion: 0.23
+Nodes (13): Terminal-status audit (Factory#971), Symmetry, loudness, wiring checks, Would the status still land where its reader reads, Branch protection as code, CI curl|sh step reporting success after 404, Watchdog for fixes merged to dev but missing from main, Factory hub repo, Watchdog for pins gating a changed canonical (+5 more)
 
 ### Community 149 - "SWE-bench Verified baseline 2026-07-11"
-Cohesion: 0.10
-Nodes (26): 118.3M tokens USD 57.65, SWE-bench Verified baseline 2026-07-11, 44% empty-patch gap, Resolve rate 19/50 = 38%, Driver salvage fix #282, Pipeline status is weak proxy for correctness, SWE-bench official harness local notes, evaluate.py wrapper (+18 more)
+Cohesion: 0.18
+Nodes (13): 118.3M tokens USD 57.65, SWE-bench Verified baseline 2026-07-11, 44% empty-patch gap, Resolve rate 19/50 = 38%, Driver salvage fix #282, Pipeline status is weak proxy for correctness, SWE-bench Verified 500 instances, SWE-bench 50-task subset selection report (+5 more)
 
-### Community 150 - "agent_sandbox/__init__.py"
-Cohesion: 0.13
-Nodes (8): is_denied_env_key(), _log_dropped(), without_host_secrets(), GitMetadataChangedError, pin_git_config(), Policy, _pf_tf(), test_without_host_secrets()
+### Community 150 - "test_branch_protection_intent.py"
+Cohesion: 0.17
+Nodes (7): _codeowners_verdict(), _stdin_hook(), test_a_codeowners_file_with_no_errors_is_clean(), test_a_codeowners_owner_without_write_access_is_reported(), test_a_payload_with_no_errors_array_is_unparseable_not_clean(), test_check_is_the_default_mode(), test_code_quality_is_not_path_filtered()
 
 ### Community 151 - "Test Ratchet Scope"
 Cohesion: 0.24
@@ -1195,8 +1207,8 @@ Cohesion: 0.25
 Nodes (11): RFC-0002 signed Task Contract, The Guarded PARR Pipeline, Handover (/handover or /parr-run), QA reviewer to QA fixer loop, Task Contract v2 with HMAC-SHA256 signature, TFactory verify stage, Trusted fast path vs fallback re-plan, Deep-audit remediation roadmap (+3 more)
 
 ### Community 160 - "Portals Tour"
-Cohesion: 0.12
-Nodes (23): Portal tour page, AIFactory (Act/build), CFactory (Review/cockpit), PARR loop (Prepare, Act, Reflect, Review), PFactory (Prepare/plan), TFactory (Reflect/verify), Add a /version endpoint end-to-end task example, LinkedIn post template (+15 more)
+Cohesion: 0.17
+Nodes (16): Portal tour page, AIFactory (Act/build), CFactory (Review/cockpit), PARR loop (Prepare, Act, Reflect, Review), PFactory (Prepare/plan), TFactory (Reflect/verify), Add a /version endpoint end-to-end task example, Proof page (+8 more)
 
 ### Community 161 - ".Jscpd"
 Cohesion: 0.17
@@ -1204,15 +1216,15 @@ Nodes (11): absolute, format, gitignore, ignore, minLines, minTokens, mode, outp
 
 ### Community 162 - "Services"
 Cohesion: 0.08
-Nodes (20): Steps, _segment(), Services, test_other_array_reads_accept_http_items_wrapper(), test_tfactory_local_absence_cannot_confirm_detached_job_stop(), _registry_with_repo(), test_aif_usage_maps_wire_cost_for_cap(), test_cf_repository_and_card_creation_routes() (+12 more)
+Nodes (21): Steps, _pf_signature_conflict(), _segment(), Services, test_other_array_reads_accept_http_items_wrapper(), test_tfactory_local_absence_cannot_confirm_detached_job_stop(), _registry_with_repo(), test_aif_usage_maps_wire_cost_for_cap() (+13 more)
 
-### Community 163 - "Fleet Rbac Role Model"
-Cohesion: 0.18
-Nodes (11): Plan: fleet RBAC role model and quarterly access review, Epic Factory#312 (SOC 2 controls), Principal kinds: human, service principal, agent, Plan: CFactory cockpit presents a scoped key per factory, authenticate_websocket acw_ branch (_ws_acw_principal), Plan: confine /ws/events to the caller's orgs, _event_org(payload) project-to-org resolver with 30s cache, _may_receive(client, org) delivery predicate (fail closed) (+3 more)
+### Community 163 - "Nightly standing evaluation (Factory#3713)"
+Cohesion: 0.24
+Nodes (13): SWE-bench official harness local notes, evaluate.py wrapper, Gold-patch smoke test sympy-22914, NixOS libstdc++ LD_LIBRARY_PATH gotcha, swebench 4.1.0 official harness, In-code spend cap, Nightly standing evaluation (Factory#3713), Harness kept host-side (no DinD) (+5 more)
 
 ### Community 164 - "test_wiring.py"
-Cohesion: 0.06
-Nodes (29): CumulativeUsage, Journey, main(), planned_calls(), selected(), build(), s1(), s5() (+21 more)
+Cohesion: 0.05
+Nodes (19): build(), s1(), s2(), s5(), test_journey_run_happy_deadline_and_p5(), stages(), test_s2_tracks_dispatched_task_before_ownership_read_fails(), create_repo() (+11 more)
 
 ### Community 165 - "Dr Encryption Offsite"
 Cohesion: 0.12
@@ -1222,9 +1234,13 @@ Nodes (20): R-007 HA options for Postgres and MinIO, AR-003 draft acceptance of 
 Cohesion: 0.21
 Nodes (7): _gather_with(), _git_out(), test_a_repo_running_a_gate_must_be_in_its_layout(), test_dropping_a_pin_file_is_a_scope_problem(), test_either_unreadable_sibling_is_never_skipped(), test_multi_copy_service_is_judged_by_its_older_pin(), test_no_repo_is_reported_when_none_ships_the_workflow()
 
+### Community 167 - "Verification honesty gate caps unverified builds"
+Cohesion: 0.18
+Nodes (13): LinkedIn post template, Verification honesty gate caps unverified builds, Social post templates README, Reddit post template, Five-signal verdict (coverage, stability, mutation, semantic relevance, CI parity), 2026-07-19 live showcase run (clamp helper, slugify failure), What we do NOT claim yet (VAL-2 cap, dry-run deploy, bounded concurrency), Environment Manifest (+5 more)
+
 ### Community 168 - "ArtifactRef"
-Cohesion: 0.11
-Nodes (6): ArtifactRef, ArtifactStore, _as_bytes(), _clean_segment(), pack_workspace(), _selftest()
+Cohesion: 0.10
+Nodes (11): ArtifactRef, ArtifactStore, _as_bytes(), _clean_segment(), pack_workspace(), _require(), _selftest(), _selftest_roundtrip() (+3 more)
 
 ### Community 169 - "Fleet Rbac Role Model"
 Cohesion: 0.31
@@ -1243,8 +1259,8 @@ Cohesion: 0.39
 Nodes (7): DR restore drill Job manifest, Disaster recovery runbook (RTO/RPO), Measured RTO and RPO, MinIO object store (artifacts, audit evidence), MinIO off-site backup (disabled until target exists), postgres-backup CronJob (pg_dumpall daily 02:15 UTC), postgres-restore-drill CronJob (daily 04:15 UTC)
 
 ### Community 173 - "Path"
-Cohesion: 0.14
-Nodes (21): prepare_scratch_repo(), _run_git(), _git(), _main_args(), _stub_pipeline(), test_build_meta_record_shape(), test_exclude_venv_regular_repo_layout(), test_exclude_venv_writes_into_linked_worktree_gitdir() (+13 more)
+Cohesion: 0.16
+Nodes (13): _exclude_venv(), prepare_scratch_repo(), _run_git(), _worktree_gitdir(), _git(), test_exclude_venv_regular_repo_layout(), test_exclude_venv_writes_into_linked_worktree_gitdir(), test_extract_patch_strips_aifactory_scaffolding() (+5 more)
 
 ### Community 174 - "Boards"
 Cohesion: 0.29
@@ -1263,8 +1279,8 @@ Cohesion: 0.14
 Nodes (4): _self_test_object_level(), problems(), gate_argparser(), SelfTest
 
 ### Community 178 - "Test Ratchet Foreign Errors"
-Cohesion: 0.29
-Nodes (3): test_a_blocking_error_in_the_file_under_test_is_still_counted(), test_the_files_own_errors_are_still_counted(), test_the_same_content_counts_the_same_twice()
+Cohesion: 0.24
+Nodes (4): test_a_blocking_error_in_the_file_under_test_is_still_counted(), test_a_foreign_files_blocking_error_is_not_counted_as_this_files(), test_the_files_own_errors_are_still_counted(), test_the_same_content_counts_the_same_twice()
 
 ### Community 179 - "Pfactory.Openapi"
 Cohesion: 0.20
@@ -1274,9 +1290,9 @@ Nodes (16): PFactory MCP control plane, plan.create/get/enrich/review/approve/em
 Cohesion: 0.22
 Nodes (10): Audit retention windows (PCI 10.5.1, FedRAMP AU-11), Project dataClassification tiers, Sub-processors and Postgres retention schedule, Outbound PII scrub, Sub-processor list and Postgres retention schedule, Intent: 320 scrub regulated default, Intent: 320 subprocessors retention, Spec 2026-10-24-313-audit-logging-windows (+2 more)
 
-### Community 181 - "_send_json"
-Cohesion: 0.12
-Nodes (26): _read_req_json(), _send_json(), _handler(), _handler(), _handler(), _handler(), _leaky_portal(), _handler() (+18 more)
+### Community 181 - "_signatures"
+Cohesion: 0.22
+Nodes (6): _signatures(), test_every_declared_repo_has_a_signer_preflight(), test_signatures_apply_posts_required_signatures(), test_signatures_dry_run_writes_nothing(), test_signatures_never_reports_on_a_protection_check_it_did_not_run(), test_signatures_refuses_a_repo_with_no_signer_preflight()
 
 ### Community 182 - "Chart Vs Cluster"
 Cohesion: 0.22
@@ -1291,24 +1307,28 @@ Cohesion: 0.22
 Nodes (10): Web Performance Auditor agent, Core Web Vitals, Quick vs Deep audit modes, Performance Checklist, Core Web Vitals targets (LCP, INP, CLS), Security Checklist, OWASP Top 10 for LLMs, OWASP Top 10 quick reference (+2 more)
 
 ### Community 185 - "build_mcp_server"
-Cohesion: 0.06
-Nodes (34): `factory mcp`, `mcp-config` (D6, A6), Deviations (diff review, 2026-11-27), Plan: `factory test` files its verify under the run's correlation key, Review (plan draft, 2026-11-27), Rollback, Steps, Tests, build_mcp_server() (+26 more)
+Cohesion: 0.09
+Nodes (24): `factory mcp`, `mcp-config` (D6, A6), build_mcp_server(), factory_approve(), factory_archive(), factory_card_create(), factory_card_list(), factory_card_move(), factory_card_run() (+16 more)
 
 ### Community 186 - "Test Pin Freshness"
 Cohesion: 0.17
 Nodes (7): _have(), _require_full_history(), test_a_fresh_move_is_propagating_not_stale(), test_behind_but_untouched_is_not_staleness(), test_builtin_self_test_passes(), test_the_budget_is_the_only_thing_excusing_it(), test_the_same_pin_is_stale_once_the_canonical_moves()
 
 ### Community 187 - "acceptance.py"
-Cohesion: 0.08
-Nodes (32): bundle_identity(), clean_revision(), criteria_in(), Design, digest(), fixture_inputs(), git(), normalized_usage() (+24 more)
+Cohesion: 0.11
+Nodes (26): bundle_identity(), clean_revision(), criteria_in(), Design, digest(), fixture_inputs(), git(), normalized_usage() (+18 more)
+
+### Community 188 - "_register"
+Cohesion: 0.15
+Nodes (7): _register(), test_a_directive_does_nothing_on_a_line_that_runs_no_pytest(), test_a_placeholder_reason_is_rejected(), test_a_registry_entry_that_matches_nothing_is_red(), test_a_wordy_placeholder_reason_is_still_rejected(), test_the_same_tree_passes_once_the_file_is_registered(), test_widening_collection_makes_the_entry_dead()
 
 ### Community 189 - "Factory Sandbox"
 Cohesion: 0.31
 Nodes (9): agent_sandbox shared package (env.py, git_pins.py, Policy), nightly_eval.py benchmark driver (run/compare/report), Plan: one shared factory-sandbox package (#3709), Plan: Project .env allowlist in PFactory and TFactory (#3710), Plan: Standing nightly evaluation (#3713), Plan: Weekly benchmark with USD cap, gated (#3713), Plan: factory-sandbox follow-ups, first pass (#3720), Plan: LOW review findings, Factory hub (#3727) (+1 more)
 
 ### Community 190 - "factory_cli/__main__.py"
-Cohesion: 0.07
-Nodes (30): Approved decisions, _outcome(), _request(), _response(), run_action(), run_card(), run_project(), CommandOutcome (+22 more)
+Cohesion: 0.08
+Nodes (27): _outcome(), _request(), _response(), run_action(), run_card(), run_project(), CommandOutcome, collect_known_secrets() (+19 more)
 
 ### Community 191 - "Blocking Check Names"
 Cohesion: 0.22
@@ -1323,12 +1343,12 @@ Cohesion: 0.25
 Nodes (9): Model gateway, Per-node NetworkPolicy enforcement probe, Intent: 1959 aifactory build gateway, Intent: 1959 gateway egress and runbook, Intent: 1959 tfactory verify gateway, Plan 3758: security-alerts no_field handling, Plan 1959: gateway client env wiring, Plan 1959: gateway routes in task contract (+1 more)
 
 ### Community 194 - "SurfaceMismatchError"
-Cohesion: 0.16
-Nodes (11): absent(), pinned_rest(), read(), Readback, SurfaceMismatchError, test_absence_requires_positive_read_then_404(), read(), test_independent_readback_disagreement() (+3 more)
+Cohesion: 0.15
+Nodes (11): absent(), pinned_rest(), read(), Readback, SurfaceMismatchError, test_absence_requires_positive_read_then_404(), read(), test_github_absence_accepts_only_404() (+3 more)
 
 ### Community 195 - "CFactory cockpit tour"
-Cohesion: 0.25
-Nodes (14): Factory docs home, AIFactory product, CFactory product, PARR pipeline, PFactory product, TFactory product, Per-worker observability design, RFC-0001 completion event v1.3 worker sub-event (+6 more)
+Cohesion: 0.16
+Nodes (20): Cockpit with ten views, Agentic copilot, CFactory cockpit tour, HMAC-chained audit trail, Factory docs home, AIFactory product, CFactory product, PARR pipeline (+12 more)
 
 ### Community 196 - "0021 Earned Memory And Promotion Gates"
 Cohesion: 0.36
@@ -1343,8 +1363,8 @@ Cohesion: 0.22
 Nodes (9): Plan 3814: retry transient GitHub reads in fleet-match, gh() GET retry logic, RETRY_DEADLINE 120s budget, fleet-match _selftest, Plan 3823: disk latency probe in restart-watchdog, disk_probe /proc/diskstats sampler, disk_probe/v1 record schema, netpol-node-probe-agent CronJob (retired) (+1 more)
 
 ### Community 199 - "test_test_collection.py"
-Cohesion: 0.07
-Nodes (24): _container_tree(), _register(), test_a_bare_pytest_collects_the_whole_repo(), test_a_collected_path_that_does_not_exist_is_unknown(), test_a_commented_pytest_line_does_not_widen_the_boundary(), test_a_container_pytest_path_reads_as_uncollected(), test_a_directive_does_nothing_on_a_line_that_runs_no_pytest(), test_a_directive_escaping_the_tree_is_rejected() (+16 more)
+Cohesion: 0.09
+Nodes (19): _container_tree(), test_a_bare_pytest_collects_the_whole_repo(), test_a_collected_path_that_does_not_exist_is_unknown(), test_a_commented_pytest_line_does_not_widen_the_boundary(), test_a_container_pytest_path_reads_as_uncollected(), test_a_directive_escaping_the_tree_is_rejected(), test_a_directive_naming_an_absent_path_is_unknown(), test_a_directive_naming_the_whole_repo_is_rejected() (+11 more)
 
 ### Community 200 - "Artifact Governance Header"
 Cohesion: 0.29
@@ -1399,8 +1419,8 @@ Cohesion: 0.29
 Nodes (8): Plan 3806: cap mc mirror parallelism, MC_MAX_WORKERS env cap (default 4), minio-local.sh backup script, offsite-copy.sh, Plan 3807: backup CronJob failures, apps/backups/drill/drill.sh, drill test.sh, mc mirror --max-workers 4
 
 ### Community 213 - "GitHub"
-Cohesion: 0.15
-Nodes (8): _git_auth_env(), GitHub, test_github_client_never_exposes_token(), test_github_plain_403_is_not_retried(), test_github_waits_for_rate_limit_reset_then_retries(), open_url(), test_github_create_and_push_keep_token_out_of_argv(), test_github_pr_issue_protection_and_delete_routes()
+Cohesion: 0.13
+Nodes (9): _git_auth_env(), GitHub, _rate_limit_wait(), test_github_client_never_exposes_token(), test_github_plain_403_is_not_retried(), test_github_waits_for_rate_limit_reset_then_retries(), open_url(), test_github_create_and_push_keep_token_out_of_argv() (+1 more)
 
 ### Community 214 - "Terminal Owner Binding"
 Cohesion: 0.25
@@ -1417,6 +1437,10 @@ Nodes (8): Spec: Gateway quota, spend, failover, telemetry, model-gateway gatewa
 ### Community 217 - "Agent-Skills Manifest contract"
 Cohesion: 0.16
 Nodes (18): /.well-known/agent-skills/index.json endpoint, CFactory fleet aggregate manifest, AIFactory (build), Agent-Skills Manifest contract, AIFactory MCP control plane, AIFactory MCP tools (task.create, task.get, task.qa_fix, task.worktree, providers.list, task.delegate), Central Backstage catalog-info.yaml, Backstage Catalog Policy (+10 more)
+
+### Community 218 - "_vendor/factory_common/secrets.py"
+Cohesion: 0.18
+Nodes (4): contains_secret(), _p(), scan(), SecretPattern
 
 ### Community 219 - "Ws Review Followups"
 Cohesion: 0.33
@@ -1442,9 +1466,9 @@ Nodes (5): Local model host (Ollama, LOCAL egress class), Supplier register (Ant
 Cohesion: 0.29
 Nodes (6): Orphaned tasks (worker died), Working as a team guide, Acceptance criteria are the contract, Three human gates: plan approval, review, merge, Orphaned tasks (teams view), Roles: requester, approver, reviewer
 
-### Community 225 - "Commands"
-Cohesion: 0.15
-Nodes (12): API Keys, Commands, Configuration and Keys, `factory` CLI and MCP Front Door (`shared/factory-cli`), `factory doctor`, `factory status`, `factory submit`, `factory test` (+4 more)
+### Community 225 - "Decisions"
+Cohesion: 0.07
+Nodes (25): AIFactory (A2), Decisions, Deviations (recorded during implementation, 2026-11-23), `factory status` (D5), `factory submit` (D3, A2), `factory test` (D4, A10), Keys and URLs (D2, A7), Merge order (+17 more)
 
 ### Community 226 - "Memory Followups"
 Cohesion: 0.48
@@ -1478,9 +1502,9 @@ Nodes (7): Spec: Per-node NetworkPolicy enforcement probe, apps/job-watchdog, Ky
 Cohesion: 0.33
 Nodes (5): add-a-language skill, Hub-first pin-before-registration landing order, contracts/languages descriptor, Negative controls for descriptors, Vendored verification-core drift gate
 
-### Community 236 - "Action"
-Cohesion: 0.40
-Nodes (5): setup-python-311 composite action, Dependabot config, code-quality ratchet workflow, GitHub Actions SHA pinning sweep (Factory#715), jscpd clone budget gate
+### Community 236 - "_repo_table"
+Cohesion: 0.20
+Nodes (5): _repo_table(), test_codeowners_is_checked_exactly_where_the_intent_declares_an_owner(), test_every_declared_repo_names_a_default_branch(), test_the_default_branch_is_always_a_protected_one(), test_the_service_repos_default_to_dev()
 
 ### Community 237 - "Extension Registry"
 Cohesion: 0.33
@@ -1498,29 +1522,29 @@ Nodes (6): Agent env deny rules, factory-sandbox shared package, Git config and 
 Cohesion: 0.40
 Nodes (6): audit-readiness.md checklist and mock-audit plan, Framework applicability decision record, NYDFS Part 500 mapping, Intent: Audit-readiness checklist and mock-audit plan, Intent: Governance operating procedures and mappings, Intent: Framework applicability and owner checklist
 
-### Community 241 - "RFC-0001 Correlation Key and Completion Event"
-Cohesion: 0.17
-Nodes (15): RFC-0001 Correlation Key and Completion Event, Completion-event envelope (CloudEvents-based), Shared correlation key (repo#issue), PARR spine, RFC-0003 GitHub Agentic Integration, GitHub agentic surface (Copilot agent, Models API, MCP), Shared label taxonomy (aifactory:run, pfactory:run, tfactory:run ...), GitHub text is untrusted data, not instructions (+7 more)
+### Community 241 - "RFC-0015 Spec-Driven Interop and Validated-Gap Features"
+Cohesion: 0.25
+Nodes (11): RFC-0012 External-Knowledge Grounding from Backstage, Backstage house-standards grounding, standards_conformance fail-closed gate, RFC-0015 Spec-Driven Interop and Validated-Gap Features, Constitution artifact and SpecKit interop, Adversarial spec review (Red Team), Requirement-to-test traceability matrix, provenance.content_trust marking (+3 more)
 
-### Community 242 - "e2e/report.py"
-Cohesion: 0.16
-Nodes (17): redact(), safe_fields(), _safe_mapping(), _safe_pilot(), _as_dict(), _check_pins(), _check_shared_roles(), main() (+9 more)
+### Community 242 - "What shipped in the Factory, August to November 2026"
+Cohesion: 0.33
+Nodes (9): Factory blog index, Compliance programme (Factory#310), Six closed domain epics (audit logging, secrets rotation, vuln mgmt, supply chain, data governance, runtime isolation), Compliance programme epic 310, Encryption at rest epic 314, Evidence and audit-readiness epic 324, SOC 2 and ISO gap assessment, IAM epic 312 (+1 more)
 
 ### Community 243 - "AWS App Runner account restriction"
 Cohesion: 0.24
 Nodes (12): run-aws-demo conductor fails closed, AWS App Runner account restriction, Move AWS target to ECS Fargate follow-up, Owner support case step, Read-only apprunner list-services pre-flight, Account cannot create new App Runner services, AWS App Runner service-creation restriction, run-aws-demo conductor.sh fail-closed (+4 more)
 
-### Community 244 - "test_seam_oidc_token.py"
-Cohesion: 0.24
-Nodes (6): _clear(), _stub_transport(), test_partial_config_returns_empty(), test_token_prefers_oidc_then_falls_back(), test_unconfigured_returns_empty_not_an_error(), test_unreachable_issuer_degrades_instead_of_raising()
+### Community 244 - "FACTORY_TOKEN and per-service *_TOKENs"
+Cohesion: 0.25
+Nodes (9): FACTORY_TOKEN and per-service *_TOKENs, Demo: MFA browser test with screenshot evidence, Playwright login through MFA (storageState), Recorded portal run 2026-07-30, Dated screenshot evidence, Demo: Signed Task Contract tamper-invalidation, Key revocation via env var, Signed Task Contract (envelope, signature, kid) (+1 more)
 
 ### Community 245 - "Demo Runbook"
 Cohesion: 0.53
 Nodes (5): Demo runbook, CFactory MCP tools, Repo registered in all four portals, cfactory_run_card sequence, Card actions plan/code/test
 
-### Community 246 - "subprocess"
-Cohesion: 0.09
-Nodes (17): candidate_runner(), oracle_runner(), verify(), load_instance_ids(), main(), compare(), count(), fetch() (+9 more)
+### Community 246 - "codeql_ratchet.py"
+Cohesion: 0.30
+Nodes (6): compare(), count(), fetch(), main(), _self_test(), _valid_baseline()
 
 ### Community 247 - "Test Pin Freshness"
 Cohesion: 0.33
@@ -1602,9 +1626,9 @@ Nodes (5): Kotlin verify lane, TFactory nix-Job in-cluster lane executors, Inten
 Cohesion: 0.40
 Nodes (5): Bring your own Ollama via Cloudflare Tunnel, Bring-your-own Ollama, Cloudflare Access, Cloudflare Tunnel, Quick tunnel vs named tunnel tiers
 
-### Community 268 - "RFC-0001a Completion-Event Evidence Gates"
-Cohesion: 0.15
-Nodes (17): Auto-merge only on TFactory verdict plus green CI, AIFactory guided tour, Human Review column, Mission control board, Stalled-run detection and one-click Recover, Cockpit with ten views, Agentic copilot, CFactory cockpit tour (+9 more)
+### Community 268 - "AIFactory (Act)"
+Cohesion: 0.18
+Nodes (16): Auto-merge only on TFactory verdict plus green CI, AIFactory guided tour, Human Review column, Mission control board, Stalled-run detection and one-click Recover, AIFactory (Act), Handback on failing verdict, TFactory (Reflect) (+8 more)
 
 ### Community 269 - "Change Management and Separation of Duties"
 Cohesion: 0.15
@@ -1658,9 +1682,9 @@ Nodes (5): Spec: Plan-Slug trailer on gitops bump, plan_slug_trailers.sh, Spec: 
 Cohesion: 0.50
 Nodes (3): Spec 3806 offsite mirror cap, Spec 3807 backup CronJob failures, drill.sh restore drill fix
 
-### Community 283 - "test_parr_endpoint_resolution.py"
-Cohesion: 0.27
-Nodes (5): test_absent_env_var_falls_back_to_default(), test_empty_env_var_falls_back_to_default(), test_no_caller_swallows_the_exit_code(), test_scheme_less_endpoint_fails_with_a_useful_message(), test_set_env_var_wins_and_trailing_slash_is_stripped()
+### Community 283 - "_pytest_path_args"
+Cohesion: 0.22
+Nodes (5): _args_after(), _invocation_args(), _is_test_name(), _pytest_path_args(), _script_run()
 
 ### Community 284 - "Skill"
 Cohesion: 0.50
@@ -1706,9 +1730,9 @@ Nodes (3): Planning that reads your code, Python-to-Rust behavioral equivalence 
 Cohesion: 0.50
 Nodes (4): Four portals, one product, Fleet-wide search, Single sign-on, Unified cross-portal shell
 
-### Community 296 - "parse_or_self_test"
-Cohesion: 0.11
-Nodes (19): find_unguarded(), _is_skippable(), _iter_source_files(), main(), run_check(), _self_test(), SinkClass, diff_snapshots() (+11 more)
+### Community 296 - "report_self_test"
+Cohesion: 0.15
+Nodes (15): check(), _excluded_rule_ids(), _local_library_sources(), main(), _query_ids(), run_check(), _self_test(), diff_snapshots() (+7 more)
 
 ### Community 297 - "Config"
 Cohesion: 0.50
@@ -1716,7 +1740,7 @@ Nodes (4): Jekyll site config, pages-themes cayman remote theme, Default Jekyll 
 
 ### Community 298 - "Revision 1: after the Codex and agy spec reviews"
 Cohesion: 0.18
-Nodes (10): Alternatives rejected, R1. Drift-gate rollout (both reviews: critical/high), R2. Plain-CSS controls, R4. `WorkCard` is a presentation shell; adapters keep controls, R5. Settings and Preferences, R6. Theme, fonts and verification, Revision 1: after the Codex and agy spec reviews, Risks (+2 more)
+Nodes (9): AppShellProps, PipelineStage, R1. Drift-gate rollout (both reviews: critical/high), R2. Plain-CSS controls, R3. `AppShell` is presentation; portals keep behaviour, R4. `WorkCard` is a presentation shell; adapters keep controls, R5. Settings and Preferences, R6. Theme, fonts and verification (+1 more)
 
 ### Community 299 - "Ws All Task Org Filter"
 Cohesion: 0.83
@@ -1743,8 +1767,8 @@ Cohesion: 0.67
 Nodes (4): Plan: per-org upstream tokens in CFactory (#3702), Plan: org access on per-task WebSockets (#3703), Plan: org filter on /ws/logs and /ws/progress (#3724), TaskSocketAccess / AllTaskSocketAccess (task_access.py)
 
 ### Community 306 - "Factory Coding Standards"
-Cohesion: 0.24
-Nodes (9): AGENTS.md hub agent guidance, Intent, spec, plan artifact workflow, Factory README, CI and pre-commit enforcement, Cross-cutting standards, Factory Coding Standards, Python standards, TypeScript standards (+1 more)
+Cohesion: 0.21
+Nodes (11): AGENTS.md hub agent guidance, Intent, spec, plan artifact workflow, Factory README, check_factory_ui_drift.py NOT_YET_PINNED, CI and pre-commit enforcement, Cross-cutting standards, Factory Coding Standards, Python standards (+3 more)
 
 ### Community 307 - "Readme Parr Regression"
 Cohesion: 0.50
@@ -1791,8 +1815,8 @@ Cohesion: 0.67
 Nodes (3): docs/compliance/policies/audit-logging.md, Plan: 313-audit-logging-windows, Audit retention window table (PCI 10.5.1, AU-11)
 
 ### Community 320 - "model_probe.py"
-Cohesion: 0.10
-Nodes (17): model_probe_baseline.json weekly baseline, check(), _fail(), main(), _say(), _anthropic_models(), _get_json(), _google_models() (+9 more)
+Cohesion: 0.15
+Nodes (13): model_probe_baseline.json weekly baseline, _anthropic_models(), _get_json(), _google_models(), _known_ids(), main(), _openai_models(), probe() (+5 more)
 
 ### Community 322 - "Cockpit Dag"
 Cohesion: 0.67
@@ -1803,16 +1827,16 @@ Cohesion: 0.67
 Nodes (3): HttpOnly cookie invisible to SPA, Keycloak factory realm with GitHub brokering, Blog: Keycloak SSO and the 401 that lied
 
 ### Community 324 - "Design"
-Cohesion: 0.22
-Nodes (9): `AppShell` props (sketch), Deleted in each portal (during adoption), Design, Files: hub `shared/factory-ui/`, Gates, Layout, RFactory, Settings (+1 more)
+Cohesion: 0.14
+Nodes (13): Alternatives rejected, `AppShell` props (sketch), Deleted in each portal (during adoption), Design, Files: hub `shared/factory-ui/`, Gates, Layout, RFactory (+5 more)
 
 ### Community 325 - "Httpclient Read Timeout"
 Cohesion: 0.67
 Nodes (3): HttpClient (factory_common/http.py), Plan: 3554-httpclient-read-timeout, TimeoutError/ConnectionError treated as network failure, status 0
 
 ### Community 326 - "Design"
-Cohesion: 0.06
-Nodes (29): AIFactory (A2), Decisions, Deviations (recorded during implementation, 2026-11-23), `factory status` (D5), `factory submit` (D3, A2), `factory test` (D4, A10), Keys and URLs (D2, A7), Merge order (+21 more)
+Cohesion: 0.11
+Nodes (15): Alternatives rejected, Amendments (plan review, 2026-11-23), Client (in a git worktree), D1. Package `shared/factory-cli` (Factory repo), D2. Configuration, credentials, transport, D3. `factory submit`, D4. `factory test`, D5. `factory status` (+7 more)
 
 ### Community 327 - "Rfc 0022 Protocol Split"
 Cohesion: 0.67
@@ -1834,9 +1858,9 @@ Nodes (3): fleet-match checker, Intent: fleet-match blind spot on GitHub read bl
 Cohesion: 0.67
 Nodes (3): claude-agent-sdk version and binary sha256 pin, Intent: CFactory Trivy scan and bundled claude binary (#548), Trivy image scan
 
-### Community 332 - "check_codeql_exclude_pairing.py"
-Cohesion: 0.35
-Nodes (8): check(), _excluded_rule_ids(), _local_library_sources(), main(), _query_ids(), run_check(), _self_test(), test_gate2_codeql_exclude_pairing_self_test()
+### Community 332 - "parametrize"
+Cohesion: 0.22
+Nodes (6): test_blocking_stdin(), test_dev_is_deliberately_looser_than_main(), test_enforce_admins_on_code_repo_main_only(), test_every_declared_branch_emits_intent(), test_force_push_and_deletion_always_blocked(), test_service_repos_require_the_shared_measured_guards()
 
 ### Community 333 - "Provisioner Token Tables"
 Cohesion: 0.67
@@ -1870,9 +1894,9 @@ Nodes (3): Spec: Keycloak post-broker conditional OTP (#3781), keycloak-broker-o
 Cohesion: 0.11
 Nodes (16): AzureDevOpsProvider, build_provider(), diff_labels(), GitLabProvider, _http_json(), LabelData, load_manifest(), main() (+8 more)
 
-### Community 351 - "check_test_collection.py"
-Cohesion: 0.10
-Nodes (13): _annotated(), _args_after(), BadDirectiveError, BadEntryError, _directive_paths(), Exemption, _invocation_args(), _is_test_name() (+5 more)
+### Community 351 - "_annotated"
+Cohesion: 0.20
+Nodes (4): _annotated(), BadDirectiveError, BadEntryError, _directive_paths()
 
 ### Community 353 - "Intent: one design system for the five Factory portals"
 Cohesion: 0.29
@@ -1894,13 +1918,13 @@ Nodes (5): Baked toolchains, Cached code graphs, LinkedIn: feature highlights (s
 Cohesion: 0.33
 Nodes (5): Later steps (one PR each, after the owner's TFactory check), Plan: hub-owned shared shell (#3876), Rollback, Steps, Tests
 
-### Community 397 - "sys"
-Cohesion: 0.10
-Nodes (6): _check_api_definition(), _check_catalog(), _check_mkdocs(), walk(), main(), validate()
+### Community 396 - "_fake_store"
+Cohesion: 0.13
+Nodes (4): _fake_store(), _FakeS3, _selftest_get_bytes_cap(), StoreConfig
 
-### Community 398 - "AppShellProps"
-Cohesion: 0.40
-Nodes (3): AppShellProps, PipelineStage, R3. `AppShell` is presentation; portals keep behaviour
+### Community 397 - "validate_catalog.py"
+Cohesion: 0.24
+Nodes (6): _check_api_definition(), _check_catalog(), _check_mkdocs(), walk(), main(), validate()
 
 ### Community 399 - "Social post templates"
 Cohesion: 0.40
@@ -1922,17 +1946,17 @@ Nodes (15): Amendment (owner, 2026-11-24): use what exists, no owner setup, Cost
 Cohesion: 0.19
 Nodes (9): build_job_manifest(), current_traceparent(), JobSpec, _selftest_gcp_creds(), _tf(), _selftest_trace_env(), _env_of(), trace_env() (+1 more)
 
-### Community 404 - "test_import_resolution.py"
-Cohesion: 0.20
-Nodes (9): _incident_tree(), test_a_third_party_import_is_out_of_scope(), test_a_tree_with_no_python_is_unknown_not_green(), test_a_typing_only_import_is_not_reported(), test_an_optional_import_is_not_reported(), test_the_hub_tree_resolves(), test_the_same_tree_passes_once_the_module_exists(), test_the_same_tree_passes_when_the_import_is_repointed() (+1 more)
+### Community 404 - "check_import_resolution.py"
+Cohesion: 0.06
+Nodes (28): Finding, _handles_import_error(), _is_skippable(), _is_type_checking_guard(), main(), _node_binds(), _package_binds(), _package_of() (+20 more)
 
 ### Community 405 - "test_hidden_wordfreq.py"
 Cohesion: 0.19
 Nodes (5): test_hidden_cli_case_sensitive_and_tsv_trailing_newline(), test_hidden_cli_default_stdin_and_json_trailing_newline(), test_hidden_cli_empty_input_produces_no_blank_line(), test_hidden_cli_error_exit_codes(), test_hidden_module_entrypoint_subprocess()
 
 ### Community 406 - "main.py"
-Cohesion: 0.19
-Nodes (5): _init_db(), leaderboard(), lifespan(), record_win(), Win
+Cohesion: 0.17
+Nodes (6): _init_db(), leaderboard(), lifespan(), record_win(), Win, get()
 
 ### Community 408 - "_selftest_job_identity"
 Cohesion: 0.21
@@ -1951,8 +1975,8 @@ Cohesion: 0.22
 Nodes (6): check(), main(), _self_test(), tag_matches(), test_builtin_self_test_passes(), test_unreadable_deployed_tag_fails_immediately()
 
 ### Community 416 - "Intent: vatcalc UK invoice VAT and total quote calculator"
-Cohesion: 0.14
-Nodes (11): Affected users and systems, Constraints, Intent: vatcalc UK invoice VAT and total quote calculator, Open questions, Problem, Proposed outcome, Alternatives rejected, Design (+3 more)
+Cohesion: 0.25
+Nodes (6): Constraints, Alternatives rejected, Design, Risks, Spec: vatcalc UK invoice VAT and total quote calculator, Verification
 
 ### Community 417 - "_schema"
 Cohesion: 0.22
@@ -1970,9 +1994,9 @@ Nodes (8): Safety, 2. Safety: a registry of what the campaign created, _liveness
 Cohesion: 0.15
 Nodes (12): 10. Management, 3. Model selection, 4. Fixtures, 5. Matrix: 19 journeys, 6. Stage oracles and must-fail probes, 8. Rules and skills audit, 9. RFactory, Alternatives rejected (+4 more)
 
-### Community 422 - "check_import_resolution.py"
-Cohesion: 0.24
-Nodes (8): _is_skippable(), main(), _package_of(), _python_files(), run_check(), _self_test(), _source_roots(), test_builtin_self_test_passes()
+### Community 422 - "test_gen_contracts.py"
+Cohesion: 0.25
+Nodes (3): test_completion_event_accepts_examples_and_preserves_unknown(), test_status_classifiers_use_token_boundaries(), test_token_sets_match_taxonomy_json()
 
 ### Community 423 - "_selftest"
 Cohesion: 0.20
@@ -1981,6 +2005,10 @@ Nodes (5): assert_job_policy(), _check_nix_develop(), _selftest(), _selftest_ser
 ### Community 424 - "_raise_for_status"
 Cohesion: 0.33
 Nodes (3): _detail(), _raise_for_status(), _redact()
+
+### Community 430 - "ProjectSwitcher.tsx"
+Cohesion: 0.33
+Nodes (3): ProjectSwitcherLabels, ProjectSwitcherProps, SwitcherProject
 
 ### Community 432 - "reference/tests/test_wordfreq.py"
 Cohesion: 0.22
@@ -2003,16 +2031,20 @@ Cohesion: 0.42
 Nodes (8): Azure DevOps Factory task template, GitHub Factory task issue form, Canonical Factory label set, Difficulty tiers factory:low/medium/hard, Migration forces factory:hard plus equivalence check, Factory task label workflow, Label sync workflow, GitLab Factory task issue template
 
 ### Community 437 - "assert_sarif_has_rules.py"
-Cohesion: 0.12
-Nodes (15): branch divergence workflow, chart vs gitops workflow, agent-CLI freshness workflow, CodeQL workflow, codeql analysis honesty workflow, codeql fork validation workflow, CodeQL ratchet reusable workflow, deploy drift watchdog workflow (+7 more)
+Cohesion: 0.26
+Nodes (5): check_dir(), check_file(), main(), rule_count(), _self_test()
 
-### Community 439 - "AST"
-Cohesion: 0.20
-Nodes (4): _node_binds(), _package_binds(), _targets(), _unguarded_imports()
+### Community 439 - "Factory agent red-flags and rationalizations"
+Cohesion: 0.40
+Nodes (6): AIFactory red flags (zero-token build, stub plan, 401), Factory agent red-flags and rationalizations, Red flags and rebuttals pattern, PFactory red flags (zero issues emitted, missing label), RFC-0001a completion evidence gates, TFactory red flags (null verdict, zero tests, replan stuck)
 
-### Community 440 - "build_prediction_record"
-Cohesion: 0.50
-Nodes (3): build_prediction_record(), test_build_prediction_record_empty_diff_still_emits(), test_build_prediction_record_shape()
+### Community 440 - "Spec: wordfreq deterministic word frequency CLI"
+Cohesion: 0.33
+Nodes (5): Alternatives rejected, Design, Risks, Spec: wordfreq deterministic word frequency CLI, Verification
+
+### Community 442 - "Intent: vatcalc UK invoice VAT and total quote calculator"
+Cohesion: 0.33
+Nodes (5): Affected users and systems, Intent: vatcalc UK invoice VAT and total quote calculator, Open questions, Problem, Proposed outcome
 
 ### Community 443 - "starter/wordfreq/cli.py"
 Cohesion: 0.25
@@ -2038,17 +2070,25 @@ Nodes (6): Affected users and systems, Constraints, Intent: `factory test` files
 Cohesion: 0.29
 Nodes (6): Affected users and systems, Constraints, Intent for the independent acceptance pilot, Open questions, Problem, Proposed outcome
 
-### Community 449 - "visit"
-Cohesion: 0.29
-Nodes (4): _handles_import_error(), _is_type_checking_guard(), _suppresses_import_error(), visit()
+### Community 449 - "test_nix_provisioner_attrs_eval.py"
+Cohesion: 0.47
+Nodes (3): _reachable_attrs(), test_every_reachable_attr_evaluates_at_the_pin(), test_reachable_attrs_cover_every_table()
+
+### Community 450 - "Cloud credentials GCP and Azure"
+Cohesion: 0.60
+Nodes (5): Deploy-time apply secrets in target repo, Cloud credentials GCP and Azure, Never run production apply autonomously (RFC-0013), GCS Terraform backend gotcha, TFactory needs no cloud creds
 
 ### Community 451 - "Intent: wordfreq deterministic word frequency CLI"
 Cohesion: 0.29
 Nodes (6): Affected users and systems, Constraints, Intent: wordfreq deterministic word frequency CLI, Open questions, Problem, Proposed outcome
 
+### Community 454 - "Reproducible test environments (RFC-0005 Tier A, Nix)"
+Cohesion: 0.60
+Nodes (5): Reproducible test environments (RFC-0005 Tier A, Nix), Ephemeral Kubernetes Job runner, Per-task Nix flake toolchain, Plan verified buildable and testable before build, RFC-0005 Tier A
+
 ### Community 455 - "Plan for the independent acceptance pilot"
-Cohesion: 0.33
-Nodes (5): Plan for the independent acceptance pilot, Plan review, Rollback, Steps, Tests
+Cohesion: 0.25
+Nodes (7): First live campaign, Implementation review, Plan for the independent acceptance pilot, Plan review, Rollback, Steps, Tests
 
 ### Community 457 - "Spec for the independent acceptance pilot"
 Cohesion: 0.33
@@ -2072,23 +2112,23 @@ Nodes (4): Plan: vatcalc UK invoice VAT and total quote calculator, Rollback, St
 
 ## Knowledge Gaps
 - **618 isolated node(s):** `AWS_DEFAULT_REGION`, `FRONTEND_URL`, `SCOREBOARD_URL`, `SCORE_TOKEN`, `TFACTORY_TARGET_URL` (+613 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2973 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **106 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2975 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **97 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Agent-Skills Manifest contract` connect `Agent-Skills Manifest contract` to `RFC-0019 Agent-Native Planning Control Plane`, `Aifactory.Openapi`, `CFactory MCP control plane`, `RFC-0001 Correlation Key and Completion Event`, `Pfactory.Openapi`, `Factory Planning Card contract (RFC-0019 Phase 1)`?**
-  _High betweenness centrality (0.137) - this node is a cross-community bridge._
+- **Why does `PARR seam regression reusable workflow` connect `Agent-Skills Manifest contract` to `Parr Regression`, `Security Lint`?**
+  _High betweenness centrality (0.130) - this node is a cross-community bridge._
 - **What connects `AWS_DEFAULT_REGION`, `FRONTEND_URL`, `SCOREBOARD_URL` to the rest of the system?**
   _618 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `GitHub CLI Client` be split into smaller, more focused modules?**
-  _Cohesion score 0.027346531833072212 - nodes in this community are weakly interconnected._
-- **Why does `PARR seam regression reusable workflow` connect `Agent-Skills Manifest contract` to `Parr Regression`, `Self-test the comparator before trusting its verdict`?**
-  _High betweenness centrality (0.136) - this node is a cross-community bridge._
+  _Cohesion score 0.024875621890547265 - nodes in this community are weakly interconnected._
+- **Why does `Agent-Skills Manifest contract` connect `Agent-Skills Manifest contract` to `RFC-0002 Task Contract v2`, `RFC-0019 Agent-Native Planning Control Plane`, `Aifactory.Openapi`, `CFactory MCP control plane`, `Pfactory.Openapi`, `Factory Planning Card contract (RFC-0019 Phase 1)`?**
+  _High betweenness centrality (0.130) - this node is a cross-community bridge._
 - **Should `HTTP GitHub Provider Tests` be split into smaller, more focused modules?**
-  _Cohesion score 0.04247366632687734 - nodes in this community are weakly interconnected._
-- **Should `IssueComment` be split into smaller, more focused modules?**
-  _Cohesion score 0.06682692307692308 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.04240221529941156 - nodes in this community are weakly interconnected._
+- **Should `github_provider.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.09841269841269841 - nodes in this community are weakly interconnected._
 - **Should `Governance Drift Workflows` be split into smaller, more focused modules?**
-  _Cohesion score 0.07650273224043716 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.050949367088607596 - nodes in this community are weakly interconnected._
