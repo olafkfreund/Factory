@@ -46,6 +46,13 @@ Implement on issue branches in isolated worktrees from each repository's current
 
 Run each step's focused tests before handoff, then run `git diff --check` in every changed repository and the existing CI checks. The manager gets a fresh read-only diff review from Agy using this approved plan and the implementation diffs. Record review findings and the live P1 result separately. Offline checks cover the failure and retry paths. Live P1 establishes that the deployed receipt path works.
 
+## Implementation notes
+
+- Step 1 preserves a copied receipt on the control-plane volume when the outbox write fails. The next sweep retries its saved envelope even if a newer Job has replaced the worker reference. Pending and dead-lettered entries keep their state. The relay can repeat delivery with the same event ID after a restart.
+- Step 2 also serializes concurrent event writes for the same work item with a row lock on PostgreSQL and an immediate transaction on SQLite. A local two-writer reproduction demonstrated that a read-modify-write race could drop one of the receipts before the rollup saw it. No database migration is needed.
+- Step 3 checks the pre-merge source is after the recorded PR base and lies on the reviewed head's ancestry. It registers the verified handoff spec and refuses an ambiguous listing. Both historical P1 handoffs satisfy this tighter range.
+- Step 4 pairs the relay flag with the TFactory image that implements packed completion. Start the P1 proof after the release rollout has finished so both verification Jobs are observed by the new control plane.
+
 ## Rollback
 
 Revert the web relay setting alongside the TFactory release if publication has to stop. Preserve queue files for diagnosis and replay. CFactory can roll back its read-side accounting without removing stored timeline events. Revert the Factory X changes if the services are rolled back. Keep the correlation-key fix already shipped in #3940 and retain the sanitized P1 evidence.

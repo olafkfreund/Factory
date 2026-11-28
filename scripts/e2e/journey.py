@@ -241,7 +241,22 @@ def validate(
         and result.get("hidden_green")
     ):
         raise AssertionError("S5 verdict evidence incomplete")
-    if stage == "X" and not (
+    if stage == "X":
+        validate_x(result, project)
+
+
+def validate_x(result: dict[str, Any], project: str) -> None:
+    if project == "P1":
+        if result.get("receipt_scope_errors"):
+            raise AssertionError("P1 TFactory receipt scope could not be verified")
+        if result.get("missing_receipts") or set(result.get("tf_receipts") or {}) != {
+            "pre_merge",
+            "post_merge",
+        }:
+            raise AssertionError("P1 TFactory receipts missing")
+        if result.get("usage_mismatches"):
+            raise AssertionError("P1 usage amounts differ")
+    if not (
         result.get("events_ordered")
         and result.get("registry_filtered")
         and result.get("cost_reconciled")
