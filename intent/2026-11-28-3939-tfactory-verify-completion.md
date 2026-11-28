@@ -12,6 +12,8 @@ TFactory restores terminal verdicts from detached verify Jobs, but CFactory can 
 
 This happened on the P1 runs documented in #3882. The deployed TFactory configuration enables detached verify Jobs and configures the completion webhook on the web process. A local manifest build from the deployed TFactory revision showed that the detached Job inherits neither the completion webhook setting nor the shared API credential. The job-side notifier requires the webhook setting, and the control-plane restore path restores the status and verdict without a terminal publication step.
 
+CFactory has a second gap once events arrive: it keeps both terminal events in the timeline but uses the latest TFactory usage slice for the rollup. In a local store, two distinct terminal runs with 10 and 20 tokens produced two timeline entries and a 20-token total.
+
 ## Proposed outcome
 
 For each detached verify Job whose terminal evidence is restored, CFactory receives a terminal TFactory event and the associated usage under the registered correlation key. Consumers can distinguish the pre-merge and post-merge verification runs. Retrying publication cannot duplicate timeline entries or spending, and a failed restore cannot publish a successful verdict. A P1 live check proves both TFactory terminal events and their usage arrive and can be reconciled under the same work item.
