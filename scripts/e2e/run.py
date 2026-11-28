@@ -242,7 +242,7 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
         amount = usage.get("cost_usd")
         tokens = usage.get("total_tokens")
         if service == "aifactory" and aif_usage_observed(aif):
-            amount = max(amount or 0, aif["totalCostUsd"])
+            amount = aif["totalCostUsd"]
             tokens = aif.get("totalTokens")
         if service == "pfactory":
             pf_usage = data.get("pf_usage") or {}

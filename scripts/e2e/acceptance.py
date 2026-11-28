@@ -179,14 +179,14 @@ class Design:
         request = json.dumps(inputs, ensure_ascii=False).encode()
         if len(request) > MAX_BYTES:
             raise ValueError("acceptance designer input too large")
-        with tempfile.TemporaryFile() as output:
+        with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as diagnostics:
             try:
                 with subprocess.Popen(  # noqa: S603
                     [str(self.python), "-m", "agents.acceptance_design"],
                     cwd=self.checkout / "apps" / "backend",
                     stdin=subprocess.PIPE,
                     stdout=output,
-                    stderr=subprocess.DEVNULL,
+                    stderr=diagnostics,
                     start_new_session=True,
                     env={
                         k: v
@@ -203,7 +203,16 @@ class Design:
             except (OSError, subprocess.TimeoutExpired):
                 raise RuntimeError("acceptance designer did not complete") from None
             if result.returncode:
-                raise RuntimeError("acceptance designer exited unsuccessfully")
+                diagnostics.seek(0)
+                error = re.search(
+                    rb"^acceptance design: (provider (?:authentication_failed|billing_error|"
+                    rb"rate_limit|invalid_request|server_error|HTTP [45][0-9]{2}|"
+                    rb"reached the turn limit))$",
+                    diagnostics.read(4096),
+                    re.MULTILINE,
+                )
+                reason = f": {error[1].decode()}" if error else ""
+                raise RuntimeError(f"acceptance designer exited unsuccessfully{reason}")
             output.seek(0)
             payload = output.read(MAX_BYTES + 1)
         if len(payload) > MAX_BYTES:

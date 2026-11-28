@@ -217,3 +217,22 @@ def test_sandboxed_pytest_reports_real_starter_and_reference(tmp_path):
     }
     shutil.copytree(FIXTURES / "P1" / "reference", work, dirs_exist_ok=True)
     assert operations._acceptance_tests(work, [NODE], time.monotonic() + 10) == {NODE: "passed"}
+
+
+def test_designer_failure_keeps_only_fixed_classification(tmp_path, monkeypatch, request_data):
+    module = tmp_path / "apps/backend/agents/acceptance_design.py"
+    module.parent.mkdir(parents=True)
+    module.write_text(
+        "import sys\n"
+        "print('private provider diagnostics', file=sys.stderr)\n"
+        "print('acceptance design: provider authentication_failed', file=sys.stderr)\n"
+        "raise SystemExit(1)\n"
+    )
+    monkeypatch.setattr(acceptance, "clean_revision", lambda _: BASE)
+    adapter = acceptance.Design(tmp_path, Path(sys.executable), BASE)
+
+    with pytest.raises(
+        RuntimeError,
+        match=r"^acceptance designer exited unsuccessfully: provider authentication_failed$",
+    ):
+        adapter.invoke(request_data, 5)

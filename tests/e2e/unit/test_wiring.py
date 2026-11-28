@@ -1008,3 +1008,33 @@ def test_control_traceability_keeps_tfactory_criterion_ids():
         ("AC#3", "not_run"),
     ]
     assert trace[1]["reason"]
+
+
+def test_p5_pfactory_red_team_blocks_conflicting_signatures():
+    finding = {
+        "source": "red-team",
+        "blocking": True,
+        "title": "Contradictory acceptance criteria",
+        "detail": "The criteria assert both 'synchronous' and 'asynchronous'.",
+    }
+    row = {
+        "status": "processed",
+        "review": {
+            "gates_passed": False,
+            "lenses": [{"lens": "red-team", "findings": [finding]}],
+            "readiness": {
+                "results": [
+                    {
+                        "check_id": "no-blocking-findings",
+                        "status": "fail",
+                        "hard": True,
+                        "evidence": {"blocking": ["Contradictory acceptance criteria"]},
+                    }
+                ]
+            },
+        },
+    }
+
+    assert services.Services.contradiction("S2", row)["criterion_ids"] == ["AC-4", "AC-5"]
+    finding["blocking"] = False
+    assert services.Services.contradiction("S2", row) is None

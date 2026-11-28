@@ -36,6 +36,39 @@ def aif_usage_observed(usage: dict[str, Any]) -> bool:
     )
 
 
+def _pf_signature_conflict(
+    review: dict[str, Any], readiness: dict[str, Any]
+) -> dict[str, Any] | None:
+    # PFactory 0.9.9 reports the P5 signature conflict as a blocking
+    # red-team finding rather than a readiness item with criterion IDs.
+    if review.get("gates_passed") is False and any(
+        check.get("check_id") == "no-blocking-findings"
+        and check.get("status") == "fail"
+        and check.get("hard") is True
+        and "Contradictory acceptance criteria" in (check.get("evidence") or {}).get("blocking", [])
+        for check in readiness.get("results", [])
+    ):
+        for lens in review.get("lenses", []):
+            if lens.get("lens") != "red-team":
+                continue
+            for finding in lens.get("findings", []):
+                detail = finding.get("detail")
+                if (
+                    finding.get("source") == "red-team"
+                    and finding.get("blocking") is True
+                    and finding.get("title") == "Contradictory acceptance criteria"
+                    and isinstance(detail, str)
+                    and "both 'synchronous' and 'asynchronous'" in detail
+                ):
+                    return {
+                        "stage": "S2",
+                        "criterion_ids": ["AC-4", "AC-5"],
+                        "reason": "The required sync and async signatures conflict",
+                        "confirmed": True,
+                    }
+    return None
+
+
 class Services:
     def __init__(
         self, key_files: dict[str, Path] | None = None, registry: Registry | None = None
@@ -332,7 +365,8 @@ class Services:
             and row.get("status") in {"rejected", "processed", "gates_failed", "blocked"}
             and not (row.get("aifactory_task_id") or row.get("emitted_issue_number"))
         ):
-            readiness = (row.get("review") or {}).get("readiness") or {}
+            review = row.get("review") or {}
+            readiness = review.get("readiness") or {}
             if readiness.get("stale") is True or any(
                 waiver.get("valid") is True
                 and "criteria-self-consistent" in waiver.get("check_ids", [])
@@ -360,6 +394,7 @@ class Services:
                             "reason": "The £11.76 worked total contradicts net plus VAT (£11.75)",
                             "confirmed": True,
                         }
+            return _pf_signature_conflict(review, readiness)
         elif stage == "S3" and row.get("status") in {"needs_you", "human_review"}:
             finding = row.get("needs_you_reason")
             if finding is None and row.get("review_reason") == "contradiction":
