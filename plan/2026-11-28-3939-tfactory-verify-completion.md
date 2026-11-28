@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3939
 spec: spec/2026-11-28-3939-tfactory-verify-completion.md
 coders:
