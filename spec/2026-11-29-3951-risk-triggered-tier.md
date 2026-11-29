@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 9f7d203d2b3a1aa5
+intent_digest: b8c8a76950babd85
 issue: 3951
 intent: intent/2026-11-29-3951-risk-triggered-tier.md
 ---

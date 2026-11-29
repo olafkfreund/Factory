@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b7d236fa1cb95022
+spec_digest: 9f7d203d2b3a1aa5
 issue: 3951
 spec: spec/2026-11-29-3951-risk-triggered-tier.md
 coders:
