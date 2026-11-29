@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_digest: 32840cb39a387321
+approved_digest: 35593cce7c1199bb
 issue: 3949
 author: olafkfreund
 ---
@@ -18,12 +18,15 @@ or its rules and be judged by its own edited copy.
 
 ## Proposed outcome
 
-Every PR to `main` gets a check that finds the plan the PR implements
-and fails if that plan is not approved and intact (#3948's checker). The
-checker and its rules always come from the base branch, so a PR cannot
-loosen the gate it is judged by. Docs-only artifact PRs (the ones that
-get a plan approved) and PRs a maintainer marks exempt pass, with the
-reason in the job summary.
+Every same-repository PR to `main` gets a check that finds the plan for
+the branch's issue and fails if that plan is not approved and intact
+(#3948's checker). The checker and its rules always come from the base
+branch, so a PR cannot loosen the gate it is judged by. Docs-only
+artifact PRs (the ones that get a plan approved), dependency-bot bumps
+and one-line non-code changes pass, with the reason in the job summary.
+Whether the diff fits the plan is #3950. Fork PRs get a red check until a
+deliberate decision to support them (revised 2026-11-29 after the Codex
+diff review).
 
 ## Affected users and systems
 
@@ -40,8 +43,8 @@ reason in the job summary.
   data only; read-only token, no secrets, SHA-pinned actions.
 - PR body and branch name are untrusted: they reach the script through
   `env:` only and are matched with strict patterns.
-- Managed-rule exemptions (typo, flake lock bump, one-line config) must
-  have a way through that the PR author cannot grant themselves alone.
+- Managed-rule exemptions (typo, flake lock bump, one-line config) pass
+  by the shape of the diff alone, never by a label the author could set.
 - Lands after #3948 is merged (the base branch must carry the checker).
 
 ## Open questions

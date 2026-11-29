@@ -1,7 +1,7 @@
 ---
 status: approved
-approved_digest: 639af44bcde05db1
-intent_digest: 32840cb39a387321
+approved_digest: 55cf0d6944b32228
+intent_digest: 35593cce7c1199bb
 issue: 3949
 intent: intent/2026-11-29-3949-artifact-pr-gate.md
 ---
@@ -50,23 +50,22 @@ explicit `sys.path` insert of `Path(__file__).resolve().parent` (with
   folders counts as an implementation file.
 - **Deleting an approved artifact** is a finding in every class.
 - **Classes**, in order:
-  1. *dependency bot*: PR author is `dependabot[bot]` → pass (bumps are
-     CI-verified; the author is an identity no agent holds).
-  2. *mechanical exemption*: the only changed file is `flake.lock`, or
-     the whole diff is one added and one removed line outside
-     `scripts/`, `shared/`, `apis/`, `.github/workflows/` → pass,
-     summary names the rule. Covers the managed exemptions "flake lock
-     bump" and "one-line config"; a typo fix is usually one line too.
-  3. *label exemption*: `artifact:exempt` is present **and** the label
-     event is newer than the PR's latest commit (read from the issue
-     events API) → pass, summary names the actor. A push after the label
-     voids it. The actor is shown, but on this fleet it is the owner's
-     identity whether a human or an agent set it (#611): this is an
-     audit trail, not a separation of duties.
-  4. *artifact-only*: every changed path is an artifact → the approval
+  1. *dependency bot*: PR author is `dependabot[bot]` **and** every
+     changed path is a dependency file (manifests, lockfiles,
+     `.github/workflows/`, `.github/actions/`, `.github/dependabot.yml`)
+     → pass. A later push that touches anything else loses it.
+  2. *mechanical exemption*: the only change is `flake.lock` modified as
+     a regular file, or exactly one modified file with one added and one
+     removed line, outside `scripts/`, `shared/`, `apis/`,
+     `.github/workflows/` and not an artifact → pass, summary names the
+     rule. Covers the managed exemptions "flake lock bump" and "one-line
+     config"; a typo fix is usually one line too.
+  3. *artifact-only*: every changed path is an artifact → the approval
      check runs on every touched slug; drafts are fine, a broken
      approved file fails.
-  5. *implementation*: anything else.
+  4. *implementation*: anything else.
+- **No label exemption** (removed after the Codex diff review): a
+  committer timestamp cannot prove a label came after the last push.
 - **Implementation slug**: if the head ref matches
   `^[a-z]+/(\d+)-[a-z0-9-]+$`, its issue number `n` selects the plan:
   the body's plan links (if any) must all name a `plan/*-<n>-*.md` slug,
@@ -78,7 +77,11 @@ explicit `sys.path` insert of `Path(__file__).resolve().parent` (with
   touched slug is checked too (drafts allowed).
 - **Summary** to `$GITHUB_STEP_SUMMARY`; exit 0 / 1 / 2.
 
-**Label** `artifact:exempt` in `.github/labels.yml`.
+**What green certifies**: an approved, intact plan exists for this
+branch's issue, or the PR is artifact-only, a dependency-bot bump or a
+one-line non-code change. Whether the diff fits the plan is #3950.
+**Fork PRs** get a red check (the pinned checkout refuses their code
+under `pull_request_target`) until a deliberate decision.
 
 **Required check**: not required on day one. After a week of correct
 verdicts, a follow-up PR adds it to the Factory CHECKS row in
