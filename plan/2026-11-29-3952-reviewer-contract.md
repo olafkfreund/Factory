@@ -108,3 +108,10 @@ Expected: NOT READY, that claim refuted, the failing test cited.
 
 Revert the squash commit; restore `code-reviewer.md` from the backup;
 close the nixos_config PR.
+
+## Deviations
+
+- Step 1: `tests/test_standards_vendored_contract.py` treats every file in
+  `standards/` as vendored into the services. `reviewer-contract.md` is
+  not, so it is added to that test's `_NOT_VENDORED` set (one line), and
+  its README row says "Not vendored".

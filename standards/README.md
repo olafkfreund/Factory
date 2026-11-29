@@ -12,6 +12,7 @@ bar. See [`coding-standards.md`](./coding-standards.md) for the normative rules.
 | `mypy.ini` | Shared `mypy --strict` baseline. Services inherit; tighten-only. |
 | `tsconfig.base.json` | Shared TypeScript strictness baseline. Services `extends` it; tighten-only. |
 | `.editorconfig` | Copy to each repo root. |
+| `reviewer-contract.md` | Six rules pasted at the top of every agent review prompt (Factory#3952). Not vendored. |
 
 ## How services consume it
 

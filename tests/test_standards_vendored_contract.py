@@ -29,7 +29,9 @@ _STANDARDS = Path(__file__).resolve().parents[1] / "standards"
 _README = _STANDARDS / "README.md"
 
 # README.md documents the set; .hub-sha is the pin, not a member of it.
-_NOT_VENDORED = {"README.md", ".hub-sha"}
+# reviewer-contract.md is pasted into review prompts, not copied into services
+# (Factory#3952).
+_NOT_VENDORED = {"README.md", ".hub-sha", "reviewer-contract.md"}
 
 
 def _vendored_files() -> set[str]:
