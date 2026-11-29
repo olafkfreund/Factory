@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: a1b8447a5922e049
+spec_digest: 639af44bcde05db1
 issue: 3949
 spec: spec/2026-11-29-3949-artifact-pr-gate.md
 coders:
