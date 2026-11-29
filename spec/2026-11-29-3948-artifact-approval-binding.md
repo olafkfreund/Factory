@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3948
 intent: intent/2026-11-29-3948-artifact-approval-binding.md
 ---
