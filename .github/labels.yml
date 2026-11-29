@@ -84,3 +84,7 @@
 - name: "plan-type:migration"
   color: "e99695"
   description: "Descriptive: rewrite/migration (change_mode=migration). Forces factory:hard + equivalence (RFC-0011/0010)."
+
+- name: "factory:risk-reviewed"
+  color: "fbca04"
+  description: "Maintainer checked the risk triggers: use the declared Difficulty (#3951)."

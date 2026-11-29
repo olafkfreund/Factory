@@ -39,6 +39,11 @@ Rules:
 - **Highest tier wins** if more than one is present (`hard` > `medium` > `low`).
 - A **rewrite/migration** ("port X from Python to Rust") is always treated as
   **hard** and gets a behavioural-equivalence test, regardless of the label.
+- On a GitHub Factory task, **risky words** (auth, secrets, money, personal data,
+  schema, production; list in `.github/factory-risk-triggers.toml`) in the title,
+  context or acceptance criteria raise the tier to `hard` and leave a comment. A
+  maintainer clears a false positive with `factory:risk-reviewed`, which also
+  covers later edits; removing it re-runs the check. A migration stays `hard`.
 - Write acceptance criteria as checkable statements. The build is graded against
   them, and for `medium`/`hard` they drive the test plan.
 
