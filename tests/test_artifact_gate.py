@@ -135,9 +135,10 @@ def test_two_plans_for_the_issue_pass_with_one_linked(repo: Path) -> None:
     # Live false positive on PR #3959: issue 3939 legitimately carries two plans.
     _chain(repo, "2026-01-03-1-again")
     _code(repo)
-    code, text = _verdict(repo, PR_BODY=f"Plan: {_PLAN}")
+    # Link the second plan in sort order, so "always the first" would fail.
+    code, text = _verdict(repo, PR_BODY="Plan: plan/2026-01-03-1-again.md")
     assert code == 0, text
-    assert f"plan: {_PLAN}" in text
+    assert "plan: plan/2026-01-03-1-again.md" in text
 
 
 def test_two_plans_for_the_issue_fail_with_both_linked(repo: Path) -> None:
