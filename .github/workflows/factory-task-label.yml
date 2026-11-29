@@ -86,7 +86,10 @@ jobs:
               if (tierLabels.includes(l) && l !== want) {
                 try {
                   await github.rest.issues.removeLabel({ ...issue, name: l });
-                } catch (e) { core.info(`could not remove ${l}: ${e.message}`); }
+                } catch (e) {
+                  // Already gone is fine; anything else would leave two tiers.
+                  if (e.status !== 404) throw e;
+                }
               }
             }
 

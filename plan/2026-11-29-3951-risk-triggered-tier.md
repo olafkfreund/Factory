@@ -224,3 +224,7 @@ label and TOML file are inert without it.
 - Step 4: the comment adds "(it also covers later edits)".
 - Known limit kept: a hand-written `pfactory` issue without form
   headings has only its title scanned (spec's scanned-sections rule).
+- Diff review (Codex) fixes: form headings out of form order are now
+  ambiguous like duplicates (whole body scanned, last occurrence wins),
+  with a reordered-form regression test; a failed tier-label removal
+  other than 404 now fails the job instead of leaving two tier labels.

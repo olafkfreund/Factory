@@ -24,6 +24,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import re
@@ -69,9 +70,10 @@ def _cuts(body: str, headings: Sequence[str]) -> list[tuple[str, int, int]]:
     return cuts
 
 
-def _duplicated(body: str, headings: Sequence[str]) -> bool:
-    names = [name for name, _, _ in _cuts(body, headings)]
-    return len(names) != len(set(names))
+def _ambiguous(body: str, headings: Sequence[str]) -> bool:
+    """A form heading repeated or out of form order: section boundaries are unsafe."""
+    order = [headings.index(name) for name, _, _ in _cuts(body, headings)]
+    return any(b <= a for a, b in itertools.pairwise(order))
 
 
 def sections(body: str, headings: Sequence[str]) -> dict[str, str]:
@@ -80,14 +82,9 @@ def sections(body: str, headings: Sequence[str]) -> dict[str, str]:
     Only the form's own headings cut, in form order, so a ``###`` the filer typed
     stays inside its field. With a repeated form heading the order is unusable:
     every one cuts and the last wins (the form renders the dropdowns last).
+    The same holds when form headings appear out of order (an edited body).
     """
     cuts = _cuts(body, headings)
-    if not _duplicated(body, headings):
-        ordered: list[tuple[str, int, int]] = []
-        for cut in cuts:
-            if not ordered or headings.index(cut[0]) > headings.index(ordered[-1][0]):
-                ordered.append(cut)
-        cuts = ordered
     ends = [start for _, start, _ in cuts[1:]] + [len(body)]
     out = {}
     for (name, _, begin), end in zip(cuts, ends, strict=False):
@@ -146,7 +143,7 @@ def decide_tier(
     if "factory:risk-reviewed" in labels:
         return Decision(declared, False, "factory:risk-reviewed: declared difficulty")
 
-    if _duplicated(body, headings):
+    if _ambiguous(body, headings):
         texts = [title, body]
     else:
         texts = [title, *(parts.get(name, "") for name in _SCANNED)]

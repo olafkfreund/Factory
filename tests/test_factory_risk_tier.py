@@ -124,6 +124,18 @@ def test_duplicated_form_label_scans_whole_body() -> None:
     assert decide(body).matches == {"infra": ["production"]}
 
 
+def test_reordered_form_scans_whole_body_and_raises() -> None:
+    # Context moved below Difficulty by an edit: its text must not hide inside
+    # the Difficulty value, and an existing factory:low must not survive.
+    body = (
+        "### Title\n\nA task\n\n### Difficulty\n\nLow\n\n"
+        "### Context\n\nrotate the OIDC client secret\n\n### Change mode\n\ncreate"
+    )
+    decision = decide(body, labels=("pfactory", "factory:low"))
+    assert decision.tier == "hard"
+    assert decision.raised
+
+
 @pytest.mark.parametrize(
     "text",
     ["refunds", "Migrations", "API-Key", "oAuTh", "private\nkey", "two api keys"],
