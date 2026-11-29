@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3950
 intent: intent/2026-11-29-3950-artifact-scope-halts.md
 ---
