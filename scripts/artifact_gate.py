@@ -207,17 +207,24 @@ def resolve_slug(body: str, head_ref: str, head: Path) -> str:
     if ref:
         issue = ref.group(1)
         own = [s for s in plans if s.split("-")[3] == issue]
-        if len(own) != 1:
+        if not own:
             raise GateError(
-                f"the branch names issue {issue}, which needs exactly one plan; "
-                f"found {len(own)}: add plan/<date>-{issue}-<slug>.md"
+                f"the branch names issue {issue}, which has no plan: "
+                f"add plan/<date>-{issue}-<slug>.md"
             )
         if links - set(own):
             raise GateError(
                 f"the PR body links {', '.join(sorted(links - set(own)))}, but the branch "
-                f"names issue {issue} (plan {own[0]}): {_FIX}"
+                f"names issue {issue} (plans: {', '.join(own)}): {_FIX}"
             )
-        return own[0]
+        # One issue may carry several plans; then the body says which one.
+        chosen = links or set(own)
+        if len(chosen) != 1:
+            raise GateError(
+                f"issue {issue} has {len(own)} plans ({', '.join(own)}): "
+                "link the one this PR implements in the PR body"
+            )
+        return chosen.pop()
     if len(links) != 1:
         raise GateError(f"{len(links)} plan links in the PR body: {_FIX}")
     slug = links.pop()

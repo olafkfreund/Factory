@@ -172,3 +172,8 @@ Revert the squash commit. Nothing is required yet.
   `uses:` pin (`uses_only()`); `.github/dependabot.yml` is no longer a
   dependency file. Review rounds capped at 2: covered by new tests, not a
   third review.
+- Follow-up after the first live runs (manager): one issue may carry
+  several plans (issue 3939 has two; PR #3959 got a false red). The
+  branch's issue now selects its plans; with more than one, the PR body
+  must link exactly one of them. The "no plan" message no longer tells
+  the author to add a plan when one exists.
