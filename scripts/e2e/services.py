@@ -278,6 +278,17 @@ class Services:
         rows = result if isinstance(result, list) else result.get("tasks", result.get("items", []))
         return {str(row["id"]) for row in rows} if rows else set()
 
+    def tf_runs(self, project_id: str) -> list[dict[str, Any]]:
+        result = self._request(
+            "tfactory", "GET", f"/api/tfactory/tasks?project_id={_segment(project_id)}"
+        )
+        rows = result.get("tasks") if isinstance(result, dict) else None
+        if not isinstance(rows, list) or any(
+            not isinstance(row, dict) or row.get("project_id") != project_id for row in rows
+        ):
+            raise RuntimeError("TFactory scoped task listing unavailable")
+        return rows
+
     def stop_status(self, task_id: str) -> dict[str, Any]:
         # AIF routes/execution.py:329-365 reports is_running/queued after
         # routes/execution.py:1060-1090 accepts a stop.

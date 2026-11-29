@@ -42,11 +42,30 @@ STAGE_FIELDS = {
     "events_ordered",
     "registry_filtered",
     "cost_reconciled",
+    "correlation_key",
+    "reviewed_head",
+    "tf_receipts",
+    "missing_receipts",
+    "receipt_scope_errors",
+    "usage_mismatches",
+    "work_item_expected_tokens",
+    "work_item_expected_cost_usd",
+    "work_item_observed_tokens",
+    "work_item_observed_cost_usd",
     "no_card_anomaly",
     "probes",
 }
 PROBE_FIELDS = {"status", "reason", "code", "field", "before", "after"}
 PROBE_KEYS = set("abcdefghijklm")
+RECEIPT_FIELDS = {
+    "spec_id",
+    "source_sha",
+    "event_id",
+    "source_tokens",
+    "source_cost_usd",
+    "receipt_tokens",
+    "receipt_cost_usd",
+}
 
 
 def redact(value: object) -> object:
@@ -72,5 +91,11 @@ def safe_fields(row: dict[str, Any], allowed: set[str]) -> dict[str, Any]:
             probe: safe_fields(result, PROBE_FIELDS)
             for probe, result in selected["probes"].items()
             if probe in PROBE_KEYS and isinstance(result, dict)
+        }
+    if "tf_receipts" in selected:
+        selected["tf_receipts"] = {
+            role: safe_fields(receipt, RECEIPT_FIELDS)
+            for role, receipt in selected["tf_receipts"].items()
+            if role in {"pre_merge", "post_merge"} and isinstance(receipt, dict)
         }
     return cast(dict[str, Any], redact(selected))

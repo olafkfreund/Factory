@@ -749,6 +749,7 @@ def test_journey_run_happy_deadline_and_p5(guarded):
             "registry_filtered": True,
             "cost_reconciled": True,
             "no_card_anomaly": True,
+            "tf_receipts": {"pre_merge": {"event_id": "pre"}, "post_merge": {"event_id": "post"}},
         },
     }
     assert (
@@ -763,7 +764,11 @@ def test_journey_run_happy_deadline_and_p5(guarded):
         stages(True),
         budget,
         "p5",
-        readback=lambda stage, row: row if stage == "S2" else observations[stage],
+        readback=lambda stage, row: (
+            row
+            if stage == "S2"
+            else {key: value for key, value in observations[stage].items() if key != "tf_receipts"}
+        ),
     )
     assert p5["expected_stop"] and set(p5["stage_results"]) == {"S1", "S2", "X"}
     with pytest.raises(TimeoutError):
@@ -775,6 +780,37 @@ def test_journey_run_happy_deadline_and_p5(guarded):
             readback=lambda stage, _: observations[stage],
         )
     assert "late" in budget.blocked
+
+
+def test_p1_receipt_diagnostics_survive_evidence_filter() -> None:
+    observed: dict[str, Any] = {
+        "events_ordered": True,
+        "registry_filtered": True,
+        "cost_reconciled": False,
+        "no_card_anomaly": True,
+        "missing_receipts": [],
+        "receipt_scope_errors": [],
+        "usage_mismatches": ["post_merge"],
+        "tf_receipts": {
+            "pre_merge": {"event_id": "pre", "source_tokens": 10},
+            "post_merge": {
+                "event_id": "post",
+                "source_tokens": 20,
+                "receipt_tokens": 21,
+                "raw": "secret",
+            },
+        },
+    }
+    with pytest.raises(AssertionError, match="usage amounts differ"):
+        validate("X", {}, "P1", observed)
+    observed["tf_receipts"]["unexpected"] = {"event_id": "outside"}
+    kept = safe_fields({"stage_results": {"X": observed}}, {"stage_results"})["stage_results"]["X"]
+    assert kept["missing_receipts"] == []
+    assert kept["usage_mismatches"] == ["post_merge"]
+    assert kept["tf_receipts"] == {
+        "pre_merge": {"event_id": "pre", "source_tokens": 10},
+        "post_merge": {"event_id": "post", "source_tokens": 20, "receipt_tokens": 21},
+    }
 
 
 def test_stage_poll_caps_while_stage_runs(guarded):
