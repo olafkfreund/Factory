@@ -158,3 +158,15 @@ python scripts/ratchet_lint.py --tool mypy --base origin/main --package scripts,
 
 Revert the squash commit. The added frontmatter lines are inert without
 the script; nothing else reads them.
+
+## Deviations
+
+- Gate honesty listing: `tests/test_gate_honesty.py` requires every
+  `scripts/check_*.py` to be covered or exempt, which the plan missed. A
+  passing check now also prints `<path> <approved_digest|draft>` per artifact
+  before the summary, and that test file gets a `_COVERED` entry and a case.
+- `--approve` refuses when anything upstream of the target (spec and intent for
+  a plan) has a finding, not only the immediate predecessor; test added.
+  Downstream artifacts are not consulted: they have `no-digest` during the
+  backfill and `stale-base` after an upstream re-approval, so refusing on them
+  would block both.
