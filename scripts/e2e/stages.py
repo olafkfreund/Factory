@@ -558,6 +558,12 @@ def build(  # noqa: PLR0915
                 and pr.get("merge_commit_sha")
                 and operations.checks_green(state["full_name"], str(pr["merge_commit_sha"]))
             ):
+                head = pr.get("head") or {}
+                base = pr.get("base") or {}
+                if (head.get("repo") or {}).get("full_name") == state["full_name"]:
+                    state["reviewed_head"] = str(head.get("sha") or "")
+                if (base.get("repo") or {}).get("full_name") == state["full_name"]:
+                    state["reviewed_base"] = str(base.get("sha") or "")
                 return pr
             if time.monotonic() >= deadline:
                 raise TimeoutError("PR merge deadline reached")
@@ -597,6 +603,8 @@ def build(  # noqa: PLR0915
             time.sleep(1)
         if verdict["verdict_sha"] != sha:
             raise AssertionError("TF verdict is not for merge SHA")
+        state["post_merge_spec"] = spec_id
+        state["merge_sha"] = sha
         return {
             **result,
             **verdict,
@@ -609,8 +617,10 @@ def build(  # noqa: PLR0915
             "hidden_suite_reason": getattr(operations, "hidden_skip_reason", None),
         }
 
-    def x(_deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
+    def x(deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
         poll(state.get("task_id"))
+        if journey.project == "P1":
+            return {**state, "deadline": deadline}
         return {**operations.timeline(state["correlation_key"]), "task_id": state.get("task_id")}
 
     return {"S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "X": x}

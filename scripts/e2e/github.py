@@ -171,6 +171,25 @@ class GitHub:
             dict[str, Any], self.request("GET", f"/repos/{full_name}/commits/{sha}/check-runs")
         )
 
+    def is_ancestor(self, full_name: str, source: str, head: str) -> bool:
+        if not full_name.startswith("olafkfreund/") or any(
+            len(sha) != SHA_LENGTH or any(c not in "0123456789abcdef" for c in sha)
+            for sha in (source, head)
+        ):
+            return False
+        if source == head:
+            return True
+        try:
+            comparison = self.request("GET", f"/repos/{full_name}/compare/{source}...{head}")
+        except HTTPError as exc:
+            if exc.code == HTTP_NOT_FOUND:
+                return False
+            raise
+        return (
+            comparison.get("status") == "ahead"
+            and (comparison.get("merge_base_commit") or {}).get("sha") == source
+        )
+
     def protect_main(self, full_name: str) -> dict[str, Any]:
         if not full_name.startswith("olafkfreund/"):
             raise ValueError("unsafe owner")

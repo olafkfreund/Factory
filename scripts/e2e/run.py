@@ -57,6 +57,19 @@ ALIASES = {
     "fable": "claude-fable-5-2",
 }
 
+# Packed verify status.json terminal states and the legacy completion states.
+TF_TERMINAL = {
+    "triaged",
+    "triaged_empty",
+    "triager_failed",
+    "failed",
+    "planner_failed",
+    "gen_functional_failed",
+    "generated_empty",
+    "completed",
+    "done",
+}
+
 
 def canonical(model: str) -> str:
     low = model.strip().lower()
@@ -99,6 +112,243 @@ def s3_models(usage: dict[str, Any], head_sha: str) -> dict[str, Any]:
     }
 
 
+def p1_sources(
+    services: Services, github: GitHub, guard: Guard, scope: dict[str, Any], reviewed: object
+) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    project, repo, key = (
+        scope.get(field) for field in ("tfactory_project", "repo_node_id", "correlation_key")
+    )
+    if not project or not repo or not key:
+        return {}, ["journey"]
+    entry = guard.check("tfactory", "project", project)
+    if entry["repo_node_id"] != repo:
+        return {}, ["project"]
+    registered_repo = guard.registry.find("github", "repo", repo)
+    if registered_repo is None or registered_repo["full_name"] != scope.get("full_name"):
+        return {}, ["repository"]
+
+    pre_spec = str(scope.get("task_id") or "").partition(":")[2]
+    post_project, _, post_spec = str(scope.get("post_merge_spec") or "").partition(":")
+    if pre_spec and pre_spec == post_spec:
+        return {}, ["distinct_specs"]
+    listing = services.tf_runs(project)
+    base, head = scope.get("reviewed_base"), scope.get("reviewed_head")
+    full_name = registered_repo["full_name"]
+    sources = {}
+    invalid = []
+    for role, spec in (("pre_merge", pre_spec), ("post_merge", post_spec)):
+        candidates = [row for row in listing if row.get("spec_id") == spec]
+        if (
+            not spec
+            or (role == "post_merge" and post_project != project)
+            or len(candidates) != 1
+            or candidates[0].get("project_id") != project
+            or candidates[0].get("correlation_key") != key
+        ):
+            invalid.append(role)
+            continue
+        identity = f"{project}:{spec}"
+        detail = services.read_resource("tfactory", "spec", identity) or {}
+        sha = detail.get("source_sha")
+        if (
+            detail.get("id") != identity
+            or detail.get("project_id") != project
+            or detail.get("spec_id") != spec
+            or detail.get("repo_node_id") != repo
+            or not isinstance(sha, str)
+            or not sha
+        ):
+            invalid.append(role)
+            continue
+        source_matches = (
+            sha == scope.get("merge_sha")
+            if role == "post_merge"
+            else bool(
+                base
+                and head
+                and head == reviewed
+                and base != sha
+                and github.is_ancestor(full_name, base, sha)
+                and github.is_ancestor(full_name, sha, head)
+            )
+        )
+        if not source_matches:
+            invalid.append(role)
+            continue
+        if role == "pre_merge" and guard.registry.find("tfactory", "spec", identity) is None:
+            guard.create_resource("spec", "tfactory", repo, detail.copy)
+        sources[role] = detail
+    return sources, invalid
+
+
+def tf_receipts(
+    workitem: dict[str, Any], key: str, sources: dict[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    if workitem.get("correlation_key") != key:
+        return {}
+    aliases = {}
+    for role, source in sources.items():
+        project, spec = source["project_id"], source["spec_id"]
+        aliases.update(dict.fromkeys((spec, f"{project}:{spec}", f"{project}/{spec}"), role))
+    receipts: dict[str, dict[str, Any]] = {}
+    latest: dict[str, datetime] = {}
+    for event in workitem.get("timeline", []):
+        task = str(event.get("task_id") or "").removeprefix("tf:")
+        matched_role = aliases.get(task)
+        if (
+            matched_role is None
+            or event.get("service") != "tfactory"
+            or event.get("correlation_key") != key
+            or event.get("project_id") not in {None, sources[matched_role]["project_id"]}
+            or event.get("status") not in TF_TERMINAL
+            or event.get("phase") in {"worker", "worker_progress", "progress"}
+            or event.get("worker") is not None
+            or not event.get("id")
+            or not event.get("usage")
+        ):
+            continue
+        stamp = event.get("time") or event.get("updated_at")
+        if not isinstance(stamp, str):
+            continue
+        try:
+            when = datetime.fromisoformat(stamp)
+        except ValueError:
+            continue
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        if matched_role not in latest or when >= latest[matched_role]:
+            latest[matched_role] = when
+            receipts[matched_role] = event
+    return receipts
+
+
+def measured_cost(usage: dict[str, Any]) -> float | None:
+    cost = usage.get("cost_usd")
+    if isinstance(cost, int | float) and not isinstance(cost, bool) and 0 <= cost < math.inf:
+        return float(cost)
+    return None
+
+
+def measured(usage: object) -> tuple[int, float] | None:
+    if not isinstance(usage, dict):
+        return None
+    tokens, cost = usage.get("total_tokens"), measured_cost(usage)
+    if tokens is None:
+        input_tokens, output_tokens = usage.get("input_tokens"), usage.get("output_tokens")
+        if (
+            type(input_tokens) is int
+            and type(output_tokens) is int
+            and min(input_tokens, output_tokens) >= 0
+        ):
+            tokens = input_tokens + output_tokens
+    if type(tokens) is int and tokens >= 0 and cost is not None:
+        return tokens, cost
+    return None
+
+
+def observe_p1_x(
+    services: Services, github: GitHub, guard: Guard, scope: dict[str, Any]
+) -> dict[str, Any]:
+    key = str(scope.get("correlation_key") or "")
+    task_id = scope.get("task_id")
+    aif = services.usage(task_id) if task_id else {}
+    sources, invalid = p1_sources(
+        services, github, guard, scope, (aif.get("qaEvidence") or {}).get("reviewed_head")
+    )
+    workitem: dict[str, Any] = {}
+    receipts: dict[str, dict[str, Any]] = {}
+    while key and time.monotonic() < scope["deadline"]:
+        snapshot = services.workitem(key) or {}
+        if time.monotonic() >= scope["deadline"]:
+            break
+        workitem = snapshot if snapshot.get("correlation_key") == key else {}
+        receipts = tf_receipts(workitem, key, sources)
+        if invalid or len(receipts) == len(sources):
+            break
+        remaining = scope["deadline"] - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(1, remaining))
+
+    missing = [role for role in ("pre_merge", "post_merge") if role not in receipts]
+    mismatches = []
+    evidence = {}
+    amounts = []
+    for role, receipt in receipts.items():
+        detail = sources[role]
+        usage = (detail.get("status_json") or {}).get("usage")
+        source = measured(usage)
+        event = measured(receipt["usage"])
+        if event is not None:
+            amounts.append(event)
+        if (
+            source is None
+            or event is None
+            or source[0] != event[0]
+            or abs(source[1] - event[1]) > max(event[1] * 0.05, 0.01)
+        ):
+            mismatches.append(role)
+        evidence[role] = {
+            "spec_id": detail["id"],
+            "source_sha": detail["source_sha"],
+            "event_id": receipt["id"],
+            "source_tokens": source[0] if source else None,
+            "source_cost_usd": source[1] if source else None,
+            "receipt_tokens": event[0] if event else None,
+            "receipt_cost_usd": event[1] if event else None,
+        }
+    if receipts and len({row["id"] for row in receipts.values()}) != len(receipts):
+        invalid.append("distinct_events")
+    token_row = (
+        next(
+            (
+                row
+                for row in services.tokens().get("by_work_item", [])
+                if row.get("correlation_key") == key
+            ),
+            None,
+        )
+        if key
+        else None
+    )
+    total = measured(token_row)
+    aif_rollup = measured((workitem.get("aifactory") or {}).get("usage"))
+    aif_cost = measured_cost(aif)
+    pf_usage = (workitem.get("pfactory") or {}).get("usage")
+    pf_rollup = measured(pf_usage)
+    expected = [*amounts, *(amount for amount in (aif_rollup, pf_rollup) if amount is not None)]
+    expected_tokens = sum(tokens for tokens, _ in expected)
+    expected_cost = sum(cost for _, cost in expected)
+    if (
+        aif_rollup is None
+        or aif_cost is None
+        or not aif_rollup[1]
+        or abs(aif_rollup[1] - aif_cost) > max(aif_rollup[1] * 0.05, 0.01)
+    ):
+        mismatches.append("aifactory")
+    if pf_usage is not None and pf_rollup is None:
+        mismatches.append("pfactory")
+    # A matching subtotal is still incomplete when either receipt is missing.
+    if not missing and (
+        total is None
+        or total[0] != expected_tokens
+        or abs(total[1] - expected_cost) > max(expected_cost * 0.01, 0.01)
+    ):
+        mismatches.append("work_item")
+    return {
+        "cost_reconciled": not (missing or invalid or mismatches),
+        "correlation_key": key,
+        "reviewed_head": scope.get("reviewed_head"),
+        "tf_receipts": evidence,
+        "missing_receipts": missing,
+        "receipt_scope_errors": invalid,
+        "usage_mismatches": mismatches,
+        "work_item_expected_tokens": expected_tokens if not missing else None,
+        "work_item_expected_cost_usd": expected_cost if not missing else None,
+        "work_item_observed_tokens": total[0] if total else None,
+        "work_item_observed_cost_usd": total[1] if total else None,
+    }
+
+
 def selected(journeys: list[str], slice_name: str | None) -> list[Journey]:
     if slice_name == "mvr":
         return [
@@ -132,7 +382,9 @@ def planned_calls(journey: Journey) -> list[str]:
         "S3": "poll AIF task and usage with budget stop",
         "S4": "read GitHub PR, checks and merge",
         "S5": "guarded factory test at merge SHA, then local hidden suite",
-        "X": "read CFactory card timeline",
+        "X": "reconcile scoped TFactory receipts and CFactory totals"
+        if journey.project == "P1"
+        else "read CFactory card timeline",
     }
     return [
         f"{journey.project} {journey.surface} #{journey.repeat}: {stage} {descriptions[stage]}"
@@ -169,6 +421,7 @@ def run_live(  # noqa: PLR0915
                 surface: dict[str, Any],
                 operations: LiveOperations = operations,
                 name: str = name,
+                project: str = journey.project,
             ) -> dict[str, Any]:
                 if stage == "S1":
                     live_repo = operations.github.read_repo(f"olafkfreund/{name}")
@@ -294,10 +547,24 @@ def run_live(  # noqa: PLR0915
                     }
                 if stage == "X":
                     key = str(surface.get("correlation_key") or "")
-                    observed = services.timeline(key)
-                    workitem = services.workitem(key)
+                    proof = (
+                        observe_p1_x(services, github, guard, surface) if project == "P1" else None
+                    )
+                    observed = services.timeline(key) if key else None
                     events = (observed or {}).get("events", [])
                     times = [event.get("updated_at") for event in events]
+                    common = {
+                        "events_ordered": bool(events) and times == sorted(times),
+                        "registry_filtered": bool(
+                            key and observed and observed.get("correlation_key") == key
+                        ),
+                        "no_card_anomaly": not any(
+                            item.get("correlation_key") == key for item in services.anomalies()
+                        ),
+                    }
+                    if proof is not None:
+                        return {**common, **proof}
+                    workitem = services.workitem(key)
                     slices = [
                         (workitem or {}).get(service, {}).get("usage") or {}
                         for service in ("pfactory", "aifactory", "tfactory")
@@ -316,22 +583,15 @@ def run_live(  # noqa: PLR0915
                         if (surface.get("task_id"))
                         else 0
                     )
-                    anomalies = services.anomalies()
                     return {
                         **surface,
-                        "events_ordered": bool(events) and times == sorted(times),
-                        "registry_filtered": bool(
-                            key and observed and observed.get("correlation_key") == key
-                        ),
+                        **common,
                         "cost_reconciled": bool(
                             token_row
                             and costs[1]
                             and abs(sum(costs) - float(token_row["cost_usd"]))
                             <= max(sum(costs) * 0.01, 0.01)
                             and abs(costs[1] - float(aif_cost)) <= max(costs[1] * 0.05, 0.01)
-                        ),
-                        "no_card_anomaly": not any(
-                            item.get("correlation_key") == key for item in anomalies
                         ),
                     }
                 return surface

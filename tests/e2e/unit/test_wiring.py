@@ -13,7 +13,7 @@ import pytest
 from scripts.e2e import github, run, services, stages
 from scripts.e2e.config import HOSTS
 from scripts.e2e.guard import Guard
-from scripts.e2e.journey import Journey
+from scripts.e2e.journey import Journey, validate
 from scripts.e2e.registry import Registry
 from scripts.e2e.surfaces import mcp
 
@@ -634,13 +634,20 @@ def test_s5_passes_state_correlation_key_to_test(submit_key: str | None) -> None
 
     class FakeOperations(_S1Operations):
         def submit(self, *_: object) -> dict[str, Any]:
-            out: dict[str, Any] = {"session_id": "s1", "task_id": "t1"}
+            out: dict[str, Any] = {"session_id": "s1", "task_id": "a1:pre"}
             if submit_key is not None:
                 out["correlation_key"] = submit_key
             return out
 
         def pull_request(self, *_: object) -> dict[str, Any]:
-            return {"merged": True, "merge_commit_sha": "a" * 40}
+            return {
+                "merged": True,
+                "merge_commit_sha": "a" * 40,
+                "head": {"repo": {"full_name": "olafkfreund/repo"}, "sha": "b" * 40},
+            }
+
+        def checks_green(self, *_: object) -> bool:
+            return True
 
         def test(
             self,
@@ -650,7 +657,7 @@ def test_s5_passes_state_correlation_key_to_test(submit_key: str | None) -> None
             correlation_key: str | None = None,
         ) -> dict[str, Any]:
             seen_keys.append(correlation_key)
-            return {"spec_id": "t1:s1", "verdict_sha": "a" * 40}
+            return {"spec_id": "tfactory-1:s1", "verdict_sha": "a" * 40}
 
         def verdict(self, _identity: str) -> dict[str, Any]:
             return {"verdict_sha": "a" * 40}
@@ -666,8 +673,18 @@ def test_s5_passes_state_correlation_key_to_test(submit_key: str | None) -> None
     )
     built["S1"](999, lambda *_: None)
     built["S2"](999, lambda *_: None)
+    built["S4"](999, lambda *_: None)
     built["S5"](999, lambda *_: None)
     assert seen_keys == [submit_key]
+    proof = built["X"](999, lambda *_: None)
+    assert proof["repo_node_id"] == "R1"
+    assert proof["tfactory_project"] == "tfactory-1"
+    assert proof["task_id"] == "a1:pre"
+    assert proof["post_merge_spec"] == "tfactory-1:s1"
+    assert proof["reviewed_head"] == "b" * 40
+    assert proof["merge_sha"] == "a" * 40
+    assert proof["deadline"] == 999
+    assert proof.get("correlation_key") == submit_key
 
 
 @pytest.mark.parametrize(  # type: ignore[untyped-decorator, unused-ignore]
@@ -759,3 +776,300 @@ def test_submit_to_test_handoff_preserves_correlation_key_per_surface(
     else:
         _, test_args = next(call for call in mcp_calls if call[0] == "factory_test")
         assert test_args["correlation_key"] == "pf-337-x"
+
+
+def test_tf_listing_is_project_scoped(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = services.Services({})
+    rows = [{"project_id": "tf.project", "spec_id": "pre"}]
+
+    def request(service: str, method: str, path: str) -> dict[str, Any]:
+        assert (service, method, path) == (
+            "tfactory",
+            "GET",
+            "/api/tfactory/tasks?project_id=tf.project",
+        )
+        return {"tasks": rows}
+
+    monkeypatch.setattr(client, "_request", request)
+    assert client.tf_runs("tf.project") == rows
+    rows.append({"project_id": "other", "spec_id": "pre"})
+    with pytest.raises(RuntimeError, match="scoped task listing"):
+        client.tf_runs("tf.project")
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator, unused-ignore]
+    ("status", "merge_base", "expected"),
+    [("ahead", "a", True), ("ahead", "b", False), ("diverged", "a", False)],
+)
+def test_source_ancestry_compares_in_registered_repo(
+    monkeypatch: pytest.MonkeyPatch, status: str, merge_base: str, expected: bool
+) -> None:
+    client = github.GitHub()
+    repo = "olafkfreund/e2e-20261124-P1-1"
+    source, head = "a" * 40, "b" * 40
+
+    def compare(method: str, path: str) -> dict[str, Any]:
+        assert (method, path) == ("GET", f"/repos/{repo}/compare/{source}...{head}")
+        return {"status": status, "merge_base_commit": {"sha": merge_base * 40}}
+
+    monkeypatch.setattr(client, "request", compare)
+    assert client.is_ancestor(repo, source, head) is expected
+    assert client.is_ancestor(repo, head, head)
+    assert not client.is_ancestor(repo, "refs/heads/main", head)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator, unused-ignore]
+    ("case", "missing", "scope_errors", "mismatches"),
+    [
+        ("both", [], [], []),
+        ("source_components", [], [], []),
+        ("aif_cost_only", [], [], []),
+        ("idless_event", [], [], []),
+        ("malformed_event_time", [], [], []),
+        ("naive_event_time", [], [], []),
+        ("late", [], [], []),
+        ("after_deadline", ["post_merge"], [], []),
+        ("missing", ["post_merge"], [], []),
+        ("usage_free", ["post_merge"], [], []),
+        ("foreign_event", ["post_merge"], [], []),
+        ("foreign_bare_event", ["post_merge"], [], []),
+        ("foreign_spec", ["post_merge"], ["post_merge"], []),
+        ("foreign_repo", ["pre_merge"], ["pre_merge"], []),
+        ("foreign_key", ["pre_merge"], ["pre_merge"], []),
+        ("pre_revision", ["pre_merge"], ["pre_merge"], []),
+        ("base_revision", ["pre_merge"], ["pre_merge"], []),
+        ("outside_pr", ["pre_merge"], ["pre_merge"], []),
+        ("duplicate_pre_merge", ["pre_merge"], ["pre_merge"], []),
+        ("post_revision", ["post_merge"], ["post_merge"], []),
+        ("same_spec", ["pre_merge", "post_merge"], ["distinct_specs"], []),
+        ("same_event", [], ["distinct_events"], []),
+        ("unreviewed", ["pre_merge"], ["pre_merge"], []),
+        ("source_tokens", [], [], ["post_merge"]),
+        ("source_cost", [], [], ["post_merge"]),
+        ("unmeasured", [], [], ["post_merge"]),
+        ("total_tokens", [], [], ["work_item"]),
+        ("total_cost", [], [], ["work_item"]),
+        ("aif_cost", [], [], ["aifactory"]),
+    ],
+)
+def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
+    monkeypatch: pytest.MonkeyPatch,
+    case: str,
+    missing: list[str],
+    scope_errors: list[str],
+    mismatches: list[str],
+) -> None:
+    repo = "olafkfreund/e2e-20261124-P1-1"
+    source, head, merge, base = (char * 40 for char in "abcd")
+    scope: dict[str, Any] = {
+        "full_name": repo,
+        "repo_node_id": "R1",
+        "tfactory_project": "t1",
+        "correlation_key": "pf-1",
+        "task_id": "a1:build",
+        "reviewed_head": head,
+        "reviewed_base": base,
+        "merge_sha": merge,
+        "post_merge_spec": {
+            "foreign_spec": "other:verify",
+            "same_spec": "t1:build",
+        }.get(case, "t1:verify"),
+        "deadline": 3.0,
+    }
+    tick = 0.0
+
+    def sleep(seconds: float) -> None:
+        nonlocal tick
+        tick += seconds
+
+    monkeypatch.setattr(run, "time", SimpleNamespace(monotonic=lambda: tick, sleep=sleep))
+    pre_usage = {"total_tokens": 10, "cost_usd": 0}
+    post_usage = {"total_tokens": 20, "cost_usd": 0.2}
+    aif_rollup = {"total_tokens": 40, "cost_usd": 0.4}
+    pf_rollup = {"total_tokens": 30, "cost_usd": 0.3}
+
+    def detail(service: str, kind: str, identity: str) -> dict[str, Any]:
+        assert (service, kind) == ("tfactory", "spec")
+        assert identity in {"t1:build", "t1:verify"}
+        pre = identity == "t1:build"
+        usage = dict(pre_usage if pre else post_usage)
+        if not pre:
+            if case == "source_tokens":
+                usage["total_tokens"] = 21
+            if case == "source_cost":
+                usage["cost_usd"] = 0.3
+            if case == "source_components":
+                usage.pop("total_tokens")
+                usage.update(input_tokens=12, output_tokens=8)
+        return {
+            "id": identity,
+            "spec_id": identity.split(":")[1],
+            "project_id": "t1",
+            "repo_node_id": "foreign" if pre and case == "foreign_repo" else "R1",
+            "source_sha": (
+                base
+                if pre and case == "base_revision"
+                else source
+                if pre or case == "post_revision"
+                else merge
+            ),
+            "status_json": {"usage": None if not pre and case == "unmeasured" else usage},
+        }
+
+    pre_receipt: dict[str, Any] = {
+        "id": "pre-event",
+        "correlation_key": "pf-1",
+        "service": "tfactory",
+        "task_id": "tf:t1/build",
+        "status": "triaged",
+        "usage": pre_usage,
+        "time": "2026-11-28T10:02:00Z",
+        "updated_at": "2026-11-28T10:00:00Z",
+    }
+    post_receipt: dict[str, Any] = {
+        **pre_receipt,
+        "id": "pre-event" if case == "same_event" else "post-event",
+        "task_id": "other:verify" if case == "foreign_event" else "verify",
+        "usage": None if case == "usage_free" else post_usage,
+        "time": "2026-11-28T10:03:00Z",
+    }
+    if case == "foreign_bare_event":
+        post_receipt["project_id"] = "other"
+    if case == "naive_event_time":
+        post_receipt["time"] = "2026-11-28T10:03:00"
+    calls: list[float] = []
+
+    def workitem(key: str) -> dict[str, Any]:
+        nonlocal tick
+        assert key == "pf-1"
+        calls.append(tick)
+        assert tick < scope["deadline"]
+        timeline = [pre_receipt]
+        if case == "after_deadline" and tick == 2:
+            tick = scope["deadline"]
+            timeline.append(post_receipt)
+        if case not in {"missing", "after_deadline"} and (case != "late" or tick >= 1):
+            timeline.append(post_receipt)
+        if case == "idless_event":
+            timeline.append({**post_receipt, "id": None, "time": "2026-11-28T10:05:00Z"})
+        if case == "malformed_event_time":
+            timeline.append({**post_receipt, "id": "invalid-time", "time": "invalid"})
+        timeline.extend(
+            [
+                {**pre_receipt, "id": "older", "time": "2026-11-28T10:01:00Z", "usage": post_usage},
+                {**pre_receipt, "id": "worker", "phase": "worker", "time": "2026-11-28T10:04:00Z"},
+                {
+                    **post_receipt,
+                    "id": "active",
+                    "status": "running",
+                    "time": "2026-11-28T10:04:00Z",
+                },
+                {**post_receipt, "id": "other-key", "correlation_key": "pf-other"},
+            ]
+        )
+        return {
+            "correlation_key": key,
+            "timeline": timeline,
+            "aifactory": {"usage": aif_rollup},
+            "pfactory": {"usage": pf_rollup},
+            "tfactory": {"usage": post_usage},
+        }
+
+    def list_specs(project: str) -> list[dict[str, str]]:
+        assert project == "t1"
+        rows = [
+            {"spec_id": "unrelated", "project_id": "t1", "correlation_key": "pf-1"},
+            {
+                "spec_id": "build",
+                "project_id": "t1",
+                "correlation_key": "pf-other" if case == "foreign_key" else "pf-1",
+            },
+            {"spec_id": "verify", "project_id": "t1", "correlation_key": "pf-1"},
+        ]
+        if case == "duplicate_pre_merge":
+            rows.append(rows[1])
+        return rows
+
+    def token_totals() -> dict[str, Any]:
+        return {
+            "by_work_item": [
+                {"correlation_key": "other", "total_tokens": 100, "cost_usd": 0.9},
+                {
+                    "correlation_key": "pf-1",
+                    "total_tokens": 80 if missing else (101 if case == "total_tokens" else 100),
+                    "cost_usd": 0.7 if missing else (1.2 if case == "total_cost" else 0.9),
+                },
+            ]
+        }
+
+    def ancestor(full_name: str, ancestor_sha: str, head_sha: str) -> bool:
+        if (ancestor_sha, head_sha) == (base, source):
+            return full_name == repo and case != "outside_pr"
+        assert (full_name, ancestor_sha, head_sha) == (repo, source, head)
+        return case != "pre_revision"
+
+    client = SimpleNamespace(
+        usage=lambda _: {
+            **aif_rollup,
+            "total_tokens": None if case == "aif_cost_only" else aif_rollup["total_tokens"],
+            "cost_usd": 0.6 if case == "aif_cost" else aif_rollup["cost_usd"],
+            "qaEvidence": {"reviewed_head": merge if case == "unreviewed" else head},
+        },
+        tf_runs=list_specs,
+        read_resource=detail,
+        workitem=workitem,
+        tokens=token_totals,
+    )
+    registered: dict[str, dict[str, Any]] = {}
+
+    def register(
+        kind: str, service: str, repo_node: str, read: Callable[[], dict[str, Any]]
+    ) -> None:
+        assert (kind, service, repo_node) == ("spec", "tfactory", "R1")
+        record = read()
+        registered[record["id"]] = record
+
+    guard = SimpleNamespace(
+        check=lambda *_: {"repo_node_id": "R1"},
+        create_resource=register,
+        registry=SimpleNamespace(
+            find=lambda service, kind, _: (
+                {"full_name": repo} if (service, kind) == ("github", "repo") else None
+            )
+        ),
+    )
+    observed = run.observe_p1_x(
+        cast(services.Services, client),
+        cast(github.GitHub, SimpleNamespace(is_ancestor=ancestor)),
+        cast(Guard, guard),
+        scope,
+    )
+    assert observed["missing_receipts"] == missing
+    assert observed["receipt_scope_errors"] == scope_errors
+    assert ("t1:build" in registered) == (
+        "pre_merge" not in scope_errors and "distinct_specs" not in scope_errors
+    )
+    assert observed["usage_mismatches"] == mismatches
+    assert observed["cost_reconciled"] is (not (missing or mismatches or scope_errors))
+    if case == "late":
+        assert calls == [0, 1]
+    if case in {"missing", "after_deadline"}:
+        assert calls == [0, 1, 2]
+        assert tick == scope["deadline"]
+        with pytest.raises(AssertionError, match="receipts missing"):
+            validate("X", {}, "P1", {**observed, "cost_reconciled": True})
+    if case in {"both", "late"}:
+        assert observed["correlation_key"] == "pf-1"
+        assert observed["work_item_expected_tokens"] == observed["work_item_observed_tokens"] == 100
+        assert observed["work_item_expected_cost_usd"] == pytest.approx(0.9)
+        assert observed["work_item_observed_cost_usd"] == pytest.approx(0.9)
+        assert observed["tf_receipts"]["pre_merge"] == {
+            "spec_id": "t1:build",
+            "source_sha": source,
+            "event_id": "pre-event",
+            "source_tokens": 10,
+            "source_cost_usd": 0,
+            "receipt_tokens": 10,
+            "receipt_cost_usd": 0,
+        }
+        assert observed["tf_receipts"]["post_merge"]["event_id"] == "post-event"
