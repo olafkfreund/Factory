@@ -1,8 +1,8 @@
 # Does this PR implement an approved, intact plan? (Factory#3949)
 #
 # scripts/artifact_gate.py classifies the PR (dependency bot, mechanical change,
-# artifact:exempt label, artifacts only, implementation) and, for an
-# implementation, checks the linked plan with scripts/check_artifact_approvals.py.
+# artifacts only, implementation) and, for an implementation, checks the linked
+# plan with scripts/check_artifact_approvals.py.
 #
 # WHY pull_request_target: GitHub runs the BASE branch's copy of this file, so a
 # PR cannot replace the job behind this check name or loosen the rules judging
@@ -23,11 +23,10 @@ name: artifact-gate
 on:
   pull_request_target:
     branches: [main]
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   artifact-gate:
@@ -53,12 +52,9 @@ jobs:
       - name: Judge the PR with the base branch's rules
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_DIR: head
-          GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I base/scripts/artifact_gate.py

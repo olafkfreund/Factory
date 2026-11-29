@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 import sys
@@ -70,14 +69,11 @@ def repo(tmp_path: Path) -> Path:
 def _env(head: Path, base: str, **override: str) -> dict[str, str]:
     env = {
         "PR_BODY": "",
-        "PR_LABELS": "[]",
         "PR_AUTHOR": "olafkfreund",
-        "PR_NUMBER": "7",
         "HEAD_REF": "feat/1-demo",
         "BASE_SHA": base,
         "HEAD_SHA": _git(head, "rev-parse", "HEAD"),
         "HEAD_DIR": str(head),
-        "GITHUB_REPOSITORY": "o/r",
     }
     return env | override
 
@@ -123,7 +119,7 @@ def test_unresolved_slug_fails(repo: Path, ref: str, body: str) -> None:
     _code(repo)
     code, text = _verdict(repo, HEAD_REF=ref, PR_BODY=body)
     assert code == 1, text
-    assert gate.LABEL in text
+    assert "plan/" in text
 
 
 def test_two_plans_for_the_issue_fail(repo: Path) -> None:
@@ -229,18 +225,76 @@ def test_deleting_a_draft_passes(repo: Path) -> None:
     assert _verdict(repo)[0] == 0
 
 
-def test_dependency_bot_passes(repo: Path) -> None:
-    _code(repo)
+@pytest.mark.parametrize(
+    "name",
+    [
+        "flake.nix",
+        "apps/web/package.json",
+        "requirements-dev.txt",
+        "scripts/uv.lock",
+        ".github/workflows/ci.yml",
+        ".github/actions/setup/action.yml",
+        ".github/dependabot.yml",
+    ],
+)
+def test_dependency_bot_passes(repo: Path, name: str) -> None:
+    _write(repo, name, "a\nb\n")
     code, text = _verdict(repo, PR_AUTHOR="dependabot[bot]", HEAD_REF="dependabot/pip/x")
-    assert code == 0
+    assert code == 0, text
     assert "class: dependency-bot" in text
 
 
+def test_dependency_bot_touching_code_is_not_exempt(repo: Path) -> None:
+    _write(repo, "uv.lock", "a\nb\n")
+    _write(repo, "scripts/x.py", "a = 1\nb = 2\n")
+    code, text = _verdict(repo, PR_AUTHOR="dependabot[bot]", HEAD_REF="dependabot/pip/x")
+    assert code == 1
+    assert "class: implementation" in text
+
+
 def test_flake_lock_only_passes(repo: Path) -> None:
+    _write(repo, "flake.lock", "old\n")
+    _commit(repo)
     _write(repo, "flake.lock", "a\nb\nc\n")
     code, text = _verdict(repo, HEAD_REF="topic")
-    assert code == 0
+    assert code == 0, text
     assert "class: mechanical" in text
+
+
+def _delete(lock: Path) -> None:
+    lock.unlink()
+
+
+def _to_symlink(lock: Path) -> None:
+    lock.unlink()
+    lock.symlink_to("docs/page.md")
+
+
+@pytest.mark.parametrize("edit", [_delete, _to_symlink])
+def test_flake_lock_must_stay_a_regular_file(repo: Path, edit: Callable[[Path], None]) -> None:
+    _write(repo, "flake.lock", "old\n")
+    _commit(repo)
+    edit(repo / "flake.lock")
+    code, text = _verdict(repo, HEAD_REF="topic")
+    assert code == 1
+    assert "class: implementation" in text
+
+
+def test_added_flake_lock_is_not_mechanical(repo: Path) -> None:
+    _write(repo, "flake.lock", "new\n")
+    code, text = _verdict(repo, HEAD_REF="topic")
+    assert code == 1
+    assert "class: implementation" in text
+
+
+def test_retargeted_symlink_is_not_mechanical(repo: Path) -> None:
+    (repo / "flake.lock").symlink_to("docs/page.md")
+    _commit(repo)
+    (repo / "flake.lock").unlink()
+    (repo / "flake.lock").symlink_to("src/app.py")
+    code, text = _verdict(repo, HEAD_REF="topic")
+    assert code == 1
+    assert "class: implementation" in text
 
 
 @pytest.mark.parametrize(("name", "expected"), [("docs/page.md", 0), ("scripts/tool.py", 1)])
@@ -271,52 +325,11 @@ def test_not_mechanical(repo: Path, edit: Callable[[Path], None]) -> None:
     assert "class: implementation" in text
 
 
-def _events(created_at: str, name: str = gate.LABEL) -> str:
-    event = {"event": "labeled", "label": {"name": name}, "actor": {"login": "olaf"}}
-    return json.dumps([event | {"created_at": created_at}])
-
-
-@pytest.mark.parametrize(
-    ("created", "ok"),
-    [("2026-01-02T00:00:00Z", True), ("2025-12-31T00:00:00Z", False)],
-)
-def test_label_must_be_newer_than_the_head_commit(created: str, ok: bool) -> None:
-    assert gate.label_exempt_ok(_events(created), "2026-01-01T00:00:00+00:00")[0] is ok
-
-
-def test_another_labels_event_does_not_count() -> None:
-    events = _events("2026-01-02T00:00:00Z", "bug")
-    assert gate.label_exempt_ok(events, "2026-01-01T00:00:00+00:00")[0] is False
-
-
-@pytest.mark.parametrize(
-    ("created", "expected"),
-    [("2999-01-01T00:00:00Z", 0), ("2000-01-01T00:00:00Z", 1)],
-)
-def test_label_exemption_end_to_end(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, created: str, expected: int
-) -> None:
-    monkeypatch.setattr(gate, "fetch_github_json", lambda _url: json.loads(_events(created)))
-    _code(repo)
-    labels = json.dumps(["bug", gate.LABEL])
-    code, text = _verdict(repo, HEAD_REF="topic", PR_LABELS=labels)
-    assert code == expected, text
-    assert ("set by olaf" in text) is (expected == 0)
-
-
-def test_events_are_paginated(monkeypatch: pytest.MonkeyPatch) -> None:
-    pages = [[{"n": 0}] * 100, [{"n": 1}]]
-    monkeypatch.setattr(gate, "fetch_github_json", lambda _url: pages.pop(0))
-    assert len(json.loads(gate._fetch_events("o/r", "7"))) == 101
-
-
 @pytest.mark.parametrize(
     "override",
     [
         {"BASE_SHA": "--output=x"},
         {"HEAD_SHA": "main"},
-        {"PR_LABELS": '"artifact:exempt"'},
-        {"PR_LABELS": "[1]"},
         {"PR_AUTHOR": "a b"},
         {"BASE_SHA": "0" * 40},
     ],
@@ -339,8 +352,7 @@ def test_malicious_body_is_only_searched(repo: Path, tmp_path: Path) -> None:
 def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     scripts = tmp_path / "base" / "scripts"
     scripts.mkdir(parents=True)
-    names = ("artifact_gate", "check_artifact_approvals", "selftest_report", "gate_evidence")
-    for name in names:
+    for name in ("artifact_gate", "check_artifact_approvals", "selftest_report"):
         shutil.copy(_SCRIPTS / f"{name}.py", scripts)
     # Head's checker would pass everything, and leave a marker if it were imported.
     marker = tmp_path / "imported"
@@ -355,7 +367,7 @@ def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     _append(repo, _PLAN, "edited after approval\n")
     _commit(repo)
     summary = tmp_path / "summary.md"
-    env = _env(repo, base, PR_LABELS=json.dumps([]), GITHUB_STEP_SUMMARY=str(summary))
+    env = _env(repo, base, GITHUB_STEP_SUMMARY=str(summary))
     done = subprocess.run(  # noqa: S603
         [sys.executable, "-I", str(scripts / "artifact_gate.py")],
         cwd=repo,

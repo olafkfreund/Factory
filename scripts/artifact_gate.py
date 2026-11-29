@@ -11,15 +11,14 @@ The safe-``pull_request_target`` rules, all mandatory:
 * only base code runs, and it only runs ``git`` against the head checkout;
 * PR-controlled strings arrive through environment variables only.
 
-WHAT IT CANNOT DO. It does not prove who approved a plan, or who set the
-``artifact:exempt`` label: agents act as the owner (#611).
+WHAT IT CANNOT DO. It does not prove who approved a plan (agents act as the
+owner, #611), or that the diff fits the plan (#3950).
 
 Usage:
     python3 -I base/scripts/artifact_gate.py
 
-Environment: PR_BODY, PR_LABELS (JSON array), PR_AUTHOR, PR_NUMBER, HEAD_REF,
-BASE_SHA, HEAD_SHA, HEAD_DIR; for the label exemption also GITHUB_TOKEN and
-GITHUB_REPOSITORY; the summary is appended to GITHUB_STEP_SUMMARY when set.
+Environment: PR_BODY, PR_AUTHOR, HEAD_REF, BASE_SHA, HEAD_SHA, HEAD_DIR; the
+summary is appended to GITHUB_STEP_SUMMARY when set.
 
 Exit codes:
     0 - pass
@@ -29,7 +28,6 @@ Exit codes:
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
@@ -37,24 +35,39 @@ import sys
 import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 
 # -I leaves the script's own directory off sys.path; the base checker lives there.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_artifact_approvals as approvals
-from gate_evidence import GITHUB_API, fetch_github_json
 
-LABEL = "artifact:exempt"
 _SLUG = r"\d{4}-\d{2}-\d{2}-\d+-[a-z0-9-]+"
 _ARTIFACT = re.compile(rf"(?:intent|spec|plan)/({_SLUG})\.md", re.ASCII)
 _PLAN_LINK = re.compile(rf"(?<![A-Za-z0-9_-])plan/({_SLUG})\.md", re.ASCII)
 _HEAD_REF = re.compile(r"[a-z]+/(\d+)-[a-z0-9-]+", re.ASCII)
 _AUTHOR = re.compile(r"[A-Za-z0-9-]+(\[bot\])?")
 _CODE_DIRS = ("scripts/", "shared/", "apis/", ".github/workflows/")
-_PER_PAGE = 100
-_FIX = f"link exactly one plan/<date>-<issue>-<slug>.md in the PR body, or add {LABEL}"
+_DEPENDENCY_FILES = frozenset(
+    [
+        "flake.nix",
+        "flake.lock",
+        "pyproject.toml",
+        "uv.lock",
+        "poetry.lock",
+        "package.json",
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "go.mod",
+        "go.sum",
+        "Cargo.toml",
+        "Cargo.lock",
+    ]
+)
+_REQUIREMENTS = re.compile(r"requirements[^/]*\.txt")
+_DEPENDENCY_DIRS = (".github/workflows/", ".github/actions/")
+_FIX = "link exactly one plan/<date>-<issue>-<slug>.md in the PR body"
 
 
 class GateError(Exception):
@@ -112,26 +125,37 @@ def is_artifact(path: str, head: Path) -> bool:
     return not os.path.lexists(target) or (target.is_file() and not _is_link(head, path))
 
 
+def _is_dependency_file(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return (
+        name in _DEPENDENCY_FILES
+        or bool(_REQUIREMENTS.fullmatch(name))
+        or path.startswith(_DEPENDENCY_DIRS)
+        or path == ".github/dependabot.yml"
+    )
+
+
+def _is_mechanical(changed: Sequence[Change], counts: tuple[int, int] | None, head: Path) -> bool:
+    """One modified regular file: flake.lock, or a one-line edit outside code and artifacts."""
+    if [c.status for c in changed] != ["M"]:
+        return False
+    path = changed[0].path
+    if not (head / path).is_file() or _is_link(head, path):
+        return False
+    if path == "flake.lock":
+        return True
+    return counts == (1, 1) and not (path.startswith(_CODE_DIRS) or _ARTIFACT.fullmatch(path))
+
+
 def classify(
-    author: str,
-    changed: Sequence[Change],
-    counts: tuple[int, int] | None,
-    label_ok: bool,
-    head: Path,
+    author: str, changed: Sequence[Change], counts: tuple[int, int] | None, head: Path
 ) -> str:
     """The first class, in the approved order, that the PR falls into."""
     paths = [c.path for c in changed]
-    one_line = (
-        counts == (1, 1)
-        and [c.status for c in changed] == ["M"]
-        and not (paths[0].startswith(_CODE_DIRS) or _ARTIFACT.fullmatch(paths[0]))
-    )
-    if author == "dependabot[bot]":
+    if author == "dependabot[bot]" and all(map(_is_dependency_file, paths)):
         return "dependency-bot"
-    if paths == ["flake.lock"] or one_line:
+    if _is_mechanical(changed, counts, head):
         return "mechanical"
-    if label_ok:
-        return "label"
     if all(is_artifact(p, head) for p in paths):
         return "artifact"
     return "implementation"
@@ -158,7 +182,7 @@ def resolve_slug(body: str, head_ref: str, head: Path) -> str:
         if len(own) != 1:
             raise GateError(
                 f"the branch names issue {issue}, which needs exactly one plan; "
-                f"found {len(own)}: add plan/<date>-{issue}-<slug>.md or add {LABEL}"
+                f"found {len(own)}: add plan/<date>-{issue}-<slug>.md"
             )
         if links - set(own):
             raise GateError(
@@ -172,37 +196,6 @@ def resolve_slug(body: str, head_ref: str, head: Path) -> str:
     if slug not in plans:
         raise GateError(f"plan/{slug}.md is not a file in this PR's head: {_FIX}")
     return slug
-
-
-def label_exempt_ok(events_json: str, head_commit_time: str) -> tuple[bool, str]:
-    """Was ``artifact:exempt`` set after the head commit? Returns (ok, reason)."""
-    labelled = [
-        (datetime.fromisoformat(e["created_at"]), (e.get("actor") or {}).get("login", "unknown"))
-        for e in json.loads(events_json)
-        if e.get("event") == "labeled" and (e.get("label") or {}).get("name") == LABEL
-    ]
-    if not labelled:
-        return False, f"{LABEL} is present but has no label event"
-    when, actor = max(labelled)
-    # shortcut: the commit date is set by whoever commits, so a backdated push keeps
-    # the label; compare against a server-side push time if that is ever abused.
-    if when <= datetime.fromisoformat(head_commit_time):
-        return False, f"{LABEL} is older than the head commit: re-apply the label"
-    return True, f"{LABEL} set by {actor} after the latest commit"
-
-
-def _fetch_events(repo: str, number: str) -> str:
-    url = f"{GITHUB_API}/repos/{repo}/issues/{number}/events?per_page={_PER_PAGE}"
-    events: list[object] = []
-    page = 1
-    while True:
-        batch = fetch_github_json(f"{url}&page={page}")
-        if not isinstance(batch, list):
-            raise ValueError("the issue events API did not return a list")
-        events += batch
-        if len(batch) < _PER_PAGE:
-            return json.dumps(events)
-        page += 1
 
 
 def _deleted_approved(head: Path, base_sha: str, head_sha: str, path: str) -> bool:
@@ -233,35 +226,23 @@ def _implementation(env: Mapping[str, str], head: Path) -> tuple[str, list[str]]
     return slug, findings
 
 
-def _validated(env: Mapping[str, str]) -> list[str]:
-    """Reject malformed input; returns the PR's labels."""
+def _validate(env: Mapping[str, str]) -> None:
+    """Reject malformed input."""
     for name in ("BASE_SHA", "HEAD_SHA"):
         if not re.fullmatch(r"[0-9a-f]{40}", env[name]):
             raise ValueError(f"{name} is not a full commit SHA")
     if not _AUTHOR.fullmatch(env["PR_AUTHOR"]):
         raise ValueError("PR_AUTHOR is not a login")
-    labels = json.loads(env["PR_LABELS"])
-    if not isinstance(labels, list) or not all(isinstance(x, str) for x in labels):
-        raise ValueError("PR_LABELS is not a JSON array of strings")
-    return labels
 
 
 def _judge(env: Mapping[str, str]) -> tuple[int, list[str]]:
-    labels = _validated(env)
+    _validate(env)
     head = Path(env["HEAD_DIR"])
     base_sha, head_sha = env["BASE_SHA"], env["HEAD_SHA"]
     changed = changes(head, base_sha, head_sha)
-    label_ok, label_note = False, ""
-    if LABEL in labels:
-        if not re.fullmatch(r"\d+", env["PR_NUMBER"]):
-            raise ValueError("PR_NUMBER is not a number")
-        label_ok, label_note = label_exempt_ok(
-            _fetch_events(env["GITHUB_REPOSITORY"], env["PR_NUMBER"]),
-            _git(head, "log", "-1", "--format=%cI", head_sha, "--").strip(),
-        )
     counts = line_counts(head, base_sha, head_sha)
-    kind = classify(env["PR_AUTHOR"], changed, counts, label_ok, head)
-    lines = [f"class: {kind}"] + ([label_note] if label_note else [])
+    kind = classify(env["PR_AUTHOR"], changed, counts, head)
+    lines = [f"class: {kind}"]
     findings = [
         f"{c.path}: an approved artifact is deleted or renamed"
         for c in changed

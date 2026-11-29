@@ -88,7 +88,3 @@
 - name: "factory:risk-reviewed"
   color: "fbca04"
   description: "Maintainer checked the risk triggers: use the declared Difficulty (#3951)."
-
-- name: "artifact:exempt"
-  color: "c2e0c6"
-  description: "Exempt from the artifact gate until the next push (#3949)"
