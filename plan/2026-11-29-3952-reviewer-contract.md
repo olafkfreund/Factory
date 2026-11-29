@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3952
 spec: spec/2026-11-29-3952-reviewer-contract.md
 coders:
