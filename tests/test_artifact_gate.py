@@ -123,10 +123,27 @@ def test_unresolved_slug_fails(repo: Path, ref: str, body: str) -> None:
     assert "plan/" in text
 
 
-def test_two_plans_for_the_issue_fail(repo: Path) -> None:
+def test_two_plans_for_the_issue_need_a_body_link(repo: Path) -> None:
     _chain(repo, "2026-01-03-1-again")
     _code(repo)
-    assert _verdict(repo)[0] == 1
+    code, text = _verdict(repo)
+    assert code == 1
+    assert "link the one this PR implements" in text
+
+
+def test_two_plans_for_the_issue_pass_with_one_linked(repo: Path) -> None:
+    # Live false positive on PR #3959: issue 3939 legitimately carries two plans.
+    _chain(repo, "2026-01-03-1-again")
+    _code(repo)
+    code, text = _verdict(repo, PR_BODY=f"Plan: {_PLAN}")
+    assert code == 0, text
+    assert f"plan: {_PLAN}" in text
+
+
+def test_two_plans_for_the_issue_fail_with_both_linked(repo: Path) -> None:
+    _chain(repo, "2026-01-03-1-again")
+    _code(repo)
+    assert _verdict(repo, PR_BODY=f"{_PLAN} plan/2026-01-03-1-again.md")[0] == 1
 
 
 def test_draft_plan_fails_implementation(repo: Path) -> None:
