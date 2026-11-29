@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3950
 spec: spec/2026-11-29-3950-artifact-scope-halts.md
 coders:
