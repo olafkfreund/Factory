@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3949
 intent: intent/2026-11-29-3949-artifact-pr-gate.md
 ---
