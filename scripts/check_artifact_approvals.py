@@ -8,7 +8,8 @@ the status; the check recomputes it and compares.
 The digest is the first 16 hex of SHA-256 over the file, minus the frontmatter
 lines ``status``, ``approved_digest``, ``intent_digest`` and ``spec_digest``,
 minus every ``## Deviation...`` section of a plan (outside fenced code, up to the
-next level-2 heading), with trailing whitespace at EOF ignored. Everything else
+next level-1 or level-2 heading, ATX or Setext), with trailing whitespace at EOF
+ignored. Everything else
 counts, including ``coders:`` and ``reviewers:``. Anything inside a deviation
 section is invisible to the digest by design.
 
@@ -39,7 +40,9 @@ Exit codes:
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import stat
 import sys
 import tempfile
 from collections.abc import Sequence
@@ -58,9 +61,17 @@ STAGES = ("intent", "spec", "plan")
 _PREDECESSOR = {"spec": "intent", "plan": "spec"}
 _APPROVAL_KEYS = ("status", "approved_digest", "intent_digest", "spec_digest")
 _STATUSES = ("draft", "approved")
+_DEVIATION_LEVEL = 2
 _NAME = re.compile(r"\d{4}-\d{2}-\d{2}-\d+-.+\.md")
 _KEY = re.compile(r"([A-Za-z0-9_-]+):(.*)")
 _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+_ATX = re.compile(r" {0,3}(#{1,2})(?:[ \t]+(.*))?")
+_SETEXT = re.compile(r" {0,3}(=+|-+)[ \t]*")
+# List item, quote, table row, other heading or thematic break: never Setext text.
+_NOT_TEXT = re.compile(
+    r" {0,3}(?:[-+*](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|[>|]|#{1,6}(?:[ \t]|$)"
+    r"|([-*_])(?:[ \t]*\1){2,}[ \t]*$)"
+)
 
 
 class UnreadableError(Exception):
@@ -118,22 +129,55 @@ def parse(path: Path) -> Artifact:
     return Artifact(path.parent.name, path.stem, meta, text)
 
 
+def _next_fence(fence: str, line: str) -> str:
+    """The fence still open after *line*, given the one open before it."""
+    match = _FENCE.fullmatch(line)
+    if not match:
+        return fence
+    marker, info = match.groups()
+    if fence:
+        return "" if marker.startswith(fence) and not info.strip() else fence
+    return "" if marker[0] == "`" and "`" in info else marker
+
+
+def _is_text(line: str, in_paragraph: bool) -> bool:
+    indented_code = not in_paragraph and line.startswith(("    ", "\t"))
+    return bool(line.strip()) and not indented_code and not _NOT_TEXT.match(line)
+
+
+def _heading(line: str, paragraph: str | None) -> tuple[int, str] | None:
+    """Level and title if *line* is a level-1/2 ATX heading or underlines *paragraph*."""
+    atx = _ATX.fullmatch(line)
+    if atx:
+        return len(atx.group(1)), (atx.group(2) or "").strip()
+    underline = _SETEXT.fullmatch(line)
+    if underline and paragraph is not None:
+        return 1 if underline.group(1)[0] == "=" else 2, paragraph.strip()
+    return None
+
+
 def _without_deviations(lines: Sequence[str]) -> list[str]:
-    kept: list[str] = []
+    keep: list[bool] = []
     fence = ""
     hidden = False
-    for line in lines:
-        match = _FENCE.fullmatch(line)
-        if fence:
-            if match and match.group(1).startswith(fence) and not match.group(2).strip():
-                fence = ""
-        elif match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
-            fence = match.group(1)
-        elif line.startswith("## "):
-            hidden = line.startswith("## Deviation")
-        if not hidden:
-            kept.append(line)
-    return kept
+    start: int | None = None  # first line of the open paragraph
+    for index, line in enumerate(lines):
+        was_open, fence = fence, _next_fence(fence, line)
+        in_code = bool(was_open or fence)
+        paragraph = None if start is None else lines[start]
+        heading = None if in_code else _heading(line, paragraph)
+        if heading:
+            hidden = heading[0] == _DEVIATION_LEVEL and heading[1].startswith("Deviation")
+            if start is not None and not _ATX.fullmatch(line):
+                # A Setext heading begins at its text, not at the underline.
+                keep[start:] = [not hidden] * (index - start)
+            start = None
+        elif in_code or not _is_text(line, start is not None):
+            start = None
+        elif start is None:
+            start = index
+        keep.append(not hidden)
+    return [line for line, kept in zip(lines, keep, strict=True) if kept]
 
 
 def digest(artifact: Artifact) -> str:
@@ -231,8 +275,21 @@ def approve(path: Path, backfill: bool = False) -> str | None:
         if findings:
             return f"upstream fails its check: {'; '.join(map(str, findings))}"
         stamps[f"{predecessor.stage}_digest"] = predecessor.meta["approved_digest"]
-    path.write_bytes(_stamp(artifact.text, stamps).encode("utf-8"))
+    _write_atomic(path, _stamp(artifact.text, stamps).encode("utf-8"))
     return None
+
+
+def _write_atomic(path: Path, data: bytes) -> None:
+    """Replace *path* in one step, keeping its mode; the original survives a failure."""
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    temp = Path(name)
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
+        temp.chmod(stat.S_IMODE(path.stat().st_mode))
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def _check_upstream(root: Path, artifact: Artifact) -> list[Finding]:
@@ -249,7 +306,7 @@ def _stamp(text: str, stamps: dict[str, str]) -> str:
     for line in lines[:end]:
         key = _key_of(line)
         if key == "status":
-            head.append(line.replace("draft", "approved", 1))
+            head.append(re.sub(r"^(status:\s*)draft\b", r"\1approved", line))
             head += [f"{name}: {value}" for name, value in stamps.items()]
         elif key not in _APPROVAL_KEYS:
             head.append(line)

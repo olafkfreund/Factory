@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 # scripts/ is put on sys.path by tests/conftest.py.
@@ -126,10 +127,39 @@ def test_appended_deviation_section_passes(approved: Path) -> None:
     assert _rules(approved) == []
 
 
+@pytest.mark.parametrize(
+    "heading", ["  ## Tests", "##\tTests", "Tests\n-----", "# Next", "Next\n====", "A\nB\n---"]
+)
+def test_any_level_1_or_2_heading_ends_a_deviation_section(drafts: Path, heading: str) -> None:
+    section = f"\n## Deviations\n\nnote\n\n{heading}\n\nbody under it\n"
+    _write(drafts, "plan", _read(drafts, "plan") + section)
+    for stage in gate.STAGES:
+        assert _approve(drafts, stage) == 0
+    _edit(drafts, "plan", "body under it", "edited")
+    assert _rules(drafts) == [("plan", "changed")]
+
+
+@pytest.mark.parametrize("heading", ["  ## Deviations", "##\tDeviations", "Deviations\n----------"])
+def test_other_deviation_heading_forms_are_hidden(approved: Path, heading: str) -> None:
+    _write(approved, "plan", _read(approved, "plan") + f"\n{heading}\n\nlater\n")
+    assert _rules(approved) == []
+
+
+@pytest.mark.parametrize("rule", ["\n---", "- item\n---", "***\n---"])
+def test_a_thematic_break_does_not_end_a_deviation_section(approved: Path, rule: str) -> None:
+    section = f"\n## Deviations\n\n{rule}\n\nlater\n"
+    _write(approved, "plan", _read(approved, "plan") + section)
+    assert _rules(approved) == []
+
+
 @pytest.mark.parametrize("fence", ["```", "~~~", "````"])
-def test_deviation_heading_inside_a_fence_hides_nothing(approved: Path, fence: str) -> None:
-    _write(approved, "plan", _read(approved, "plan") + f"\n{fence}\n## Deviations\nx\n{fence}\n")
-    assert _rules(approved) == [("plan", "changed")]
+def test_deviation_heading_inside_a_fence_hides_nothing(drafts: Path, fence: str) -> None:
+    block = f"\n{fence}\n## Deviations\nfenced text\n{fence}\n"
+    _write(drafts, "plan", _read(drafts, "plan") + block)
+    for stage in gate.STAGES:
+        assert _approve(drafts, stage) == 0
+    _edit(drafts, "plan", "fenced text", "edited")
+    assert _rules(drafts) == [("plan", "changed")]
 
 
 def test_deviation_section_counts_outside_plans(approved: Path) -> None:
@@ -233,6 +263,29 @@ def test_backfill_rerun_is_idempotent(approved: Path) -> None:
     for stage in gate.STAGES:
         assert _approve(approved, stage, "--backfill") == 0
     assert [_path(approved, stage).read_bytes() for stage in gate.STAGES] == before
+
+
+def test_backfill_keeps_the_status_line_verbatim(drafts: Path) -> None:
+    _edit(drafts, "intent", "status: draft", "status: approved  # was draft")
+    assert _approve(drafts, "intent", "--backfill") == 0
+    assert "\nstatus: approved  # was draft\napproved_digest: " in _read(drafts, "intent")
+
+
+def test_failed_write_keeps_the_original(drafts: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = _path(drafts, "intent")
+    path.chmod(0o640)
+    before = path.read_bytes()
+
+    def fail(*_: object) -> None:
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", fail)
+        assert _approve(drafts, "intent") == 2
+    assert path.read_bytes() == before
+    assert list(path.parent.iterdir()) == [path]
+    assert _approve(drafts, "intent") == 0
+    assert path.stat().st_mode & 0o777 == 0o640
 
 
 @pytest.mark.parametrize(

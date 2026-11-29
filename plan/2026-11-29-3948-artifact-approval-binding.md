@@ -172,3 +172,6 @@ the script; nothing else reads them.
   Downstream artifacts are not consulted: they have `no-digest` during the
   backfill and `stale-base` after an upstream re-approval, so refusing on them
   would block both.
+- Diff review (Codex) fixes: heading recognition (indented, tab, Setext),
+  status line kept verbatim on backfill, atomic write, stronger fenced test,
+  G17 wording.
