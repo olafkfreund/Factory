@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_digest: e52d8ffe28c4f214
+approved_digest: 32840cb39a387321
 issue: 3949
 author: olafkfreund
 ---
@@ -35,8 +35,9 @@ reason in the job summary.
 
 ## Constraints
 
-- `pull_request` trigger only (no `pull_request_target`), read-only
-  token, no secrets, SHA-pinned actions.
+- `pull_request_target`, so the base branch's copy of the workflow runs
+  (revised 2026-11-29 after the Codex plan review), with the PR head read as
+  data only; read-only token, no secrets, SHA-pinned actions.
 - PR body and branch name are untrusted: they reach the script through
   `env:` only and are matched with strict patterns.
 - Managed-rule exemptions (typo, flake lock bump, one-line config) must

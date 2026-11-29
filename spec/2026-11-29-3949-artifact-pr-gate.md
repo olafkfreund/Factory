@@ -1,7 +1,7 @@
 ---
 status: approved
 approved_digest: 639af44bcde05db1
-intent_digest: e52d8ffe28c4f214
+intent_digest: 32840cb39a387321
 issue: 3949
 intent: intent/2026-11-29-3949-artifact-pr-gate.md
 ---
