@@ -1,0 +1,64 @@
+# Does this PR implement an approved, intact plan? (Factory#3949)
+#
+# scripts/artifact_gate.py classifies the PR (dependency bot, mechanical change,
+# artifact:exempt label, artifacts only, implementation) and, for an
+# implementation, checks the linked plan with scripts/check_artifact_approvals.py.
+#
+# WHY pull_request_target: GitHub runs the BASE branch's copy of this file, so a
+# PR cannot replace the job behind this check name or loosen the rules judging
+# it. The PR that adds a change here is judged by the old copy.
+#
+# THE THREE RULES that make this trigger safe. Keep all of them:
+#   1. head/ is data only: nothing in it is executed, imported, sourced or
+#      installed. Only base code runs, and it only runs git against head/.
+#   2. PR-controlled strings reach the script through env: only, never
+#      interpolated into a run: body.
+#   3. Read-only token, no stored secrets, no persisted credentials.
+#
+# FORK PRs: actions/checkout refuses to fetch fork code under this trigger
+# (allow-unsafe-pr-checkout is not set), so the check fails closed on them.
+
+name: artifact-gate
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  artifact-gate:
+    name: artifact gate (base-branch rules)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the base commit (the code that runs)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Check out the PR head (data only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Judge the PR with the base branch's rules
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_DIR: head
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I base/scripts/artifact_gate.py

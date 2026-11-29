@@ -153,3 +153,21 @@ verdict; record it on #3949.
 ## Rollback
 
 Revert the squash commit. Nothing is required yet.
+
+## Deviations
+
+- A one-line change to a canonically named artifact is not `mechanical`: it
+  falls to `artifact`, so editing an approved file by one line is still checked.
+- Manager decision: besides `flake.lock`-only, `mechanical` needs exactly one
+  changed file with status M, one added and one removed line, outside the code
+  folders. Two files, an added empty file or a mode-only change do not qualify.
+- The label-event read reuses `gate_evidence.fetch_github_json` (fixed
+  `https://api.github.com`) instead of `GITHUB_API_URL`, avoiding a second
+  `urllib` copy.
+- A symlinked artifact of a checked slug is a finding (the checker follows
+  symlinks).
+- `classify` also takes the head directory, and the end-to-end test copies
+  `gate_evidence.py` and `selftest_report.py` into `base/` with the two scripts.
+- Not covered by the plan, left fail-closed: `actions/checkout` v7 refuses fork
+  PR code under `pull_request_target` without `allow-unsafe-pr-checkout`, so
+  fork PRs get a red check. Noted in the workflow header and row G18.

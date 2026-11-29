@@ -1,0 +1,370 @@
+#!/usr/bin/env python3
+"""Cover for the base-branch artifact gate on PRs (Factory#3949)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+# scripts/ is put on sys.path by tests/conftest.py.
+import artifact_gate as gate
+import check_artifact_approvals as approvals
+import pytest
+
+_SLUG = "2026-01-01-1-demo"
+_OTHER = "2026-01-02-2-other"
+_PLAN = f"plan/{_SLUG}.md"
+_SCRIPTS = Path(gate.__file__).resolve().parent
+
+
+def _git(repo: Path, *args: str) -> str:
+    argv = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+    done = subprocess.run([*argv, *args], check=True, capture_output=True, text=True)  # noqa: S603
+    return done.stdout.strip()
+
+
+def _write(repo: Path, name: str, text: str) -> None:
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(text, encoding="utf-8")
+
+
+def _append(repo: Path, name: str, text: str) -> None:
+    _write(repo, name, (repo / name).read_text(encoding="utf-8") + text)
+
+
+def _commit(repo: Path) -> str:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "c")
+    return _git(repo, "rev-parse", "HEAD")
+
+
+def _chain(repo: Path, slug: str, *, approve: bool = True) -> None:
+    previous = ""
+    for stage in approvals.STAGES:
+        link = f"{previous}: {previous}/{slug}.md\n" if previous else ""
+        name = f"{stage}/{slug}.md"
+        _write(repo, name, f"---\nstatus: draft\n{link}---\n\n# {stage}\n\ntext\n")
+        if approve:
+            assert approvals.approve(repo / name) is None
+        previous = stage
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """A head checkout whose base commit already holds one approved chain."""
+    head = tmp_path / "head"
+    head.mkdir()
+    _git(head, "init", "-q")
+    _chain(head, _SLUG)
+    _write(head, "src/app.py", "a = 1\nb = 2\n")
+    _write(head, "docs/page.md", "one\n")
+    _write(head, "scripts/tool.py", "x = 1\n")
+    _commit(head)
+    return head
+
+
+def _env(head: Path, base: str, **override: str) -> dict[str, str]:
+    env = {
+        "PR_BODY": "",
+        "PR_LABELS": "[]",
+        "PR_AUTHOR": "olafkfreund",
+        "PR_NUMBER": "7",
+        "HEAD_REF": "feat/1-demo",
+        "BASE_SHA": base,
+        "HEAD_SHA": _git(head, "rev-parse", "HEAD"),
+        "HEAD_DIR": str(head),
+        "GITHUB_REPOSITORY": "o/r",
+    }
+    return env | override
+
+
+def _verdict(head: Path, **override: str) -> tuple[int, str]:
+    """Commit the working tree as the PR and judge it against its parent."""
+    base = _git(head, "rev-parse", "HEAD")
+    _commit(head)
+    code, lines = gate.run(_env(head, base, **override))
+    return code, "\n".join(lines)
+
+
+def _code(head: Path) -> None:
+    _write(head, "src/app.py", "a = 3\nb = 4\n")
+
+
+def test_branch_slug(repo: Path) -> None:
+    _code(repo)
+    code, text = _verdict(repo)
+    assert (code, "class: implementation" in text, f"plan: {_PLAN}" in text) == (0, True, True)
+
+
+def test_body_slug(repo: Path) -> None:
+    _code(repo)
+    code, text = _verdict(repo, HEAD_REF="topic", PR_BODY=f"See [plan](../blob/main/{_PLAN}).")
+    assert code == 0, text
+
+
+@pytest.mark.parametrize(
+    ("ref", "body"),
+    [
+        ("feat/1-demo", f"plan/{_OTHER}.md"),
+        ("feat/1-demo", f"{_PLAN} and plan/{_OTHER}.md"),
+        ("topic", f"{_PLAN} and plan/{_OTHER}.md"),
+        ("topic", ""),
+        ("topic", "plan/2026-01-01-9-missing.md"),
+        ("feat/9-none", ""),
+    ],
+)
+def test_unresolved_slug_fails(repo: Path, ref: str, body: str) -> None:
+    _chain(repo, _OTHER)
+    _commit(repo)
+    _code(repo)
+    code, text = _verdict(repo, HEAD_REF=ref, PR_BODY=body)
+    assert code == 1, text
+    assert gate.LABEL in text
+
+
+def test_two_plans_for_the_issue_fail(repo: Path) -> None:
+    _chain(repo, "2026-01-03-1-again")
+    _code(repo)
+    assert _verdict(repo)[0] == 1
+
+
+def test_draft_plan_fails_implementation(repo: Path) -> None:
+    _chain(repo, _OTHER, approve=False)
+    _code(repo)
+    code, text = _verdict(repo, HEAD_REF="feat/2-other")
+    assert code == 1
+    assert "not approved" in text
+
+
+def test_mixed_pr_checks_every_touched_slug(repo: Path) -> None:
+    _chain(repo, _OTHER)
+    _append(repo, f"spec/{_OTHER}.md", "edited after approval\n")
+    _code(repo)
+    code, text = _verdict(repo)
+    assert code == 1
+    assert f"spec/{_OTHER}.md: changed" in text
+
+
+def test_deviation_only_plan_edit_passes(repo: Path) -> None:
+    _append(repo, _PLAN, "\n## Deviations\n\n- one\n")
+    _code(repo)
+    assert _verdict(repo)[0] == 0
+
+
+def test_edit_outside_deviations_fails(repo: Path) -> None:
+    _append(repo, _PLAN, "\n## Extra\n\n- one\n")
+    _code(repo)
+    code, text = _verdict(repo)
+    assert code == 1
+    assert "changed" in text
+
+
+def test_draft_artifacts_alone_pass(repo: Path) -> None:
+    _chain(repo, _OTHER, approve=False)
+    code, text = _verdict(repo, HEAD_REF="topic")
+    assert code == 0, text
+    assert "class: artifact" in text
+
+
+def test_broken_approved_artifact_alone_fails(repo: Path) -> None:
+    _append(repo, _PLAN, "one\ntwo\n")
+    code, text = _verdict(repo)
+    assert code == 1
+    assert "class: artifact" in text
+
+
+def test_one_line_artifact_edit_is_not_mechanical(repo: Path) -> None:
+    text = (repo / _PLAN).read_text(encoding="utf-8")
+    _write(repo, _PLAN, text.replace("text\n", "other\n"))
+    code, out = _verdict(repo)
+    assert code == 1
+    assert "class: artifact" in out
+
+
+def test_other_file_under_plan_is_implementation(repo: Path) -> None:
+    _write(repo, "plan/notes.md", "a\nb\n")
+    code, text = _verdict(repo, HEAD_REF="topic")
+    assert code == 1
+    assert "class: implementation" in text
+
+
+def test_symlinked_artifact_is_refused(repo: Path) -> None:
+    (repo / f"plan/{_OTHER}.md").symlink_to(f"{_SLUG}.md")
+    code, text = _verdict(repo)
+    assert code == 1
+    assert "symlinked artifact" in text
+
+
+def test_cross_folder_rename_deletes_the_approved_file(repo: Path) -> None:
+    (repo / "docs").mkdir(exist_ok=True)
+    (repo / _PLAN).rename(repo / "docs/old-plan.md")
+    base = _git(repo, "rev-parse", "HEAD")
+    head = _commit(repo)
+    assert gate.changes(repo, base, head) == [
+        gate.Change("D", _PLAN),
+        gate.Change("A", "docs/old-plan.md"),
+    ]
+    code, lines = gate.run(_env(repo, base))
+    assert code == 1
+    assert any("deleted or renamed" in line for line in lines)
+
+
+@pytest.mark.parametrize("author", ["olafkfreund", "dependabot[bot]"])
+def test_deleting_an_approved_chain_fails(repo: Path, author: str) -> None:
+    for stage in approvals.STAGES:
+        (repo / f"{stage}/{_SLUG}.md").unlink()
+    code, text = _verdict(repo, PR_AUTHOR=author)
+    assert code == 1
+    assert text.count("an approved artifact is deleted") == len(approvals.STAGES)
+
+
+def test_deleting_a_draft_passes(repo: Path) -> None:
+    _chain(repo, _OTHER, approve=False)
+    _commit(repo)
+    (repo / f"plan/{_OTHER}.md").unlink()
+    assert _verdict(repo)[0] == 0
+
+
+def test_dependency_bot_passes(repo: Path) -> None:
+    _code(repo)
+    code, text = _verdict(repo, PR_AUTHOR="dependabot[bot]", HEAD_REF="dependabot/pip/x")
+    assert code == 0
+    assert "class: dependency-bot" in text
+
+
+def test_flake_lock_only_passes(repo: Path) -> None:
+    _write(repo, "flake.lock", "a\nb\nc\n")
+    code, text = _verdict(repo, HEAD_REF="topic")
+    assert code == 0
+    assert "class: mechanical" in text
+
+
+@pytest.mark.parametrize(("name", "expected"), [("docs/page.md", 0), ("scripts/tool.py", 1)])
+def test_one_line_change(repo: Path, name: str, expected: int) -> None:
+    _write(repo, name, "changed\n")
+    assert _verdict(repo, HEAD_REF="topic")[0] == expected
+
+
+def _two_files(repo: Path) -> None:
+    _write(repo, "docs/page.md", "")  # removes the one line
+    _append(repo, "src/app.py", "c = 3\n")
+
+
+def _empty_file(repo: Path) -> None:
+    _write(repo, "docs/page.md", "changed\n")
+    _write(repo, "docs/empty.md", "")
+
+
+def _mode_only(repo: Path) -> None:
+    (repo / "docs/page.md").chmod(0o755)
+
+
+@pytest.mark.parametrize("edit", [_two_files, _empty_file, _mode_only])
+def test_not_mechanical(repo: Path, edit: Callable[[Path], None]) -> None:
+    edit(repo)
+    code, text = _verdict(repo, HEAD_REF="topic")
+    assert code == 1
+    assert "class: implementation" in text
+
+
+def _events(created_at: str, name: str = gate.LABEL) -> str:
+    event = {"event": "labeled", "label": {"name": name}, "actor": {"login": "olaf"}}
+    return json.dumps([event | {"created_at": created_at}])
+
+
+@pytest.mark.parametrize(
+    ("created", "ok"),
+    [("2026-01-02T00:00:00Z", True), ("2025-12-31T00:00:00Z", False)],
+)
+def test_label_must_be_newer_than_the_head_commit(created: str, ok: bool) -> None:
+    assert gate.label_exempt_ok(_events(created), "2026-01-01T00:00:00+00:00")[0] is ok
+
+
+def test_another_labels_event_does_not_count() -> None:
+    events = _events("2026-01-02T00:00:00Z", "bug")
+    assert gate.label_exempt_ok(events, "2026-01-01T00:00:00+00:00")[0] is False
+
+
+@pytest.mark.parametrize(
+    ("created", "expected"),
+    [("2999-01-01T00:00:00Z", 0), ("2000-01-01T00:00:00Z", 1)],
+)
+def test_label_exemption_end_to_end(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, created: str, expected: int
+) -> None:
+    monkeypatch.setattr(gate, "fetch_github_json", lambda _url: json.loads(_events(created)))
+    _code(repo)
+    labels = json.dumps(["bug", gate.LABEL])
+    code, text = _verdict(repo, HEAD_REF="topic", PR_LABELS=labels)
+    assert code == expected, text
+    assert ("set by olaf" in text) is (expected == 0)
+
+
+def test_events_are_paginated(monkeypatch: pytest.MonkeyPatch) -> None:
+    pages = [[{"n": 0}] * 100, [{"n": 1}]]
+    monkeypatch.setattr(gate, "fetch_github_json", lambda _url: pages.pop(0))
+    assert len(json.loads(gate._fetch_events("o/r", "7"))) == 101
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"BASE_SHA": "--output=x"},
+        {"HEAD_SHA": "main"},
+        {"PR_LABELS": '"artifact:exempt"'},
+        {"PR_LABELS": "[1]"},
+        {"PR_AUTHOR": "a b"},
+        {"BASE_SHA": "0" * 40},
+    ],
+)
+def test_bad_input_is_no_verdict(repo: Path, override: dict[str, str]) -> None:
+    base = _git(repo, "rev-parse", "HEAD")
+    assert gate.run(_env(repo, base) | override)[0] == 2
+
+
+def test_malicious_body_is_only_searched(repo: Path, tmp_path: Path) -> None:
+    marker = tmp_path / "pwned"
+    _code(repo)
+    body = f"$(touch {marker}) `touch {marker}`; ::set-output name=x::y\n{_PLAN}"
+    code, text = _verdict(repo, HEAD_REF="$(false)", PR_BODY=body)
+    assert code == 0
+    assert not marker.exists()
+    assert "set-output" not in text
+
+
+def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
+    scripts = tmp_path / "base" / "scripts"
+    scripts.mkdir(parents=True)
+    names = ("artifact_gate", "check_artifact_approvals", "selftest_report", "gate_evidence")
+    for name in names:
+        shutil.copy(_SCRIPTS / f"{name}.py", scripts)
+    # Head's checker would pass everything, and leave a marker if it were imported.
+    marker = tmp_path / "imported"
+    evil = (
+        f"open({str(marker)!r}, 'w').close()\n"
+        "STAGES = ()\nclass UnreadableError(Exception): pass\n"
+        "def check(root, slug=None): return []\n"
+    )
+    base = _git(repo, "rev-parse", "HEAD")
+    _write(repo, "scripts/check_artifact_approvals.py", evil)
+    _write(repo, "check_artifact_approvals.py", evil)
+    _append(repo, _PLAN, "edited after approval\n")
+    _commit(repo)
+    summary = tmp_path / "summary.md"
+    env = _env(repo, base, PR_LABELS=json.dumps([]), GITHUB_STEP_SUMMARY=str(summary))
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-I", str(scripts / "artifact_gate.py")],
+        cwd=repo,
+        env=env | {"PATH": str(Path(shutil.which("git") or "").parent)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert f"{_PLAN}: changed" in done.stdout
+    assert summary.read_text(encoding="utf-8") == done.stdout
+    assert not marker.exists()
