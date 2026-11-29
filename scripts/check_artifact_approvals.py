@@ -49,7 +49,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# python3 -I adds no script directory to sys.path; the helper lives beside us.
+sys.path.insert(0, str(Path(__file__).absolute().parent))
 
 from selftest_report import SelfTest, gate_argparser
 
