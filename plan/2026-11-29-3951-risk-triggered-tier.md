@@ -23,10 +23,9 @@ reviewers:
   read from `$GITHUB_EVENT_PATH`; outputs `tier`, `matches`, `reason` go
   to `$GITHUB_OUTPUT`; github-script reads them through `process.env`.
   No `${{ github.event.* }}` inside any `run:` or `script:`.
-- Precedence: not a Factory task → no change; no recognisable Difficulty
-  → no change; `factory:risk-reviewed` label → declared tier; `Change
-  mode` migration → hard; any trigger in Title / Context / Acceptance
-  criteria → hard; else declared tier. Risk only raises.
+- Precedence: **as revised in "Plan review" below** (migration before
+  the override; a trigger raises even without a valid Difficulty).
+  Risk only raises.
 - Triggers in `.github/factory-risk-triggers.toml` (stdlib `tomllib`),
   one table per category: auth/identity, secrets/crypto, money, personal
   data, schema/data, infra/prod. Case-insensitive, word-boundary match;
@@ -34,6 +33,47 @@ reviewers:
 - One marker comment `<!-- factory-risk-trigger -->`, created when a
   trigger raised the tier, edited in place after that, never deleted.
 - New label `factory:risk-reviewed`; doc paragraph under the tier rules.
+
+## Plan review (Codex, herdr-team review member) and what changed
+
+Eight findings, all taken; they refine the spec's design without
+changing its outcome:
+
+- **Current state, not the event snapshot.** The first github-script
+  step fetches the issue (`issues.get`: title, body, labels) and writes
+  it to `$RUNNER_TEMP/issue.json`; Python reads that file. The job gets
+  `concurrency: { group: factory-task-label-${{ github.event.issue.number }}, cancel-in-progress: false }`
+  so runs for one issue are serialised and each sees the latest state
+  (fixes stale-label races and duplicate comments).
+- **Precedence revised** (spec order kept for the rest): not a Factory
+  task → no change; `Change mode` migration → hard (the form promises
+  it, so the override does not beat it); `factory:risk-reviewed` →
+  declared tier; any trigger → hard **even when Difficulty is missing or
+  unrecognisable**; else declared tier; no Difficulty and no trigger →
+  no change.
+- **Override lifetime.** The override covers later edits too; that is
+  stated in the comment and the doc. Removing it re-runs the check:
+  trigger types add `unlabeled`, and the job `if:` accepts `labeled` /
+  `unlabeled` only for `factory:risk-reviewed`.
+- **Parser.** Sections are cut only at the form's own headings, in form
+  order (`Title`, `Context`, `Acceptance criteria`, `Target repository`,
+  `Difficulty`, `Change mode`, plus any later ones read from
+  `.github/ISSUE_TEMPLATE/factory-task.yml` labels). A `### ` heading a
+  user typed inside Context stays part of Context. A form label that
+  appears twice → scan the whole body for triggers (fail towards hard).
+- **The GitHub issue title is scanned** as well as the body's Title.
+- **Comment identity.** Update only a comment whose author is
+  `github-actions[bot]` and whose first line is exactly the marker;
+  otherwise create one.
+- **Terms.** Matching allows a plural suffix (`s`/`es`) and treats space
+  and hyphen as the same (`api-key` = `api key`). Dropped as too noisy:
+  `session`, `charge`, `token rotation`; `retention` becomes
+  `data retention`. Plain `token` is **not** a trigger (LLM "tokens"
+  would fire constantly); the step-1 trap note below is corrected.
+- **Live check** only after confirming Factory is not an intake repo
+  (`AIFACTORY_INTAKE_REPOS` in the AIFactory deployment values in
+  factory-gitops); if it is, or it cannot be confirmed, skip the live
+  check and rely on the tests.
 
 ## Facts found while planning
 
@@ -71,8 +111,10 @@ reviewers:
    data loss; infra: production, prod, terraform destroy, branch
    protection, ruleset, workflow permissions.
    → verify: `python3 -c "import tomllib;print(tomllib.load(open('.github/factory-risk-triggers.toml','rb')).keys())"`.
-   Traps: plain `token` and `session` alone are deliberately in auth
-   (owner accepted false positives over misses).
+   Apply the term changes from the plan review section (drop `session`,
+   `charge`, `token rotation`; `retention` → `data retention`; no plain
+   `token`).
+   Traps: none.
 
 2. `scripts/factory_risk_tier.py` (new): docstring with Usage + Exit
    codes like `scripts/check_merge_attribution.py`. Functions:
@@ -101,19 +143,32 @@ reviewers:
    tier empty; multi-line Context with the trigger on line 3 → raised;
    `_No response_` handled; the real TOML loads and every table has
    ≥1 term; output file has exactly the four keys, one line each;
-   unreadable event → exit 2.
+   unreadable event → exit 2. From the plan review: existing `factory:low`
+   label + malformed Difficulty + risky Context → hard; override + migration
+   → hard; override present → declared tier; trigger only in the GitHub
+   issue title → hard; a user-typed `### Notes` heading inside Context
+   with a trigger below it → hard; duplicated form label → whole body
+   scanned; `refunds`, `migrations`, `API-Key`, mixed case and a phrase
+   split across a newline (`private\nkey`) match; `authority`, `author`,
+   `sessions`, `tokens` do not.
    → verify: `pytest -q tests/test_factory_risk_tier.py`.
 
 4. `.github/workflows/factory-task-label.yml`: header comment updated
-   (risk triggers, #3951). `on.issues.types: [opened, edited, labeled]`;
-   job `if:` from Facts; `timeout-minutes: 5`; steps: checkout (pinned,
-   `persist-credentials: false`, default ref); `id: decide` running
-   `python3 -I scripts/factory_risk_tier.py`; then the github-script step
-   rewritten to: exit if `process.env.TIER` is empty; remove stale tier
-   labels and add `factory:<tier>` (keep today's code); if
-   `process.env.RAISED === 'true'`, find a comment containing the marker
-   (`github.paginate(issues.listComments)`) and update it, else create
-   it, body: marker + "Raised to `factory:hard` because <MATCHES>. If
+   (risk triggers, #3951). `on.issues.types: [opened, edited, labeled, unlabeled]`;
+   job `if:` accepts `opened`/`edited`, and `labeled`/`unlabeled` only
+   for `factory:risk-reviewed`; job `concurrency` per issue number,
+   `cancel-in-progress: false`; `timeout-minutes: 5`; steps: checkout
+   (pinned, `persist-credentials: false`, default ref); github-script
+   `issues.get` → `$RUNNER_TEMP/issue.json` (`{title, body, labels}`);
+   `id: decide` running
+   `python3 -I scripts/factory_risk_tier.py --issue "$RUNNER_TEMP/issue.json"`
+   (replace `--event` in step 2 with `--issue`, same JSON shape);
+   then the github-script step rewritten to: exit if `process.env.TIER`
+   is empty; remove stale tier labels (from the fetched labels, not the
+   event) and add `factory:<tier>`; if `process.env.RAISED === 'true'`,
+   find a comment by `github-actions[bot]` whose first line is exactly the
+   marker (`github.paginate(issues.listComments)`) and update it, else
+   create it, body: marker + "Raised to `factory:hard` because <MATCHES>. If
    that is wrong, a maintainer adds `factory:risk-reviewed`." Env for the
    step: `TIER`, `RAISED`, `MATCHES`, `REASON` from
    `steps.decide.outputs.*`.
@@ -143,7 +198,8 @@ python scripts/ratchet_lint.py --tool mypy --base origin/main --package scripts,
 actionlint .github/workflows/factory-task-label.yml
 ```
 
-After merge (manager): file a throwaway Factory task (Difficulty low,
+After merge (manager), only once Factory is confirmed absent from
+`AIFACTORY_INTAKE_REPOS`: file a throwaway Factory task (Difficulty low,
 "rotate the OIDC client secret") → `factory:hard` + one comment; edit →
 still one comment; add `factory:risk-reviewed` → `factory:low`; close it
 as not planned. Remove any `factory:*` label first if AIFactory intake is
