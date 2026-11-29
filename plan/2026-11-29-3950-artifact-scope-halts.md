@@ -3,85 +3,103 @@ status: draft
 issue: 3950
 spec: spec/2026-11-29-3950-artifact-scope-halts.md
 coders:
-  1: coder  # pure stdlib function
+  1: coder  # pure stdlib module
   2: coder  # its tests
   3: coder  # wiring into artifact_gate.py + gate tests
 reviewers:
   - codex  # plan review (agent-team default)
   - codex  # diff review: a provider other than the implementer (coder = Claude)
+files:
+  - scripts/artifact_scope.py
+  - scripts/artifact_gate.py
+  - scripts/check_artifact_approvals.py
+  - tests/test_artifact_scope.py
+  - tests/test_artifact_gate.py
+  - docs/pipeline-and-guards.md
+dependencies: []
 ---
 
 # Plan: out-of-plan files and undeclared dependencies
 
-## Approved decisions (from the spec)
+## Approved decisions (from the spec, revised after plan review)
 
-- `scripts/artifact_scope.py`, stdlib, pure
-  `scope_findings(plan_text: str, changed: list[Change],
-  workflow_diffs: dict[str, str], slug: str) -> list[Finding]`, where
-  `Change` is `(status, path, old_path | None)` from
-  `git diff --name-status -M`.
-- Plan files = backticked paths (containing `/` or a filename with an
-  extension) and `files:` list items inside `## Steps` and any
-  `## Deviation…` section (level-2 headings, outside fenced code — the
-  same section rule as #3948). Globs via `fnmatch`. Prose elsewhere does
-  not count.
-- Always allowed: the PR's own `intent/ spec/ plan/<slug>.md`;
-  `CHANGELOG.md`.
+- Scope is **declared** in plan frontmatter: `files:` (repo-relative
+  paths; `*`/`?` only in the last segment, `*` never crosses `/`; no
+  `**`, no bare `*` segment, no leading `/` or `..`) and
+  `dependencies:` (files whose dependency changes are intended). Both
+  are inside the #3948 digest.
+- Invalid entry → `bad-scope-entry`. No `files:` list → summary line
+  "scope not declared; not checked", no findings.
+- A deviation section may widen scope with its own `files:` list
+  (`files:` line, then `- <path>` items), outside fenced code.
+- Always allowed: own-slug `intent/ spec/ plan/` files, `CHANGELOG.md`.
 - `out-of-plan: <file>` for any changed path (both rename sides) not
   matched.
-- `undeclared-dependency: <file>` for a changed manifest/lockfile
-  (`flake.nix`, `flake.lock`, `pyproject.toml`, `uv.lock`,
-  `poetry.lock`, `requirements*.txt`, `package.json`,
-  `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `go.mod`,
-  `go.sum`, `Cargo.toml`, `Cargo.lock`, matched on basename) or a
-  `.github/workflows/` / `.github/actions/` file whose diff adds or
-  removes a line matching `^[+-]\s*(-\s*)?uses:`, unless a
-  `## Dependencies` section names the file.
-- Fix text per finding as in the spec.
-- `SCOPE_MODE = "report"` constant in the base copy of
-  `artifact_gate.py`: findings go to the summary, exit code unchanged;
-  `"block"` makes them failures. Flip after two weeks; false positives
-  logged on #3950; then file the AIFactory Phase B issue.
-- Template edits (`## Dependencies`, "a step names every file it
-  changes") go in the nixos_config PR.
+- `undeclared-dependency: <file>` unless listed in `dependencies:`, for:
+  manifest/lockfile basenames (`flake.nix`, `flake.lock`,
+  `pyproject.toml`, `uv.lock`, `poetry.lock`, `requirements*.txt`,
+  `package.json`, `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`,
+  `go.mod`, `go.sum`, `Cargo.toml`, `Cargo.lock`); any `.hub-sha`;
+  a `.github/workflows/` or `.github/actions/` file whose diff adds or
+  removes a `uses:` line or a `HUB_SHA` line; any change under a
+  directory containing a `.hub-sha`.
+- `SCOPE_MODE = "report"` in the base copy of `artifact_gate.py`; flip
+  to `"block"` after two weeks. Soak measure: each finding judged true /
+  false on #3950; rate = false / judged, reported with counts before the
+  flip; then the AIFactory Phase B issue.
+- Template: `files:` and `dependencies:` lists, in the nixos_config PR.
+
+## Plan review (Codex, herdr-team review member)
+
+Five findings, all taken: unbounded globs (confirmed:
+`fnmatch('scripts/e2e/stages.py', 'scripts/*.py')` is True); prose
+inference gave mostly false alerts on three real plans; the dependency
+rule missed `HUB_SHA` pins and vendored trees; the section-parser reuse
+was unverified and lacked a fenced-heading test; the soak had no
+defined measure. The first three changed the spec (revised before this
+plan).
 
 ## Facts found while planning
 
-- Depends on #3948 (section rule, `Finding`) and #3949
-  (`artifact_gate.py`, its `run()` and summary). This branch is rebased
-  on `main` after both merge; implementation starts only then. Reuse
-  #3948's deviation-section splitter instead of a second copy (import
-  it; if it is private, make it public in this PR).
-- The spec's test list is carried into step 2 unchanged.
+- Depends on #3948 (`Finding`, the deviation-section splitter) and
+  #3949 (`artifact_gate.py`). This branch is rebased on `main` after
+  both merge. Step 1 reuses #3948's splitter; if it is private, it is
+  made public in `scripts/check_artifact_approvals.py` (listed in
+  `files:` above for that reason) with a fenced-heading regression test
+  added to `tests/test_artifact_gate.py`'s neighbour,
+  `tests/test_artifact_scope.py`.
+- Glob matching: own matcher, not `fnmatch`: split both on `/`, require
+  equal segment counts, compare earlier segments literally and the last
+  with `fnmatch.fnmatchcase` (safe there: no `/` left in it).
+- This plan declares its own `files:` and `dependencies: []` as the
+  first user of the format.
 
 ## Steps
 
-1. `scripts/artifact_scope.py` (new): `plan_paths(plan_text) -> set[str]`,
-   `dependency_files(changed, workflow_diffs) -> set[str]`,
-   `declared(plan_text) -> set[str]` (paths named in `## Dependencies`),
-   `scope_findings(...)`. Docstring states the two rules and the limit
-   (only what the plan names, not what it means).
+1. `scripts/artifact_scope.py` (new): `parse_scope(plan_text) ->
+   Scope(files, dependencies, errors)` reading the frontmatter lists and
+   deviation-section `files:` lists; `matches(entry, path) -> bool`;
+   `dependency_paths(changed, diffs, head) -> set[str]`;
+   `scope_findings(...)`. Docstring: the rules and the limit (it checks
+   what the plan declares, not what it means).
    → verify: step 2.
-   Traps: ruff/mypy ratchet; no `shell=True`.
+   Traps: ruff/mypy ratchet; no `shell=True`; no YAML library (parse
+   the two lists by line like #3948 does).
 
-2. `tests/test_artifact_scope.py` (new): file in a step passes; not in
-   plan → out-of-plan; glob passes; file only in a
-   `## Deviations (recorded with the code)` section passes; file only in
-   prose outside Steps → out-of-plan; a path inside a fenced block under
-   Steps still counts (it is in Steps), a path in a fence outside Steps
-   does not; `uv.lock` without `## Dependencies` → undeclared; with it →
-   passes; workflow `uses:` SHA change undeclared → finding; workflow
-   change without a `uses:` line → no dependency finding; rename counts
-   both paths; own-slug artifacts and `CHANGELOG.md` pass.
+2. `tests/test_artifact_scope.py` (new): every case in the spec's
+   Verification list, plus: a fake `## Deviations` heading inside a fence
+   does not open a section; `files:` with an inline comment after a path.
    → verify: `pytest -q tests/test_artifact_scope.py`.
 
 3. `scripts/artifact_gate.py`: for implementation PRs after the approval
    check, collect `git -C head diff --name-status -M -z base...head` and
-   `git -C head diff base...head -- .github/workflows .github/actions`
-   (per file), call `scope_findings`, append a "Scope (report only)"
-   section to the summary; in `"block"` mode, findings set exit 1.
-   `tests/test_artifact_gate.py`: report mode keeps exit 0 and lists
-   findings; block mode (monkeypatched constant) exits 1.
+   per-file diffs for `.github/workflows` and `.github/actions`, call
+   `scope_findings`, append a "Scope (report only)" section to the
+   summary; `"block"` mode makes findings exit 1.
+   `tests/test_artifact_gate.py`: report mode exit 0 with findings
+   listed; block mode (monkeypatched) exit 1; a plan without `files:`
+   shows "not checked". `docs/pipeline-and-guards.md`: extend G18's row
+   with one sentence on scope checks (report-only).
    → verify: `pytest -q tests/test_artifact_gate.py tests/test_artifact_scope.py`.
 
 ## Tests
@@ -92,9 +110,7 @@ ruff check scripts/ tests/ && ruff format --check scripts/ tests/
 python scripts/ratchet_lint.py --tool mypy --base origin/main --package scripts,tests
 ```
 
-Live: the gate summary of the next implementation PR shows a Scope
-section. Soak log on #3950; flip PR after two weeks.
-
 ## Rollback
 
 Revert the squash commit; the gate returns to approval checks only.
+Plans that declared `files:` keep an inert list.
