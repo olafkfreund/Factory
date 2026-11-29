@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 9e5b33059e10d63a
+intent_digest: 99e25448ea0e0c52
 issue: 3950
 intent: intent/2026-11-29-3950-artifact-scope-halts.md
 ---

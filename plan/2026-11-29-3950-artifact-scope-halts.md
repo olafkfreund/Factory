@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: bed583f707104ff8
+spec_digest: 9e5b33059e10d63a
 issue: 3950
 spec: spec/2026-11-29-3950-artifact-scope-halts.md
 coders:
