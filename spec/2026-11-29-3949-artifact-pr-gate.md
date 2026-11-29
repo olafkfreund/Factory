@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_digest: 55a0451269a47cb9
+approved_digest: 3bb5454d81ea2f4c
 intent_digest: 35593cce7c1199bb
 issue: 3949
 intent: intent/2026-11-29-3949-artifact-pr-gate.md
@@ -17,10 +17,10 @@ check name.
 
 **Workflow** `.github/workflows/artifact-gate.yml`, job name
 `artifact gate (base-branch rules)`, trigger **`pull_request_target`**
-to `main` (opened, synchronize, reopened, edited, labeled, unlabeled).
+to `main` (opened, synchronize, reopened, edited).
 GitHub runs `pull_request_target` from the base branch's copy of the
 workflow, so a PR cannot change the job that reports this check.
-`permissions: contents: read, pull-requests: read`; no secrets are
+`permissions: contents: read`; no secrets are
 referenced; `timeout-minutes: 10`.
 
 The safe-`pull_request_target` rules, all mandatory:
@@ -30,7 +30,7 @@ The safe-`pull_request_target` rules, all mandatory:
   is executed, imported, sourced or installed. Only `git` reads it
   (`git diff`, `git show`), and only base code calls git.
 - The scripts run from a checkout of the base commit in `base/`.
-- PR-controlled strings (body, head ref, labels) reach the script only
+- PR-controlled strings (body, head ref, author) reach the script only
   through `env:`.
 
 **Bootstrap**: on the PR that adds the workflow, `pull_request_target`
