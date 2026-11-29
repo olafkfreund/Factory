@@ -159,15 +159,29 @@ def _heading(line: str, paragraph: str | None) -> tuple[int, str] | None:
 def _without_deviations(lines: Sequence[str]) -> list[str]:
     keep: list[bool] = []
     fence = ""
+    comment = False  # inside a multi-line <!-- ... --> block
     hidden = False
     start: int | None = None  # first line of the open paragraph
     for index, line in enumerate(lines):
         was_open, fence = fence, _next_fence(fence, line)
         in_code = bool(was_open or fence)
+        if not in_code:
+            was_comment = comment
+            if comment:
+                comment = "-->" not in line
+            elif "<!--" in line:
+                comment = "-->" not in line.split("<!--", 1)[1]
+            in_code = was_comment or comment
         paragraph = None if start is None else lines[start]
         heading = None if in_code else _heading(line, paragraph)
         if heading:
-            hidden = heading[0] == _DEVIATION_LEVEL and heading[1].startswith("Deviation")
+            # Only an ATX `## Deviation…` opens a section (the approved rule);
+            # every level-1/2 heading form closes one.
+            hidden = bool(
+                _ATX.fullmatch(line)
+                and heading[0] == _DEVIATION_LEVEL
+                and heading[1].startswith("Deviation")
+            )
             if start is not None and not _ATX.fullmatch(line):
                 # A Setext heading begins at its text, not at the underline.
                 keep[start:] = [not hidden] * (index - start)

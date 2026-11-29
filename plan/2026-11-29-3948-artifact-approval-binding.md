@@ -175,3 +175,9 @@ the script; nothing else reads them.
 - Diff review (Codex) fixes: heading recognition (indented, tab, Setext),
   status line kept verbatim on backfill, atomic write, stronger fenced test,
   G17 wording.
+- Round-2 diff review (Codex) fixes, by the manager: only an ATX
+  `## Deviation…` heading opens a section (a Setext title no longer
+  does; every level-1/2 heading form still closes one); a multi-line
+  `<!-- … -->` comment is treated like code, so a marker inside it
+  hides nothing; G17 wording trimmed. Review rounds capped at 2: these
+  fixes are covered by new tests, not a third review.

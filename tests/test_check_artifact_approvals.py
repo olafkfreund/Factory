@@ -139,10 +139,23 @@ def test_any_level_1_or_2_heading_ends_a_deviation_section(drafts: Path, heading
     assert _rules(drafts) == [("plan", "changed")]
 
 
-@pytest.mark.parametrize("heading", ["  ## Deviations", "##\tDeviations", "Deviations\n----------"])
+@pytest.mark.parametrize("heading", ["  ## Deviations", "##\tDeviations"])
 def test_other_deviation_heading_forms_are_hidden(approved: Path, heading: str) -> None:
     _write(approved, "plan", _read(approved, "plan") + f"\n{heading}\n\nlater\n")
     assert _rules(approved) == []
+
+
+@pytest.mark.parametrize(
+    "opener",
+    ["Deviations\n----------", "<!--\n## Deviations\n-->", "<!-- note\n## Deviations -->"],
+)
+def test_setext_or_commented_marker_hides_nothing(drafts: Path, opener: str) -> None:
+    # Only an ATX `## Deviation…` heading opens a section (Codex round-2 review).
+    _write(drafts, "plan", _read(drafts, "plan") + f"\n{opener}\n\nvisible text\n")
+    for stage in gate.STAGES:
+        assert _approve(drafts, stage) == 0
+    _edit(drafts, "plan", "visible text", "edited")
+    assert _rules(drafts) == [("plan", "changed")]
 
 
 @pytest.mark.parametrize("rule", ["\n---", "- item\n---", "***\n---"])
