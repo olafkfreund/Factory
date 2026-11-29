@@ -133,3 +133,6 @@ Plans that declared `files:` keep an inert list.
 - Step 3: `diffs` needs an entry for every changed `.github/workflows/` and
   `.github/actions/` path, both rename sides included; a missing one raises
   `KeyError` rather than passing.
+- Step 3: the per-file diffs also use `--literal-pathspecs` (a path is not a
+  glob), `--no-renames` (both rename sides get a diff) and `--text` (a
+  `.gitattributes` in the PR head cannot hide a pin change as binary).

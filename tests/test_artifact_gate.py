@@ -376,7 +376,7 @@ def test_malicious_body_is_only_searched(repo: Path, tmp_path: Path) -> None:
 def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     scripts = tmp_path / "base" / "scripts"
     scripts.mkdir(parents=True)
-    for name in ("artifact_gate", "check_artifact_approvals", "selftest_report"):
+    for name in ("artifact_gate", "artifact_scope", "check_artifact_approvals", "selftest_report"):
         shutil.copy(_SCRIPTS / f"{name}.py", scripts)
     # Head's checker would pass everything, and leave a marker if it were imported.
     marker = tmp_path / "imported"
@@ -388,6 +388,8 @@ def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     base = _git(repo, "rev-parse", "HEAD")
     _write(repo, "scripts/check_artifact_approvals.py", evil)
     _write(repo, "check_artifact_approvals.py", evil)
+    _write(repo, "scripts/artifact_scope.py", evil)
+    _write(repo, "artifact_scope.py", evil)
     _append(repo, _PLAN, "edited after approval\n")
     _commit(repo)
     summary = tmp_path / "summary.md"
@@ -404,3 +406,61 @@ def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     assert f"{_PLAN}: changed" in done.stdout
     assert summary.read_text(encoding="utf-8") == done.stdout
     assert not marker.exists()
+
+
+def _declare(repo: Path, files: str) -> None:
+    """Give the plan a scope, re-approve it and commit it as the PR's base."""
+    plan = repo / _PLAN
+    text = plan.read_text(encoding="utf-8")
+    text = text.replace("status: approved\n", f"status: draft\nfiles:\n{files}", 1)
+    plan.write_text(text, encoding="utf-8")
+    assert approvals.approve(plan) is None
+    _commit(repo)
+
+
+@pytest.mark.parametrize(("mode", "expected"), [("report", 0), ("block", 1)])
+def test_scope_findings(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mode: str, expected: int
+) -> None:
+    monkeypatch.setattr(gate, "SCOPE_MODE", mode)
+    _declare(repo, "  - src/app.py\n")
+    _code(repo)
+    _write(repo, "uv.lock", "a\nb\n")
+    code, text = _verdict(repo)
+    assert code == expected, text
+    assert "2 finding(s)" in text
+    assert "scope: uv.lock: out-of-plan" in text
+    assert "scope: uv.lock: undeclared-dependency" in text
+    assert ("report only" in text) == (mode == "report")
+
+
+@pytest.mark.parametrize("mode", ["report", "block"])
+def test_scope_within_the_plan_passes(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    monkeypatch.setattr(gate, "SCOPE_MODE", mode)
+    _declare(repo, "  - src/app.py\n")
+    _code(repo)
+    code, text = _verdict(repo)
+    assert code == 0, text
+    assert "0 finding(s)" in text
+
+
+def test_plan_without_files_is_not_checked(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gate, "SCOPE_MODE", "block")
+    _code(repo)
+    code, text = _verdict(repo)
+    assert code == 0, text
+    assert "scope not declared; not checked" in text
+
+
+def test_scope_sees_both_sides_of_a_workflow_rename_despite_head_attributes(repo: Path) -> None:
+    old, new = ".github/workflows/[a].yml", ".github/workflows/b.yml"
+    _write(repo, old, "steps:\n  - uses: actions/checkout@aaaa\n")
+    _declare(repo, f"  - {old}\n  - {new}\n  - .gitattributes\n")
+    (repo / old).rename(repo / new)
+    _write(repo, ".gitattributes", "*.yml binary\n")
+    code, text = _verdict(repo)
+    assert code == 0, text
+    assert f"scope: {old}: undeclared-dependency" in text
+    assert f"scope: {new}: undeclared-dependency" in text

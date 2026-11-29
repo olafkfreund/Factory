@@ -11,8 +11,12 @@ The safe-``pull_request_target`` rules, all mandatory:
 * only base code runs, and it only runs ``git`` against the head checkout;
 * PR-controlled strings arrive through environment variables only.
 
+An implementation PR also gets a scope section: files and dependency changes
+the plan does not declare (``artifact_scope.py``, #3950). It does not change the
+verdict while ``SCOPE_MODE`` is ``"report"``.
+
 WHAT IT CANNOT DO. It does not prove who approved a plan (agents act as the
-owner, #611), or that the diff fits the plan (#3950).
+owner, #611), or that a change within the declared scope is what the plan meant.
 
 Usage:
     python3 -I base/scripts/artifact_gate.py
@@ -40,8 +44,11 @@ from pathlib import Path
 # -I leaves the script's own directory off sys.path; the base checker lives there.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import artifact_scope
 import check_artifact_approvals as approvals
 
+# "report" lists scope findings; "block" fails the PR on them (after the soak, #3950).
+SCOPE_MODE = "report"
 _SLUG = r"\d{4}-\d{2}-\d{2}-\d+-[a-z0-9-]+"
 _ARTIFACT = re.compile(rf"(?:intent|spec|plan)/({_SLUG})\.md", re.ASCII)
 _PLAN_LINK = re.compile(rf"(?<![A-Za-z0-9_-])plan/({_SLUG})\.md", re.ASCII)
@@ -238,13 +245,37 @@ def _check_slug(head: Path, slug: str) -> list[str]:
     return [str(f) for f in approvals.check(head, slug)]
 
 
-def _implementation(env: Mapping[str, str], head: Path) -> tuple[str, list[str]]:
+def _scope(env: Mapping[str, str], head: Path, slug: str, plan: str) -> tuple[str, list[str]]:
+    """The scope section of the summary: its heading and one line per finding."""
+    title = f"Scope ({'blocking' if SCOPE_MODE == 'block' else 'report only'})"
+    if artifact_scope.parse_scope(plan).files is None:
+        return f"{title}: scope not declared; not checked", []
+    span = f"{env['BASE_SHA']}...{env['HEAD_SHA']}"
+    paths = artifact_scope.changed_paths(
+        _git(head, "diff", "--name-status", "-M", "-z", span, "--")
+    )
+    # --text: a .gitattributes in head must not hide a pin change as "binary".
+    diff = ("diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", span, "--")
+    diffs = {
+        p: _git(head, "--literal-pathspecs", *diff, p)
+        for p in paths
+        if p.startswith(_DEPENDENCY_DIRS)
+    }
+    found = artifact_scope.scope_findings(plan, paths, diffs, head, slug)
+    return f"{title}: {len(found)} finding(s)", [f"scope: {f}" for f in found]
+
+
+def _implementation(env: Mapping[str, str], head: Path) -> tuple[str, list[str], list[str]]:
+    """Slug, summary lines and findings of a PR that must implement an approved plan."""
     slug = resolve_slug(env["PR_BODY"], env["HEAD_REF"], head)
     findings = _check_slug(head, slug)
     plan = approvals.parse(head / "plan" / f"{slug}.md")
     if plan.meta.get("status") != "approved":
         findings.append(f"plan/{slug}.md is not approved: get it approved before implementing")
-    return slug, findings
+    title, scope = _scope(env, head, slug, plan.text)
+    lines = [f"plan: plan/{slug}.md", title]
+    (findings if SCOPE_MODE == "block" else lines).extend(scope)
+    return slug, lines, findings
 
 
 def _validate(env: Mapping[str, str]) -> None:
@@ -276,8 +307,8 @@ def _judge(env: Mapping[str, str]) -> tuple[int, list[str]]:
         slugs = {m.group(1) for c in changed if (m := _ARTIFACT.fullmatch(c.path))}
         if kind == "implementation":
             try:
-                slug, problems = _implementation(env, head)
-                lines.append(f"plan: plan/{slug}.md")
+                slug, info, problems = _implementation(env, head)
+                lines += info
                 findings += problems
                 slugs.discard(slug)
             except GateError as exc:
