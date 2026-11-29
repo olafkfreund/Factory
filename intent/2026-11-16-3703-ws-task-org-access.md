@@ -1,5 +1,6 @@
 ---
 status: approved
+approved_digest: e1f280ecd510037f
 issue: 3703
 author: olafkfreund
 ---

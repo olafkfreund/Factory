@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 525abb4d0af40db4
+spec_digest: 7bda9cdb50d92516
 issue: 3806
 spec: spec/2026-11-18-3806-offsite-mirror-cap.md
 coders:

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: c924b6dec3d13498
+intent_digest: ec290ee782e5c4f2
 issue: 312
 intent: intent/2026-11-17-312-iam-residuals.md
 ---

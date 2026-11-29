@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 948bed432b9e2089
+spec_digest: c4492d74d9572577
 issue: 312
 spec: spec/2026-11-16-312-access-review-runbook.md
 coders:

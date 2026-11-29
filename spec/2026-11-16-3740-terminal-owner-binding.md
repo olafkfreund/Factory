@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 766714533e3f035b
+intent_digest: 6897f1925204e223
 issue: 3740
 intent: intent/2026-11-16-3740-terminal-owner-binding.md
 ---

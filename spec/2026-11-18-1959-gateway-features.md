@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 7a0ff7dff5b4251d
+intent_digest: b37a6be2955907ca
 issue: 1959
 intent: intent/2026-11-18-1959-gateway-features.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: a7d83235e8b15ac0
+intent_digest: 2688a8aa9d5bea6b
 issue: 312
 intent: intent/2026-11-16-312-mfa-and-review-schedule.md
 ---

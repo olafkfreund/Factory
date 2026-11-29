@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 72b9b95d5f0c9b33
+spec_digest: 0983afc37ad099a0
 issue: olafkfreund/AIFactory#2134
 spec: spec/2026-11-18-2134-orphan-worktree-cleanup.md
 coders:

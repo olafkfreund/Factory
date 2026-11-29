@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: e456b92405f2ffb7
+intent_digest: bff7104fdb3df354
 issue: 3687
 intent: intent/2026-11-16-3687-cred-broker-early-alert.md
 ---

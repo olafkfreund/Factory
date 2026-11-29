@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 9886e0bc6bdc886c
+spec_digest: 950753e75aec9f6d
 issue: 3701
 spec: spec/2026-11-16-3701-kyverno-ephemeral-tests-docs.md
 coders:

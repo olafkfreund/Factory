@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 70089e8f3a90ce6f
+spec_digest: 24e259d1df02499a
 issue: 3737
 spec: spec/2026-11-17-3737-remote-pinning.md
 coders:

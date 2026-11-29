@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2881e66a8ed14869
+spec_digest: 80df46d980ccb3f6
 issue: 3690
 spec: spec/2026-11-16-3690-dr-encryption-offsite.md
 coders:

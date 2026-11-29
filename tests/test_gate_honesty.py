@@ -44,6 +44,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 # scripts/ is put on sys.path by tests/conftest.py.
+import check_artifact_approvals as approvals_gate
 import check_banned_constructs as banned_gate
 import check_branch_divergence as divergence_gate
 import check_chart_vs_gitops as chart_gate
@@ -103,6 +104,8 @@ _COVERED: dict[str, str] = {
     "check_import_resolution.py": "test_import_resolution_gate_is_honest",
     # Factory#844.
     "check_test_collection.py": "test_test_collection_gate_is_honest",
+    # Factory#3948.
+    "check_artifact_approvals.py": "test_artifact_approvals_gate_is_honest",
 }
 
 # Gates deliberately out of scope, each with the reason stated. Named, not
@@ -1367,3 +1370,36 @@ def test_workflow_duplication_gate_is_honest(tmp_path: Path) -> None:
         "an empty workflow directory must be a finding: a duplication gate that "
         "compared nothing looks exactly like one that found nothing"
     )
+
+
+def test_artifact_approvals_gate_is_honest(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Factory#3948: a pass names every artifact and the digest it matched."""
+    slug = "2026-01-01-1-demo"
+    links = {"intent": "", "spec": f"intent: intent/{slug}.md\n", "plan": f"spec: spec/{slug}.md\n"}
+    for stage, link in links.items():
+        path = tmp_path / stage / f"{slug}.md"
+        path.parent.mkdir()
+        path.write_text(f"---\nstatus: draft\n{link}---\n\nbody\n", encoding="utf-8")
+        assert approvals_gate.approve(path) is None
+    capsys.readouterr()
+
+    argv = ["--root", str(tmp_path)]
+    assert approvals_gate.main(argv) == 0
+    out = capsys.readouterr().out
+    for stage in links:
+        artifact = approvals_gate.parse(tmp_path / stage / f"{slug}.md")
+        assert f"{stage}/{slug}.md {approvals_gate.digest(artifact)}" in out, f"{stage} not cited"
+
+    # Configuration mutation 1: a stage leaves the scope. The run stays green, so
+    # the enumeration is what has to show it.
+    with monkeypatch.context() as patch:
+        patch.setattr(approvals_gate, "STAGES", ("intent", "spec"))
+        assert approvals_gate.main(argv) == 0
+        assert f"plan/{slug}.md" not in capsys.readouterr().out
+
+    # Configuration mutation 2: an approval key stops being excluded from the
+    # digest, and the untouched files must go red.
+    monkeypatch.setattr(approvals_gate, "_APPROVAL_KEYS", ("status", "approved_digest"))
+    assert approvals_gate.main(argv) == 1

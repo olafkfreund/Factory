@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 6e2671b4aa58d160
+intent_digest: d0e5ab6d9a46c3f6
 issue: 1959
 intent: intent/2026-11-17-1959-gateway-routes.md
 ---

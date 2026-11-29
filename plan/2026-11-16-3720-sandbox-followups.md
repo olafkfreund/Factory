@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b3dd0a1d8458b0b7
+spec_digest: e5161be083ca8650
 issue: 3720
 spec: spec/2026-11-16-3720-sandbox-followups.md
 coders:

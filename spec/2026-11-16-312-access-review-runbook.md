@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: c4492d74d9572577
+intent_digest: 973827ae06133ded
 issue: 312
 intent: intent/2026-11-16-312-access-review-runbook.md
 ---

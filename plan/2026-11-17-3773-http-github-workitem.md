@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 8749e627c3a17f31
+spec_digest: 9210327e52c7fd38
 issue: 3773
 spec: spec/2026-11-17-3773-http-github-workitem.md
 coders:

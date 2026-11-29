@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b104717ef9cfb076
+spec_digest: cbe72feb9e4717c1
 issue: 314
 spec: spec/2026-11-16-314-encryption-custody-sse-audit.md
 coders:

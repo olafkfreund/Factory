@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: f653d36ecbc89ef6
+intent_digest: d399ed0f559bc40d
 issue: 312
 intent: intent/2026-11-07-312-cockpit-scoped-keys.md
 ---

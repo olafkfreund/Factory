@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 80bb43c3c1d34758
+intent_digest: cce4fd63bfb1b82c
 issue: 1026
 intent: intent/2026-10-14-1026-blocking-check-names.md
 ---

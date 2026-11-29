@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: fb2f4a0829584894
+spec_digest: a0b21967671c9051
 issue: 3702
 spec: spec/2026-11-16-3702-per-org-cockpit-tokens.md
 coders:

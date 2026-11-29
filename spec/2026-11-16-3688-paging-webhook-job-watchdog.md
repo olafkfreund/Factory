@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 9368197c77d80bbe
+intent_digest: 7ddc750bf687c50a
 issue: 3688
 intent: intent/2026-11-16-3688-paging-webhook-job-watchdog.md
 ---

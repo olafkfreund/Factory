@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 96f8bb2941ad47df
+spec_digest: 130d8f33430c3c72
 issue: 3766
 spec: spec/2026-11-17-3766-memory-scratchpad.md
 coders:

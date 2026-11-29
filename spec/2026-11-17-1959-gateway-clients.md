@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 94296aa6a87f3832
+intent_digest: 317bba43ef0d08a3
 issue: 1959
 intent: intent/2026-11-17-1959-gateway-clients.md
 ---

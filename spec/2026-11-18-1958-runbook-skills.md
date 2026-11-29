@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 20e70635b38c72ff
+intent_digest: aef9006730e88a5e
 issue: 1958
 intent: intent/2026-11-18-1958-runbook-skills.md
 ---

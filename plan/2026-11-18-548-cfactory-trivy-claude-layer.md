@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: ef8416bc6fb963d9
+spec_digest: 6ce4bc4784aefb41
 issue: 548
 spec: spec/2026-11-18-548-cfactory-trivy-claude-layer.md
 coders:

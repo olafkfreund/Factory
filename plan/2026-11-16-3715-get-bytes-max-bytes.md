@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 050d813dbec377db
+spec_digest: 12d70c0a08d29585
 issue: 3715
 spec: spec/2026-11-16-3715-get-bytes-max-bytes.md
 coders:

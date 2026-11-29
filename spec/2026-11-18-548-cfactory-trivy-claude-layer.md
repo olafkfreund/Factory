@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 6ce4bc4784aefb41
+intent_digest: f838307356aa86d0
 issue: 548
 intent: intent/2026-11-18-548-cfactory-trivy-claude-layer.md
 ---

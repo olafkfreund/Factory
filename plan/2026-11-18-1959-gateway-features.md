@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 8ce812785457b211
+spec_digest: 7a0ff7dff5b4251d
 issue: 1959
 spec: spec/2026-11-18-1959-gateway-features.md
 coders:

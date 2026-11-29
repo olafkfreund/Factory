@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2a22a6aa66699baf
+intent_digest: 9f93b98d46db5cb0
 issue: 3776
 intent: intent/2026-11-18-3776-bitbucket-code-provider.md
 ---

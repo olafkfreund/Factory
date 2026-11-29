@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b78e40ce7921f5ea
+spec_digest: d9c9fa9e1f180439
 issue: 1020
 spec: spec/2026-10-14-1020-provisioner-token-tables.md
 ---

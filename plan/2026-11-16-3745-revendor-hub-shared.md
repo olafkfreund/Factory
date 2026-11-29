@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 70db4b8aa5780def
+spec_digest: 62b9a4e087af8c5e
 issue: 3745
 spec: spec/2026-11-16-3745-revendor-hub-shared.md
 coders:

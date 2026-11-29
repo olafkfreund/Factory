@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 4da9b0ab8bd5d5a7
+spec_digest: c924b6dec3d13498
 issue: 312
 spec: spec/2026-11-17-312-iam-residuals.md
 coders:

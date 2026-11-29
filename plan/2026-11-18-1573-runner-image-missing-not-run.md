@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 53e4218536178de1
+spec_digest: a2f593dbc9f18b2c
 issue: 1573
 spec: spec/2026-11-18-1573-runner-image-missing-not-run.md
 ---

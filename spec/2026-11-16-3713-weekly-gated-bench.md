@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: a8ae7b4dde9284ff
+intent_digest: ed0e942be2ad9afe
 issue: 3713
 intent: intent/2026-11-16-3713-weekly-gated-bench.md
 ---

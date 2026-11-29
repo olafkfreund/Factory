@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: d9c9fa9e1f180439
+intent_digest: 56282aaf40f0f61c
 issue: 1020
 intent: intent/2026-10-14-1020-provisioner-token-tables.md
 ---

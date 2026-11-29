@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 9a72e9b67a78eae5
+intent_digest: 079bd1d861ef20ac
 issue: 389
 intent: intent/2026-11-16-389-rfc0021-decisions-phase3-split.md
 ---

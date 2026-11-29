@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: dc89de925d28295f
+intent_digest: 8528fee94f061cc7
 issue: 389
 intent: intent/2026-11-16-389-memory-caps-expiry.md
 ---

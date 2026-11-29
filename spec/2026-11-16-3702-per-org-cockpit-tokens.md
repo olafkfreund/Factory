@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: a0b21967671c9051
+intent_digest: 45e24417ca5c692a
 issue: 3702
 intent: intent/2026-11-16-3702-per-org-cockpit-tokens.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 331531556d603fae
+spec_digest: e887b925b7a1f4b0
 issue: 2823
 spec: spec/2026-09-23-2823-provider-install-uv.md
 ---

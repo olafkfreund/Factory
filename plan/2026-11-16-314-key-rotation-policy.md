@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: d9eaf8c5950f441d
+spec_digest: 259221ce7d62f34c
 issue: 314
 spec: spec/2026-11-16-314-key-rotation-policy.md
 coders:

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: da5772f347da8796
+spec_digest: 653ccbc7468ac8ca
 issue: 392
 spec: spec/2026-11-16-392-rfc-0022-protocol-split.md
 coders:

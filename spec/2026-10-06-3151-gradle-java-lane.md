@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 37d83aecd62beb7f
+intent_digest: 10be8c2b013f8236
 issue: 3151
 intent: intent/2026-10-06-3151-gradle-java-lane.md
 ---

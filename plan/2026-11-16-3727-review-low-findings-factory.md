@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 69b73361039ef57d
+spec_digest: 29be6835a3491194
 issue: 3727
 spec: spec/2026-11-16-3727-review-low-findings-factory.md
 coders:

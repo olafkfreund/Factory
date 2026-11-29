@@ -1,5 +1,6 @@
 ---
 status: approved
+approved_digest: 0aa6494d3908510f
 issue: olafkfreund/AIFactory#2134
 author: olafkfreund
 ---

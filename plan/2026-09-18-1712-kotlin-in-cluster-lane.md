@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 0e710dee595b9595
+spec_digest: 0677a63aca2c6a7d
 issue: 1712
 spec: spec/2026-09-18-1712-kotlin-in-cluster-lane.md
 ---

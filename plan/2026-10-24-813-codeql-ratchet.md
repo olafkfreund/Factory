@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b746f03941afbac0
+spec_digest: 0e84173a12f4aa6d
 issue: 813
 spec: spec/2026-10-24-813-codeql-ratchet.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 95c8aeb4c6338e25
+intent_digest: 41893f0de0c773e2
 issue: 3687
 intent: intent/2026-11-16-3687-setup-token-default.md
 ---

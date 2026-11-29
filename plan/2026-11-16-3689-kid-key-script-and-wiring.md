@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 07bce8915a4beb44
+spec_digest: ed1e25b4f4034217
 issue: 3689
 spec: spec/2026-11-16-3689-kid-key-script-and-wiring.md
 coders:   # every file-editing step is done by the lead: small, security-sensitive edits where a handoff costs more than it saves

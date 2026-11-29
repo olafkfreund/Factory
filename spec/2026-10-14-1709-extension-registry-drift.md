@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 44d34b4b100b732c
+intent_digest: 739fa8b5bac7f432
 issue: 1709
 intent: intent/2026-10-14-1709-extension-registry-drift.md
 ---

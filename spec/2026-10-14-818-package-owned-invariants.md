@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: d5db5ca772c83ba6
+intent_digest: fd76b76fe36f7481
 issue: 818
 intent: intent/2026-10-14-818-package-owned-invariants.md
 ---

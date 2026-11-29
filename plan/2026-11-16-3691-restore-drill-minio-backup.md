@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 7124c75d6bab3db8
+spec_digest: b56549fff2b8782f
 issue: 3691
 spec: spec/2026-11-16-3691-restore-drill-minio-backup.md
 coders:

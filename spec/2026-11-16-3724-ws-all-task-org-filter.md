@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 485d31e0f0f02b34
+intent_digest: 5cb774933c6cdbf9
 issue: 3724
 intent: intent/2026-11-16-3724-ws-all-task-org-filter.md
 ---

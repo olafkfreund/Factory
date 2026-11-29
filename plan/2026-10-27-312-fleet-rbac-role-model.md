@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 5ab99815c5a76c54
+spec_digest: 0d41adc63713cae4
 issue: 312
 spec: spec/2026-10-27-312-fleet-rbac-role-model.md
 ---

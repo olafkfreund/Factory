@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 6ac1d7f355081aff
+spec_digest: 5cb07bdbb939948e
 issue: 3560
 spec: spec/2026-11-18-3560-node-stability-rca.md
 coders:

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: ebea59717f3b5f77
+spec_digest: a7d83235e8b15ac0
 issue: 312
 spec: spec/2026-11-16-312-mfa-and-review-schedule.md
 coders:

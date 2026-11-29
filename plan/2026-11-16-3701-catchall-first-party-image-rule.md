@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: ef45742a0ff470a6
+spec_digest: b37a2ea4ae1d684e
 issue: 3701
 spec: spec/2026-11-16-3701-catchall-first-party-image-rule.md
 coders:

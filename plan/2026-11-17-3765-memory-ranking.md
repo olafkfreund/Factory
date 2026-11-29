@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 4e819613718d1234
+spec_digest: aa7e95fcefdf1092
 issue: 3765
 spec: spec/2026-11-17-3765-memory-ranking.md
 coders:

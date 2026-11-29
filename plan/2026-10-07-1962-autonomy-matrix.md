@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: d70e5b404d8c3707
+spec_digest: 8f53f97cd056664a
 issue: 1962
 spec: spec/2026-10-07-1962-autonomy-matrix.md
 ---

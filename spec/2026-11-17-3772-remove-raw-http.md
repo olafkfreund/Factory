@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 09da635468ec112b
+intent_digest: 8f8ecb714812b6f9
 issue: 3772
 intent: intent/2026-11-17-3772-remove-raw-http.md
 ---

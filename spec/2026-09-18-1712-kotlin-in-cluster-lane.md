@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 0677a63aca2c6a7d
+intent_digest: d4b9d9cfd550def9
 issue: 1712
 intent: intent/2026-09-18-1712-kotlin-in-cluster-lane.md
 ---

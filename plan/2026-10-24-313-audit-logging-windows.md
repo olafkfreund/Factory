@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 98f27708a782da2d
+spec_digest: 87e8a8ab372880d6
 issue: 313
 spec: spec/2026-10-24-313-audit-logging-windows.md
 ---

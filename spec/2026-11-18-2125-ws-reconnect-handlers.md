@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 87be1f2cea901d93
+intent_digest: 9b69871ff2edaac9
 issue: 2125
 intent: intent/2026-11-18-2125-ws-reconnect-handlers.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 87e8a8ab372880d6
+intent_digest: c9a400770bf485fb
 issue: 313
 intent: intent/2026-10-24-313-audit-logging-windows.md
 ---

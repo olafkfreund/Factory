@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 43e02e04d064625b
+spec_digest: b1bb96f6c7773ce4
 issue: 3737
 spec: spec/2026-11-17-3737-git-metadata-baseline.md
 coders:

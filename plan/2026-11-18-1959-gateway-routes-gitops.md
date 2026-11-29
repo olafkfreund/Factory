@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 72f3c1d7b3307876
+spec_digest: 285d19b6950f71a7
 issue: 1959
 spec: spec/2026-11-18-1959-gateway-routes-gitops.md
 coders:

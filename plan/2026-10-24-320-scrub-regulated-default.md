@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 083378242acd32d2
+spec_digest: 2a83c02363fa12bc
 issue: 320
 spec: spec/2026-10-24-320-scrub-regulated-default.md
 ---

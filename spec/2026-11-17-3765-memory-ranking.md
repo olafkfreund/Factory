@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: aa7e95fcefdf1092
+intent_digest: db40e8d5b29c2910
 issue: 3765
 intent: intent/2026-11-17-3765-memory-ranking.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 139682dc2122e426
+intent_digest: 182b98bb5a5be578
 issue: 1961
 intent: intent/2026-10-14-1961-artifact-governance-header.md
 ---

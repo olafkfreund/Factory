@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 9dee708343313fc9
+spec_digest: 7cf4dc22feb07b5d
 issue: 3776
 spec: spec/2026-11-18-3776-mixed-tenant-config.md
 coders:

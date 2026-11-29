@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 653ccbc7468ac8ca
+intent_digest: 4175fa7473a9d776
 issue: 392
 intent: intent/2026-11-16-392-rfc-0022-protocol-split.md
 ---

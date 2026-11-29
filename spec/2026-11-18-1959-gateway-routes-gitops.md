@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 285d19b6950f71a7
+intent_digest: d78682819ff799d0
 issue: 1959
 intent: intent/2026-11-18-1959-gateway-routes-gitops.md
 ---

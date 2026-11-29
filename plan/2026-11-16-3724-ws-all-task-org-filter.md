@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: d58fc12db8cd718a
+spec_digest: 485d31e0f0f02b34
 issue: 3724
 spec: spec/2026-11-16-3724-ws-all-task-org-filter.md
 coders:

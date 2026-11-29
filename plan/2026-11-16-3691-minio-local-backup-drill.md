@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 29876be8aad75b2c
+spec_digest: 0a0eb3dfb1cac666
 issue: 3691
 spec: spec/2026-11-16-3691-minio-local-backup-drill.md
 coders:

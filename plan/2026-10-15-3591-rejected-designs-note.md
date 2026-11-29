@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: de8109b43ab66599
+spec_digest: 2020e68d80e0cf85
 issue: 3591
 spec: spec/2026-10-15-3591-rejected-designs-note.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 642c0ee2fe790acb
+spec_digest: d8fb15cf107ebd0a
 issue: 324
 spec: spec/2026-11-16-324-audit-readiness.md
 coders:

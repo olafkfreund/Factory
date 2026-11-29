@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2e192dc4299bc194
+spec_digest: 98176c28c6db737e
 issue: 3782
 spec: spec/2026-11-17-3782-netpol-node-probe.md
 coders:

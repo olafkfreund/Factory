@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 793da0aae8074f56
+spec_digest: 463989826ad55be7
 issue: 1053
 spec: spec/2026-11-18-1053-cfactory-planning-verify.md
 # reviewers:

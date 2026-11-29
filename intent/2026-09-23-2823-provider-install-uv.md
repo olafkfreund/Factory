@@ -1,5 +1,6 @@
 ---
 status: approved
+approved_digest: 1ccf44dc9ebb277a
 issue: 2823
 author: olafkfreund
 ---

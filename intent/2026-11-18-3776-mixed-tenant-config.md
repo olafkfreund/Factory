@@ -1,5 +1,6 @@
 ---
 status: approved
+approved_digest: e836ecccd03571ec
 issue: 3776
 author: olafkfreund
 ---

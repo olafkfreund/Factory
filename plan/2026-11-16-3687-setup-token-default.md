@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: cac4ded61902f6e4
+spec_digest: 95c8aeb4c6338e25
 issue: 3687
 spec: spec/2026-11-16-3687-setup-token-default.md
 coders:

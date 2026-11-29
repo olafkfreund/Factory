@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2a83c02363fa12bc
+intent_digest: 43369b69941f8fbb
 issue: 320
 intent: intent/2026-10-24-320-scrub-regulated-default.md
 ---

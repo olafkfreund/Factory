@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: d6efc82031cda727
+spec_digest: 766714533e3f035b
 issue: 3740
 spec: spec/2026-11-16-3740-terminal-owner-binding.md
 coders:

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 9998dc6977d438bd
+spec_digest: ae5148bdfa6636d3
 issue: 3554
 spec: spec/2026-10-14-3554-httpclient-read-timeout.md
 ---

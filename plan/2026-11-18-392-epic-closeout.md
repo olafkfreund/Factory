@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 74c58a4cd4726fe2
+spec_digest: 81bf3a9a699b2ada
 issue: 392
 spec: spec/2026-11-18-392-epic-closeout.md
 coders:

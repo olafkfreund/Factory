@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 6f917e575b88b4f2
+spec_digest: 6e2671b4aa58d160
 issue: 1959
 spec: spec/2026-11-17-1959-gateway-routes.md
 coders:

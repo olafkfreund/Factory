@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: f9402b4922a0fb68
+spec_digest: 7826bc44cffa06fa
 issue: 3922
 spec: spec/2026-11-26-3922-job-name-collision.md
 coders:

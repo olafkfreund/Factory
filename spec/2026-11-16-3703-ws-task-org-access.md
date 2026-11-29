@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 40fe9de96cab6a23
+intent_digest: e1f280ecd510037f
 issue: 3703
 intent: intent/2026-11-16-3703-ws-task-org-access.md
 ---

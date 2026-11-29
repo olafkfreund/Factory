@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: f3feea791e63a184
+spec_digest: bef7c50567e56cde
 issue: 3939
 spec: spec/2026-11-28-3939-tfactory-verify-completion.md
 coders:

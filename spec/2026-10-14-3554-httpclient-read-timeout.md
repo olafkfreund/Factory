@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: ae5148bdfa6636d3
+intent_digest: d44e6aa196716bcc
 issue: 3554
 intent: intent/2026-10-14-3554-httpclient-read-timeout.md
 ---

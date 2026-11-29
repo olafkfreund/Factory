@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 24e259d1df02499a
+intent_digest: eb10098e172beed5
 issue: 3737
 intent: intent/2026-11-17-3737-remote-pinning.md
 ---

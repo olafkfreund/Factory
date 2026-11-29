@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 617b845a93ce8441
+intent_digest: 25a5131925eca6ba
 issue: 389
 intent: intent/2026-11-17-389-memory-followups.md
 ---

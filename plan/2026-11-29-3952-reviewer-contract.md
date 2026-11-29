@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 602907b67b63b55f
+spec_digest: de2329e71a4ee94d
 issue: 3952
 spec: spec/2026-11-29-3952-reviewer-contract.md
 coders:

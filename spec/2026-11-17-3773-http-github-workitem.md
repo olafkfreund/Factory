@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 9210327e52c7fd38
+intent_digest: 22303c19065430b5
 issue: 3773
 intent: intent/2026-11-17-3773-http-github-workitem.md
 ---

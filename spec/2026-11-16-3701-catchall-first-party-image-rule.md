@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b37a2ea4ae1d684e
+intent_digest: 4a09193402349d9c
 issue: 3701
 intent: intent/2026-11-16-3701-catchall-first-party-image-rule.md
 ---

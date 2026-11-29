@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 259221ce7d62f34c
+intent_digest: a56982623d25ea2a
 issue: 314
 intent: intent/2026-11-16-314-key-rotation-policy.md
 ---

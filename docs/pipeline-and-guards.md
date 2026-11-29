@@ -143,6 +143,7 @@ flowchart TD
 | G14 | **Never force-merge** | Protect `main` from unsafe automation | On a true conflict: `update-branch` once, then **human-stop** — never `--force` |
 | G15 | **Full audit trail** | Enterprises need provenance | Every transition emits RFC-0001 events in the CFactory cockpit, keyed by `correlation_key` |
 | G16 | **Completion evidence gates** | "Reached a terminal state" must not be mistaken for "did the work" | A stage claims success only with proof — issues created (plan), non-zero tokens + completed phases (build), non-null verdict + executed tests (verify); consumers render success-without-evidence as unproven. [RFC-0001a](rfc/0001a-completion-evidence-gates.md) |
+| G17 | **Content-bound artifact approvals** | An approved spec or plan edited later still read as approved | `scripts/check_artifact_approvals.py`: `--approve` writes a digest of the approved text into the frontmatter (a plan also records its spec's digest, a spec its intent's) and refuses if anything upstream is broken; check mode fails when the content covered by the digest changes or an approval out of order. Proves "unchanged since recorded", not who approved: agents commit as the owner (#611); the human anchor is #3864 W2 (#3948) |
 
 ---
 

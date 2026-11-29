@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2beb7ba63ee6256b
+spec_digest: a41905435e13b15f
 issue: 2133
 spec: spec/2026-11-18-2133-job-ttl-after-finished.md
 coders:

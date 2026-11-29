@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: de2329e71a4ee94d
+intent_digest: a54d1953288d5634
 issue: 3952
 intent: intent/2026-11-29-3952-reviewer-contract.md
 ---

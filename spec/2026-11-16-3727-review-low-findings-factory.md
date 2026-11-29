@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 29be6835a3491194
+intent_digest: 877b7a9e0c0bed03
 issue: 3727
 intent: intent/2026-11-16-3727-review-low-findings-factory.md
 ---

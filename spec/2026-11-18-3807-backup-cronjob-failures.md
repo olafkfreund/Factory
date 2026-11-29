@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 411f68849f207201
+intent_digest: 9997d2b9a21e8316
 issue: 3807
 intent: intent/2026-11-18-3807-backup-cronjob-failures.md
 ---

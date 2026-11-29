@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: ecb5c7f57cc57574
+intent_digest: 3791d706a644c25f
 issue: 3589
 intent: intent/2026-10-15-3589-fix-stuck-terminal.md
 ---

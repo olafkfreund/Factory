@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 94475c7eb064176c
+intent_digest: 56d31f3b09e7df1e
 issue: 3774
 intent: intent/2026-11-17-3774-string-identifier.md
 ---

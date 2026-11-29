@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: a924d99a4d48c634
+intent_digest: a2599848940e8944
 issue: 943
 intent: intent/2026-10-22-943-enforce-admins-main.md
 ---

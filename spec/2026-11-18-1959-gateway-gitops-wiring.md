@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 403771a94de97f4c
+intent_digest: 646f0902032ec7cc
 issue: 1959
 intent: intent/2026-11-18-1959-gateway-gitops-wiring.md
 ---
