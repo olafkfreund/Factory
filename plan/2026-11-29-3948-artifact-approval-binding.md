@@ -36,12 +36,27 @@ reviewers:
      current `approved_digest`.
 - Digest: first 16 hex of SHA-256 of the file with (a) the lines
   `status:`, `approved_digest:`, `intent_digest:`, `spec_digest:` removed
-  from the frontmatter and (b) in plans, the `## Deviations` section
-  (heading to the next `## ` heading or EOF) removed; trailing whitespace
-  at EOF ignored. All other frontmatter (`coders:`, `reviewers:`) counts.
+  from the frontmatter and (b) in plans, every `## Deviation…` section
+  removed: a level-2 heading starting `## Deviation` (any suffix, e.g.
+  `## Deviations (recorded with the code)`; 25 forms exist on `main`),
+  outside fenced code, up to the next level-2 heading or EOF; trailing
+  whitespace at EOF ignored. All other frontmatter (`coders:`,
+  `reviewers:`) counts. Anything inside a deviation section is invisible
+  to the digest by design.
+- Frontmatter must open on line 1 and close; duplicate approval keys or
+  an unterminated header → exit 2, nothing written.
 - Not a proof of human approval: say so in the docstring and doc row.
 - Backfill every existing slug on `main` in this PR. Skill edits go to the
   nixos-config repo later, bundled with #3950 and #3952.
+
+## Plan review (Codex, gpt-6.2-astra via herdr-team review member)
+
+Five findings, all taken: deviation heading forms (confirmed: 25
+variants, `grep -h '^## Deviation' plan/*.md`); backfill must be pinned
+to `main` bytes (confirmed); the diff filter could not prove a
+frontmatter-only rewrite (confirmed); rewrite tests too narrow
+(taken, except CRLF / missing final newline: none of the 393 files has
+either); missing test cases for several spec rules (confirmed).
 
 ## Facts found while planning (not in the spec)
 
@@ -84,19 +99,42 @@ reviewers:
    the file byte-identical; `--approve` keeps an indented `coders:` block
    byte-identical; editing `coders:` after approval → `changed`;
    non-artifact name is skipped; file with no frontmatter → exit 2;
-   `_self_test() == 0`.
+   `_self_test() == 0`. From the plan review: edits inside both real
+   heading forms `## Deviations (recorded with the code that made them)`
+   and `## Deviations` pass, an edit in the following `## Tests` fails, a
+   literal `## Deviations` inside a fenced code block hides nothing;
+   whole-file expected-byte comparison after `--approve` on a fixture with
+   `coders:` and `reviewers:` blocks, inline comments, a `1-6:` key and a
+   body line `status: approved`; duplicate `approved_digest` or an
+   unterminated header → exit 2 and file unchanged; `bad-status`; missing
+   artifact folders → exit 2; `--approve` against a predecessor whose body
+   changed while its stored digest stayed → refused, target
+   byte-identical; plain `--approve` of an approved file → refused;
+   `--backfill` rerun is idempotent; `spec:` pointing at the right slug
+   but the wrong stage folder → `bad-link`; `stale-base` by editing and
+   re-approving the spec so its digest changes.
    → verify: `pytest -q tests/test_check_artifact_approvals.py`.
    Traps: `ruff format --check scripts/ tests/` is blocking.
 
-3. Backfill (manager runs it, no hand edits): for every slug on the
-   branch, in order intent → spec → plan,
-   `python3 -I scripts/check_artifact_approvals.py --approve <file> --backfill`.
-   Then `python3 -I scripts/check_artifact_approvals.py` must exit 0.
-   Any refusal is listed in the PR body; fix only a broken link that has
-   one obvious target, otherwise stop and report.
-   → verify: check mode exits 0; `git diff --stat` touches only
-   frontmatter lines (`git diff -U0 | grep '^[+-]' | grep -v -E '^(\+\+\+|---|[+-](status|approved_digest|intent_digest|spec_digest):)'`
-   prints nothing).
+3. Backfill (manager runs it, no hand edits). Pin `BASE=$(git rev-parse origin/main)`.
+   a. For every eligible artifact in `git ls-tree --name-only $BASE intent/ spec/ plan/`,
+      assert the working-tree bytes equal `git show $BASE:<path>` before
+      writing (any difference → stop and report; nothing branch-only gets
+      stamped).
+   b. Stamp in order intent → spec → plan with
+      `python3 -I scripts/check_artifact_approvals.py --approve <file> --backfill`;
+      print a per-stage count and require it to equal the eligible count.
+   c. Verify each stamped file with a small inline Python check: the file
+      equals the `$BASE` bytes with only the expected digest lines
+      inserted directly after the existing `status:` line of the opening
+      frontmatter, and that `status:` line byte-identical.
+   d. The #3948 chain itself is stamped last, after this plan's approval
+      commit, with plain `--approve` order already satisfied.
+   e. `python3 -I scripts/check_artifact_approvals.py` exits 0 and its
+      summary counts every eligible file; a second `--backfill` run is a
+      no-op (`git diff` empty).
+   Any refusal is listed in the PR body; fix only a broken link with one
+   obvious target, otherwise stop and report.
 
 4. `docs/pipeline-and-guards.md`: add row **G17 Content-bound artifact
    approvals** after G16: why ("an approved spec/plan edited later still
@@ -113,6 +151,7 @@ pytest -q tests/test_check_artifact_approvals.py
 pytest -q tests/
 python3 -I scripts/check_artifact_approvals.py   # exit 0 after backfill
 ruff check scripts/ tests/ && ruff format --check scripts/ tests/
+python scripts/ratchet_lint.py --tool mypy --base origin/main --package scripts,tests
 ```
 
 ## Rollback
