@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3951
 intent: intent/2026-11-29-3951-risk-triggered-tier.md
 ---
