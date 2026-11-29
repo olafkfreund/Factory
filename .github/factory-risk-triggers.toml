@@ -1,0 +1,34 @@
+# Risk triggers (#3951): a term here, found in a Factory task's title, context or
+# acceptance criteria, raises its tier to factory:hard. Raise-only; edit by PR.
+# Matching ignores case, allows a plural (s/es) and treats space and hyphen alike.
+# Read by scripts/factory_risk_tier.py.
+
+[auth]
+terms = [
+  "auth", "authentication", "authorization", "login", "oauth", "oidc", "saml", "scim",
+  "jwt", "password", "mfa", "2fa", "rbac", "permission", "permissions", "sso",
+]
+
+[secrets]
+terms = [
+  "secret", "secrets", "credential", "credentials", "api key", "private key", "encrypt",
+  "encryption", "kms", "vault", "cosign", "signing key",
+]
+
+[money]
+terms = ["payment", "payments", "billing", "invoice", "refund", "stripe", "pricing"]
+
+[personal_data]
+terms = [
+  "pii", "gdpr", "personal data", "email address", "phone number", "data retention",
+  "delete user",
+]
+
+[schema]
+terms = ["migration", "schema", "alter table", "drop table", "backfill", "data loss"]
+
+[infra]
+terms = [
+  "production", "prod", "terraform destroy", "branch protection", "ruleset",
+  "workflow permissions",
+]

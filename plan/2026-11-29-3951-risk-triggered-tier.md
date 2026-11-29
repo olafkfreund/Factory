@@ -210,3 +210,17 @@ never built.
 
 Revert the squash commit; the workflow returns to Difficulty-only. The
 label and TOML file are inert without it.
+
+## Deviations
+
+- Step 2 (worker report): signatures are `sections(body, headings)` and
+  `decide_tier(issue, triggers, headings)` because the decision needs
+  the GitHub title and raw body; form headings are read from
+  `.github/ISSUE_TEMPLATE/factory-task.yml` (none hard-coded; an
+  unreadable template exits 2); `--issue` is required (no
+  `$GITHUB_EVENT_PATH` default, different shape). On a duplicated form
+  label the last occurrence wins for Difficulty/Change mode and the
+  whole body is scanned for triggers.
+- Step 4: the comment adds "(it also covers later edits)".
+- Known limit kept: a hand-written `pfactory` issue without form
+  headings has only its title scanned (spec's scanned-sections rule).
