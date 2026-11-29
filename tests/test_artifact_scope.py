@@ -88,6 +88,7 @@ def test_deviation_files_widen_scope() -> None:
     [
         "## Deviations\n\n```\nfiles:\n- fake.py\n```\n",
         "## Deviations\n\n<!--\nfiles:\n- fake.py\n-->\n",
+        "## Deviations\n\n<!-- a --> text <!-- b\nfiles:\n- fake.py\n-->\n",
         "```\n## Deviations\n```\n\nfiles:\n- fake.py\n",
         "## Steps\n\nfiles:\n- fake.py\n",
         "## Deviations\n\nnote\n\n## Tests\n\nfiles:\n- fake.py\n",
@@ -122,6 +123,8 @@ def test_dependency_file_needs_declaring(path: str) -> None:
         "-        uses: actions/checkout@def456",
         "+  HUB_SHA: abc123",
         '+          echo "HUB_SHA=abc123" >> "$GITHUB_ENV"',
+        "+      - {name: x, uses: a/b@v2}",
+        "+            owner/action@0123abc",
     ],
 )
 def test_workflow_pin_change_is_a_dependency(path: str, line: str) -> None:
@@ -133,8 +136,9 @@ def test_workflow_pin_change_is_a_dependency(path: str, line: str) -> None:
 def test_workflow_change_without_pins_is_not_a_dependency() -> None:
     diff = _diff(
         "       - uses: actions/checkout@abc123",
-        "+      - run: echo $HUB_SHA $GITHUB_SHA",
-        "+      # uses: nothing",
+        "-      - run: echo old",
+        "+      - run: echo reuses excuses",
+        '+      - run: echo "$GITHUB_SHA"',
     )
     assert _findings(_plan(f"  - {_WORKFLOW}\n"), _WORKFLOW, diffs={_WORKFLOW: diff}) == []
 

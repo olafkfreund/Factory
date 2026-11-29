@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -464,3 +465,50 @@ def test_scope_sees_both_sides_of_a_workflow_rename_despite_head_attributes(repo
     assert code == 0, text
     assert f"scope: {old}: undeclared-dependency" in text
     assert f"scope: {new}: undeclared-dependency" in text
+
+
+def _break_scope_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the git calls of the scope check, and only those, fail."""
+    real = gate._git
+
+    def broken(head: Path, *args: str, errors: str = "replace") -> str:
+        if errors == "strict":
+            raise subprocess.CalledProcessError(128, "git diff")
+        return real(head, *args, errors=errors)
+
+    monkeypatch.setattr(gate, "_git", broken)
+
+
+@pytest.mark.parametrize(
+    ("mode", "approved", "expected"),
+    [("report", True, 0), ("report", False, 1), ("block", True, 2)],
+)
+def test_scope_error(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mode: str, approved: bool, expected: int
+) -> None:
+    monkeypatch.setattr(gate, "SCOPE_MODE", mode)
+    _declare(repo, "  - src/app.py\n")
+    _break_scope_git(monkeypatch)
+    _code(repo)
+    if not approved:
+        _append(repo, _PLAN, "edited after approval\n")
+    code, text = _verdict(repo)
+    assert code == expected, text
+    assert "git diff" in text
+    assert ("Scope (report only): unavailable — " in text) == (mode == "report")
+    assert (f"{_PLAN}: changed" in text) == (not approved)
+
+
+@pytest.mark.parametrize(("mode", "expected"), [("report", 0), ("block", 2)])
+def test_undecodable_path_makes_scope_unavailable(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, mode: str, expected: int
+) -> None:
+    monkeypatch.setattr(gate, "SCOPE_MODE", mode)
+    _declare(repo, "  - src/app.py\n")
+    try:
+        _write(repo, os.fsdecode(b"src/bad\xff.py"), "a\nb\n")
+    except OSError:
+        pytest.skip("the filesystem refuses non-UTF-8 names")
+    code, text = _verdict(repo)
+    assert code == expected, text
+    assert "can't decode byte 0xff" in text

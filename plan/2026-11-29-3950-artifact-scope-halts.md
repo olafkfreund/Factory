@@ -136,3 +136,13 @@ Plans that declared `files:` keep an inert list.
 - Step 3: the per-file diffs also use `--literal-pathspecs` (a path is not a
   glob), `--no-renames` (both rename sides get a diff) and `--text` (a
   `.gitattributes` in the PR head cannot hide a pin change as binary).
+- Diff review round 1: a changed line in a workflow or action file counts as
+  a dependency change when it contains the word `uses`, an `@` or `HUB_SHA`
+  (replaces "adds or removes a `uses:` or `HUB_SHA` line").
+- Diff review round 1: git output for the scope check is decoded strictly. In
+  report mode a scope-collection error adds "Scope (report only): unavailable"
+  and keeps the approval verdict; in block mode it exits 2.
+- Diff review round 1: the checker's comment scanner follows every `<!--` and
+  `-->` on a line. No recorded digest changed.
+- Manager: `HUB_SHA` is matched on word boundaries so `$GITHUB_SHA` is not a
+  pin change (worker found it in `fides-change-gate.yml`); test added.

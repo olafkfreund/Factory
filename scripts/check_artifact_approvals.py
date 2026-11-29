@@ -162,6 +162,15 @@ def _heading(line: str, paragraph: str | None) -> tuple[int, str] | None:
     return None
 
 
+def _next_comment(comment: bool, line: str) -> bool:
+    """Is an HTML comment open after *line*, given whether one was open before it?"""
+    while True:
+        _, found, line = line.partition("-->" if comment else "<!--")
+        if not found:
+            return comment
+        comment = not comment
+
+
 def _scan(lines: Sequence[str]) -> tuple[list[bool], list[bool]]:
     """Per line: is it outside every deviation section, and is it code or comment?"""
     keep: list[bool] = []
@@ -174,11 +183,7 @@ def _scan(lines: Sequence[str]) -> tuple[list[bool], list[bool]]:
         was_open, fence = fence, _next_fence(fence, line)
         in_code = bool(was_open or fence)
         if not in_code:
-            was_comment = comment
-            if comment:
-                comment = "-->" not in line
-            elif "<!--" in line:
-                comment = "-->" not in line.split("<!--", 1)[1]
+            was_comment, comment = comment, _next_comment(comment, line)
             in_code = was_comment or comment
         paragraph = None if start is None else lines[start]
         heading = None if in_code else _heading(line, paragraph)

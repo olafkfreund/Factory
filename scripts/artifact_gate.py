@@ -12,8 +12,8 @@ The safe-``pull_request_target`` rules, all mandatory:
 * PR-controlled strings arrive through environment variables only.
 
 An implementation PR also gets a scope section: files and dependency changes
-the plan does not declare (``artifact_scope.py``, #3950). It does not change the
-verdict while ``SCOPE_MODE`` is ``"report"``.
+the plan does not declare (``artifact_scope.py``, #3950). While ``SCOPE_MODE``
+is ``"report"`` neither its findings nor its failure to run changes the verdict.
 
 WHAT IT CANNOT DO. It does not prove who approved a plan (agents act as the
 owner, #611), or that a change within the declared scope is what the plan meant.
@@ -90,13 +90,13 @@ class Change:
     path: str
 
 
-def _git(head: Path, *args: str) -> str:
+def _git(head: Path, *args: str, errors: str = "replace") -> str:
     done = subprocess.run(  # noqa: S603 - list argv, no shell; args are validated SHAs
         ["git", "-C", str(head), *args],  # noqa: S607
         check=True,
         capture_output=True,
     )
-    return done.stdout.decode("utf-8", errors="replace")
+    return done.stdout.decode("utf-8", errors=errors)
 
 
 def changes(head: Path, base_sha: str, head_sha: str) -> list[Change]:
@@ -245,23 +245,34 @@ def _check_slug(head: Path, slug: str) -> list[str]:
     return [str(f) for f in approvals.check(head, slug)]
 
 
-def _scope(env: Mapping[str, str], head: Path, slug: str, plan: str) -> tuple[str, list[str]]:
-    """The scope section of the summary: its heading and one line per finding."""
-    title = f"Scope ({'blocking' if SCOPE_MODE == 'block' else 'report only'})"
-    if artifact_scope.parse_scope(plan).files is None:
-        return f"{title}: scope not declared; not checked", []
+def _scope_findings(
+    env: Mapping[str, str], head: Path, slug: str, plan: str
+) -> list[approvals.Finding]:
     span = f"{env['BASE_SHA']}...{env['HEAD_SHA']}"
-    paths = artifact_scope.changed_paths(
-        _git(head, "diff", "--name-status", "-M", "-z", span, "--")
-    )
+    # Strict decoding: a replaced byte would name a file that does not exist.
+    names = _git(head, "diff", "--name-status", "-M", "-z", span, "--", errors="strict")
+    paths = artifact_scope.changed_paths(names)
     # --text: a .gitattributes in head must not hide a pin change as "binary".
     diff = ("diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--text", span, "--")
     diffs = {
-        p: _git(head, "--literal-pathspecs", *diff, p)
+        p: _git(head, "--literal-pathspecs", *diff, p, errors="strict")
         for p in paths
         if p.startswith(_DEPENDENCY_DIRS)
     }
-    found = artifact_scope.scope_findings(plan, paths, diffs, head, slug)
+    return artifact_scope.scope_findings(plan, paths, diffs, head, slug)
+
+
+def _scope(env: Mapping[str, str], head: Path, slug: str, plan: str) -> tuple[str, list[str]]:
+    """The scope section of the summary: its heading and one line per finding."""
+    title = f"Scope ({'blocking' if SCOPE_MODE == 'block' else 'report only'})"
+    try:
+        if artifact_scope.parse_scope(plan).files is None:
+            return f"{title}: scope not declared; not checked", []
+        found = _scope_findings(env, head, slug, plan)
+    except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
+        if SCOPE_MODE == "block":
+            raise  # run() turns it into "no verdict"
+        return f"{title}: unavailable — {exc}", []
     return f"{title}: {len(found)} finding(s)", [f"scope: {f}" for f in found]
 
 

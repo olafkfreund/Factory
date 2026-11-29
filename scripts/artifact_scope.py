@@ -54,8 +54,9 @@ _MANIFESTS = (
 )
 _PIN_FILE = ".hub-sha"
 _AUTOMATION = (".github/workflows/", ".github/actions/")
-# An added or removed diff line that names an action or sets the hub pin.
-_PIN_LINE = re.compile(r"""[+-](?:\s*(?:-\s+)?["']?uses["']?\s*:|.*HUB_SHA["']?\s*[:=](?!=))""")
+# Deliberately broad: flow-style YAML and multiline scalars hide an action ref
+# from a ``uses:`` match, so any changed line that could carry one counts.
+_PIN_LINE = re.compile(r"[+-].*(?:\buses\b|@|\bHUB_SHA\b)")
 _LIST_KEY = re.compile(r"(files|dependencies):(.*)")
 _ITEM = re.compile(r"\s*-\s+(.*)")
 _DEVIATION_FILES = re.compile(r" {0,3}files:\s*")
