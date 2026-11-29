@@ -67,6 +67,9 @@ _DEPENDENCY_FILES = frozenset(
 )
 _REQUIREMENTS = re.compile(r"requirements[^/]*\.txt")
 _DEPENDENCY_DIRS = (".github/workflows/", ".github/actions/")
+# A workflow/action change counts as a dependency bump only if every changed
+# line is a `uses:` pin (Codex diff review round 2).
+_USES_LINE = re.compile(r"[+-][ \t]*(?:-[ \t]*)?uses:[ \t]*\S+[ \t]*(?:#.*)?")
 _FIX = "link exactly one plan/<date>-<issue>-<slug>.md in the PR body"
 
 
@@ -113,6 +116,21 @@ def line_counts(head: Path, base_sha: str, head_sha: str) -> tuple[int, int] | N
     return sum(int(row[0]) for row in rows), sum(int(row[1]) for row in rows)
 
 
+def uses_only(head: Path, base_sha: str, head_sha: str, paths: Sequence[str]) -> bool:
+    """Every changed line in the workflow/action *paths* is a ``uses:`` pin."""
+    pinned = [p for p in paths if p.startswith(_DEPENDENCY_DIRS)]
+    if not pinned:
+        return True
+    diff = ("diff", "-U0", "--no-renames", "--no-ext-diff", "--no-textconv")
+    out = _git(head, *diff, f"{base_sha}...{head_sha}", "--", *pinned)
+    body = [
+        line
+        for line in out.splitlines()
+        if line[:1] in "+-" and not line.startswith(("+++ ", "--- "))
+    ]
+    return bool(body) and all(_USES_LINE.fullmatch(line) for line in body)
+
+
 def _is_link(head: Path, path: str) -> bool:
     return (head / path).is_symlink() or (head / path).parent.is_symlink()
 
@@ -131,7 +149,6 @@ def _is_dependency_file(path: str) -> bool:
         name in _DEPENDENCY_FILES
         or bool(_REQUIREMENTS.fullmatch(name))
         or path.startswith(_DEPENDENCY_DIRS)
-        or path == ".github/dependabot.yml"
     )
 
 
@@ -148,11 +165,15 @@ def _is_mechanical(changed: Sequence[Change], counts: tuple[int, int] | None, he
 
 
 def classify(
-    author: str, changed: Sequence[Change], counts: tuple[int, int] | None, head: Path
+    author: str,
+    changed: Sequence[Change],
+    counts: tuple[int, int] | None,
+    head: Path,
+    pins_only: bool = True,
 ) -> str:
     """The first class, in the approved order, that the PR falls into."""
     paths = [c.path for c in changed]
-    if author == "dependabot[bot]" and all(map(_is_dependency_file, paths)):
+    if author == "dependabot[bot]" and pins_only and all(map(_is_dependency_file, paths)):
         return "dependency-bot"
     if _is_mechanical(changed, counts, head):
         return "mechanical"
@@ -241,7 +262,8 @@ def _judge(env: Mapping[str, str]) -> tuple[int, list[str]]:
     base_sha, head_sha = env["BASE_SHA"], env["HEAD_SHA"]
     changed = changes(head, base_sha, head_sha)
     counts = line_counts(head, base_sha, head_sha)
-    kind = classify(env["PR_AUTHOR"], changed, counts, head)
+    pins = uses_only(head, base_sha, head_sha, [c.path for c in changed])
+    kind = classify(env["PR_AUTHOR"], changed, counts, head, pins)
     lines = [f"class: {kind}"]
     findings = [
         f"{c.path}: an approved artifact is deleted or renamed"

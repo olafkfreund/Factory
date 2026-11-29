@@ -232,9 +232,6 @@ def test_deleting_a_draft_passes(repo: Path) -> None:
         "apps/web/package.json",
         "requirements-dev.txt",
         "scripts/uv.lock",
-        ".github/workflows/ci.yml",
-        ".github/actions/setup/action.yml",
-        ".github/dependabot.yml",
     ],
 )
 def test_dependency_bot_passes(repo: Path, name: str) -> None:
@@ -242,6 +239,33 @@ def test_dependency_bot_passes(repo: Path, name: str) -> None:
     code, text = _verdict(repo, PR_AUTHOR="dependabot[bot]", HEAD_REF="dependabot/pip/x")
     assert code == 0, text
     assert "class: dependency-bot" in text
+
+
+@pytest.mark.parametrize("name", [".github/workflows/ci.yml", ".github/actions/setup/action.yml"])
+def test_dependency_bot_pin_bump_passes(repo: Path, name: str) -> None:
+    _write(repo, name, "steps:\n  - uses: actions/checkout@aaaa # v1\n")
+    _commit(repo)
+    _write(repo, name, "steps:\n  - uses: actions/checkout@bbbb # v2\n")
+    code, text = _verdict(repo, PR_AUTHOR="dependabot[bot]", HEAD_REF="dependabot/gha/x")
+    assert code == 0, text
+    assert "class: dependency-bot" in text
+
+
+@pytest.mark.parametrize(
+    ("name", "after"),
+    [
+        (".github/workflows/ci.yml", "steps:\n  - uses: actions/checkout@aaaa\n  - run: curl x\n"),
+        (".github/dependabot.yml", "version: 2\n"),
+    ],
+)
+def test_dependency_bot_non_pin_change_is_not_exempt(repo: Path, name: str, after: str) -> None:
+    # Codex diff review round 2: a bot-opened PR must not carry arbitrary workflow edits.
+    _write(repo, name, "steps:\n  - uses: actions/checkout@aaaa\n")
+    _commit(repo)
+    _write(repo, name, after)
+    code, text = _verdict(repo, PR_AUTHOR="dependabot[bot]", HEAD_REF="dependabot/gha/x")
+    assert code == 1
+    assert "class: implementation" in text
 
 
 def test_dependency_bot_touching_code_is_not_exempt(repo: Path) -> None:

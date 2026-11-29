@@ -167,3 +167,8 @@ Revert the squash commit. Nothing is required yet.
 - Manager decision (diff review 1): `flake.lock` is mechanical only when
   modified and a regular file. The regular-file rule also covers the one-line
   case, so a retargeted symlink is not mechanical.
+- Round-2 diff review (Codex) fix, by the manager: a dependency-bot PR's
+  workflow/action changes count only when every changed line is a
+  `uses:` pin (`uses_only()`); `.github/dependabot.yml` is no longer a
+  dependency file. Review rounds capped at 2: covered by new tests, not a
+  third review.
