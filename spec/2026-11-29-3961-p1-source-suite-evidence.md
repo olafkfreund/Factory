@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: cd484d1656723197
+intent_digest: 31a0f524da196c46
 issue: 3961
 intent: intent/2026-11-29-3961-p1-source-suite-evidence.md
 ---
