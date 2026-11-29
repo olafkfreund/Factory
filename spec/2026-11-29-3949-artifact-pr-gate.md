@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_digest: 55cf0d6944b32228
+approved_digest: 55a0451269a47cb9
 intent_digest: 35593cce7c1199bb
 issue: 3949
 intent: intent/2026-11-29-3949-artifact-pr-gate.md
@@ -124,6 +124,7 @@ it cannot prove (approval authorship, #3948/#611).
   the deviation section → fail; non-artifact file under `plan/` →
   implementation; cross-folder rename; deleting an approved chain →
   fail; dependabot author → pass; `flake.lock`-only → pass; one-line
-  change in `docs/` → pass, in `scripts/` → needs plan; label newer than
-  head → pass; push after label → fail; malicious body never executed.
+  change in `docs/` → pass, in `scripts/` → needs plan; dependabot PR that
+  also changes `scripts/` → needs plan; `flake.lock` deleted or retyped →
+  needs plan; malicious body never executed.
 - `actionlint` clean; `grep` proves no step runs anything from `head/`.
