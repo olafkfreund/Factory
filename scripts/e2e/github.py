@@ -248,7 +248,7 @@ class GitHub:
             "      - uses: actions/checkout@v4\n"
             "      - uses: actions/setup-python@v5\n"
             "        with:\n          python-version: '3.12'\n"
-            "      - run: python -m pip install pytest\n"
+            "      - run: python -m pip install pytest .\n"
             "      - run: python -m pytest -q\n",
             encoding="utf-8",
         )
