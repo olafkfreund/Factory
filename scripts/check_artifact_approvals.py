@@ -99,7 +99,7 @@ class Finding:
         return f"{self.path}: {self.rule}: {self.detail}"
 
 
-def _split(text: str) -> tuple[list[str], int]:
+def split_frontmatter(text: str) -> tuple[list[str], int]:
     """Lines of *text* and the index of the line closing the frontmatter."""
     lines = text.split("\n")
     if lines[0] != "---" or "---" not in lines[1:]:
@@ -112,10 +112,15 @@ def _key_of(line: str) -> str | None:
     return match.group(1) if match else None
 
 
+def strip_comment(value: str) -> str:
+    """A frontmatter value without its trailing ``#`` comment."""
+    return re.split(r"(?:^|\s)#", value)[0].strip()
+
+
 def parse(path: Path) -> Artifact:
     try:
         text = path.read_bytes().decode("utf-8")
-        lines, end = _split(text)
+        lines, end = split_frontmatter(text)
     except (OSError, UnicodeDecodeError, UnreadableError) as exc:
         raise UnreadableError(f"{path}: {exc}") from exc
     meta: dict[str, str] = {}
@@ -126,7 +131,7 @@ def parse(path: Path) -> Artifact:
         key = match.group(1)
         if key in meta and key in _APPROVAL_KEYS:
             raise UnreadableError(f"{path}: duplicate frontmatter key {key!r}")
-        meta[key] = re.split(r"(?:^|\s)#", match.group(2))[0].strip()
+        meta[key] = strip_comment(match.group(2))
     return Artifact(path.parent.name, path.stem, meta, text)
 
 
@@ -157,8 +162,10 @@ def _heading(line: str, paragraph: str | None) -> tuple[int, str] | None:
     return None
 
 
-def _without_deviations(lines: Sequence[str]) -> list[str]:
+def _scan(lines: Sequence[str]) -> tuple[list[bool], list[bool]]:
+    """Per line: is it outside every deviation section, and is it code or comment?"""
     keep: list[bool] = []
+    code: list[bool] = []
     fence = ""
     comment = False  # inside a multi-line <!-- ... --> block
     hidden = False
@@ -192,11 +199,25 @@ def _without_deviations(lines: Sequence[str]) -> list[str]:
         elif start is None:
             start = index
         keep.append(not hidden)
-    return [line for line, kept in zip(lines, keep, strict=True) if kept]
+        code.append(in_code)
+    return keep, code
+
+
+def _without_deviations(lines: Sequence[str]) -> list[str]:
+    return [line for line, kept in zip(lines, _scan(lines)[0], strict=True) if kept]
+
+
+def deviation_lines(lines: Sequence[str]) -> list[str]:
+    """Lines of the deviation sections; fenced code and comment lines come back empty."""
+    return [
+        "" if in_code else line
+        for line, kept, in_code in zip(lines, *_scan(lines), strict=True)
+        if not kept
+    ]
 
 
 def digest(artifact: Artifact) -> str:
-    lines, end = _split(artifact.text)
+    lines, end = split_frontmatter(artifact.text)
     head = [line for line in lines[:end] if _key_of(line) not in _APPROVAL_KEYS]
     body = lines[end:]
     if artifact.stage == "plan":
@@ -316,7 +337,7 @@ def _check_upstream(root: Path, artifact: Artifact) -> list[Finding]:
 
 def _stamp(text: str, stamps: dict[str, str]) -> str:
     """Rewrite the approval lines only; every other byte stays."""
-    lines, end = _split(text)
+    lines, end = split_frontmatter(text)
     head: list[str] = []
     for line in lines[:end]:
         key = _key_of(line)

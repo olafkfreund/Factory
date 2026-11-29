@@ -116,3 +116,20 @@ python scripts/ratchet_lint.py --tool mypy --base origin/main --package scripts,
 
 Revert the squash commit; the gate returns to approval checks only.
 Plans that declared `files:` keep an inert list.
+
+## Deviations
+
+- Step 1: three helpers in `scripts/check_artifact_approvals.py` are public
+  now: `_split` renamed to `split_frontmatter`, the inline comment strip
+  extracted as `strip_comment`, and new `deviation_lines` (the section
+  scanner became `_scan`, also returning which lines are code or comment).
+  Hashing is unchanged.
+- Step 1: `artifact_scope.changed_paths` (not in the plan) parses
+  `git diff --name-status -M -z`, so the rename rule is tested in the pure
+  module; step 3 should call it.
+- Step 1: the signature is `scope_findings(plan_text, changed, diffs, head,
+  slug)`; `head` is needed for the `.hub-sha` directory rule, which also
+  counts a pin file the PR removes.
+- Step 3: `diffs` needs an entry for every changed `.github/workflows/` and
+  `.github/actions/` path, both rename sides included; a missing one raises
+  `KeyError` rather than passing.
