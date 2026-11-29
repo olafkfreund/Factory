@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3948
 spec: spec/2026-11-29-3948-artifact-approval-binding.md
 coders:
