@@ -6,90 +6,119 @@ intent: intent/2026-11-29-3949-artifact-pr-gate.md
 
 # Spec: base-branch artifact gate on PRs
 
+Revised after the Codex plan review (2026-11-29): the first version used
+`pull_request`, which runs the PR's own copy of the workflow, so a PR
+could replace the job with one that prints "ok" under the same required
+check name.
+
 ## Design
 
 **Workflow** `.github/workflows/artifact-gate.yml`, job name
-`artifact gate (base-branch rules)`, trigger `pull_request` to `main`
-(opened, synchronize, reopened, edited, labeled, unlabeled — body and
-label changes re-run it), `permissions: contents: read,
-pull-requests: read`, `timeout-minutes: 10`.
+`artifact gate (base-branch rules)`, trigger **`pull_request_target`**
+to `main` (opened, synchronize, reopened, edited, labeled, unlabeled).
+GitHub runs `pull_request_target` from the base branch's copy of the
+workflow, so a PR cannot change the job that reports this check.
+`permissions: contents: read, pull-requests: read`; no secrets are
+referenced; `timeout-minutes: 10`.
 
-Steps:
+The safe-`pull_request_target` rules, all mandatory:
 
-1. Checkout the **base** commit (`github.event.pull_request.base.sha`)
-   into `base/`, `persist-credentials: false`.
-2. Checkout the **head** commit into `head/` with `fetch-depth: 0`,
-   `persist-credentials: false`.
-3. If `base/scripts/artifact_gate.py` does not exist → summary "gate not
-   on the base branch yet — skipped", exit 0. Never fall back to the
-   head copy.
-4. `python3 -I base/scripts/artifact_gate.py --head head --base-sha …
-   --head-sha …` with PR number, labels, body and branch passed through
-   `env:` (labels as the JSON array from the event).
+- The PR head is checked out into `head/` only as **data**
+  (`persist-credentials: false`, `fetch-depth: 0`). Nothing from `head/`
+  is executed, imported, sourced or installed. Only `git` reads it
+  (`git diff`, `git show`), and only base code calls git.
+- The scripts run from a checkout of the base commit in `base/`.
+- PR-controlled strings (body, head ref, labels) reach the script only
+  through `env:`.
 
-**Script** `scripts/artifact_gate.py` (stdlib), imports
-`check_artifact_approvals` from its own directory (the base copy):
+**Bootstrap**: on the PR that adds the workflow, `pull_request_target`
+uses the base copy, which does not exist yet, so the check does not run
+at all on that PR. That is expected and stated in the PR.
 
-- **Changed files**: `git -C head diff --name-only <base-sha>...<head-sha>`.
-- **Classify**:
-  - *artifact-only*: every changed file is under `intent/`, `spec/`,
-    `plan/` → run the approval checker on the touched slugs only (a
-    draft is fine; a broken approved file is not). Pass/fail on that.
-  - *exempt*: label `artifact:exempt` present → pass, summary names the
-    label. Labels can only be set by users with triage rights.
-  - *implementation*: anything else → needs a slug.
-- **Slug**: first match of `plan/(\d{4}-\d{2}-\d{2}-\d+-[a-z0-9-]+)\.md`
-  in the PR body; else the issue number from the branch
-  (`^[a-z]+/(\d+)-[a-z0-9-]+$`) matched to exactly one
-  `plan/*-<n>-*.md` in the head tree (more than one → fail, ask for the
-  body link). No slug → fail: "link the approved plan in the PR body".
-- **Implementation check**: the head tree's `plan/<slug>.md` exists, is
-  `status: approved`, and `check(root=head, slug=slug)` (base copy of
-  the checker) returns no findings.
-- **Summary**: written to `$GITHUB_STEP_SUMMARY`: class, slug, plan
-  status, findings. Exit codes 0 / 1 / 2 as the other gates.
+**Script** `scripts/artifact_gate.py` (stdlib). It loads
+`check_artifact_approvals` from its **own resolved directory** by an
+explicit `sys.path` insert of `Path(__file__).resolve().parent` (with
+`-I`, Python adds no script directory to `sys.path`).
+
+- **Changes**: `git -C head diff --name-status -M -z base...head`; both
+  sides of a rename are classified.
+- **Artifact paths**: a path is an artifact only if it matches
+  `^(intent|spec|plan)/\d{4}-\d{2}-\d{2}-\d+-[a-z0-9-]+\.md$` and is a
+  regular file in head (or a deletion). Anything else under those
+  folders counts as an implementation file.
+- **Deleting an approved artifact** is a finding in every class.
+- **Classes**, in order:
+  1. *dependency bot*: PR author is `dependabot[bot]` → pass (bumps are
+     CI-verified; the author is an identity no agent holds).
+  2. *mechanical exemption*: the only changed file is `flake.lock`, or
+     the whole diff is one added and one removed line outside
+     `scripts/`, `shared/`, `apis/`, `.github/workflows/` → pass,
+     summary names the rule. Covers the managed exemptions "flake lock
+     bump" and "one-line config"; a typo fix is usually one line too.
+  3. *label exemption*: `artifact:exempt` is present **and** the label
+     event is newer than the PR's latest commit (read from the issue
+     events API) → pass, summary names the actor. A push after the label
+     voids it. The actor is shown, but on this fleet it is the owner's
+     identity whether a human or an agent set it (#611): this is an
+     audit trail, not a separation of duties.
+  4. *artifact-only*: every changed path is an artifact → the approval
+     check runs on every touched slug; drafts are fine, a broken
+     approved file fails.
+  5. *implementation*: anything else.
+- **Implementation slug**: if the head ref matches
+  `^[a-z]+/(\d+)-[a-z0-9-]+$`, its issue number `n` selects the plan:
+  the body's plan links (if any) must all name a `plan/*-<n>-*.md` slug,
+  and exactly one plan for `n` must exist in head. If the ref does not
+  match, the body must link exactly one plan. Two different plan links,
+  a link for another issue, or no plan → fail with the fix text.
+- **Implementation check**: the slug's plan is `status: approved` and
+  the base copy of the checker reports no findings for it; every other
+  touched slug is checked too (drafts allowed).
+- **Summary** to `$GITHUB_STEP_SUMMARY`; exit 0 / 1 / 2.
 
 **Label** `artifact:exempt` in `.github/labels.yml`.
 
-**Required check**: not required on day one. After the gate has run on
-real PRs for a week without a wrong verdict, add its name to the Factory
-row of `scripts/apply_branch_protection.sh` (CHECKS) in a follow-up PR
-and run the script (owner-approved live settings change, as the plan
-names it). `branch-protection-drift.yml` then watches it.
+**Required check**: not required on day one. After a week of correct
+verdicts, a follow-up PR adds it to the Factory CHECKS row in
+`scripts/apply_branch_protection.sh` and the owner-approved script run
+applies it.
 
-**Docs**: guard row G18 in `docs/pipeline-and-guards.md`.
+**Docs**: guard row G18 in `docs/pipeline-and-guards.md`, including what
+it cannot prove (approval authorship, #3948/#611).
 
 ## Alternatives rejected
 
-- `pull_request_target`: would give a write token and secrets to a job
-  that reads untrusted PR content; nothing here needs either.
-- Falling back to the head checker on first install (agentic-sdlc does
-  this): lets the very PR that adds the gate define it.
-- CODEOWNERS on the workflow (issue's mitigation): Factory requires no
-  reviews (`REVIEWS=0`, `CODE_OWNER=0` in `apply_branch_protection.sh`),
-  so CODEOWNERS would enforce nothing. The workflow file still runs
-  from the PR head — a known GitHub limit, stated in the guard row.
-- Requiring it immediately: a false red on every PR teaches people to
-  ignore it (Factory#538).
+- `pull_request` (first version): the PR controls the YAML that reports
+  the required check.
+- Repository-ruleset "required workflows": needs an organisation;
+  Factory is a user repo.
+- CODEOWNERS on the workflow: Factory requires no reviews (`REVIEWS=0`
+  in the Factory row of `apply_branch_protection.sh`).
+- Label presence alone as exemption: survives later pushes.
+- Requiring it immediately: false reds teach people to ignore it
+  (Factory#538).
 
 ## Risks
 
-- The workflow YAML itself runs from the head, so a PR can edit it to
-  skip the script. Mitigated only once the check is required (a removed
-  job leaves the required context missing → PR blocked).
-- Old PRs without a plan link fail once required; exempt label covers
-  real exemptions.
-- `fetch-depth: 0` on a large history: Factory clones in seconds today.
+- `pull_request_target` is the dangerous trigger when misused. The
+  three rules above are what make it safe; the plan's tests and the diff
+  review check each.
+- Mechanical exemptions let a one-line code change in an unlisted folder
+  through without a plan; acceptable, matches the managed rule.
+- The bootstrap PR gets no check; the next PR is the first real run.
 
 ## Verification
 
-- `pytest tests/test_artifact_gate.py`: body slug; branch slug; two
-  plans for one issue → fail; no slug on an implementation PR → fail;
-  artifact-only PR with a draft plan → pass; artifact-only PR with an
-  edited approved file → fail; exempt label → pass; malicious body
-  (`$(…)`, backticks, newline + fake link) → ignored or rejected, never
-  executed; missing base checker → skip; checker found only in head →
-  still skip (base copy is the only one used).
-- `actionlint` clean; all actions SHA-pinned.
-- Live: this PR itself shows "skipped" (gate not on base); the next PR
-  after merge shows a real verdict.
+- `pytest tests/test_artifact_gate.py`, including an end-to-end test of
+  the exact entry point (`python3 -I base/scripts/artifact_gate.py` in a
+  subprocess) with different base and head copies of the checker,
+  proving the base copy is used.
+- Cases: body slug; branch slug; body link for another issue → fail;
+  two plan links → fail; mixed code + artifact PR with a broken second
+  slug → fail; code plus a deviation-only plan edit → pass; edit outside
+  the deviation section → fail; non-artifact file under `plan/` →
+  implementation; cross-folder rename; deleting an approved chain →
+  fail; dependabot author → pass; `flake.lock`-only → pass; one-line
+  change in `docs/` → pass, in `scripts/` → needs plan; label newer than
+  head → pass; push after label → fail; malicious body never executed.
+- `actionlint` clean; `grep` proves no step runs anything from `head/`.
