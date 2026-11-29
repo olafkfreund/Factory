@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b7e09c3f38441f14
+intent_digest: 39039d121eb0fae7
 issue: 1959
 intent: intent/2026-11-16-1959-gateway-egress-and-runbook.md
 ---

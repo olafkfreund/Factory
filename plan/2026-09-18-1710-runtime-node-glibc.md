@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 97257784427ab638
+spec_digest: c86ad0b781935409
 issue: 1710
 spec: spec/2026-09-18-1710-runtime-node-glibc.md
 ---

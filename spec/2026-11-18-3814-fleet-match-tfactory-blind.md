@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 4e4eec8e4e29479e
+intent_digest: c58d3c684455b50a
 issue: 3814
 intent: intent/2026-11-18-3814-fleet-match-tfactory-blind.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 707fb8396500129b
+intent_digest: 05be5da3c1b90400
 issue: 3948
 intent: intent/2026-11-29-3948-artifact-approval-binding.md
 ---

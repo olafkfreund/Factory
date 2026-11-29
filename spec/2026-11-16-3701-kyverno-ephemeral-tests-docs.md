@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 950753e75aec9f6d
+intent_digest: 3d680df90fd99740
 issue: 3701
 intent: intent/2026-11-16-3701-kyverno-ephemeral-tests-docs.md
 ---

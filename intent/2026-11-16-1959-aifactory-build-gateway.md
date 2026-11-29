@@ -1,5 +1,6 @@
 ---
 status: approved
+approved_digest: 276ab523c2118543
 issue: 1959
 author: olafkfreund
 ---

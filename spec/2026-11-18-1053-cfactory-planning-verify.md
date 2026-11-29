@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 463989826ad55be7
+intent_digest: 2e81e9387eb27480
 issue: 1053
 intent: intent/2026-11-18-1053-cfactory-planning-verify.md
 ---

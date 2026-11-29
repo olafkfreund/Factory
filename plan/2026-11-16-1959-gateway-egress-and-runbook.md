@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: f6989981a035d322
+spec_digest: b7e09c3f38441f14
 issue: 1959
 spec: spec/2026-11-16-1959-gateway-egress-and-runbook.md
 coders:   # every file-editing step is done by the lead: small, security-sensitive edits where a handoff costs more than it saves

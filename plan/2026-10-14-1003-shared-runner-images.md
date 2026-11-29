@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 757475ecbf86fcf5
+spec_digest: 2ee111788e20c733
 issue: 1003
 spec: spec/2026-10-14-1003-shared-runner-images.md
 ---

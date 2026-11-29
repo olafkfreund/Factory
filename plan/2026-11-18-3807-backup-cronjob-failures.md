@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: ed0474a8e79a9254
+spec_digest: 411f68849f207201
 issue: 3807
 spec: spec/2026-11-18-3807-backup-cronjob-failures.md
 coders:

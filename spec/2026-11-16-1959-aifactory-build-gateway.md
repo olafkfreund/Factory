@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2cd914bca347403b
+intent_digest: 276ab523c2118543
 issue: 1959
 intent: intent/2026-11-16-1959-aifactory-build-gateway.md
 ---

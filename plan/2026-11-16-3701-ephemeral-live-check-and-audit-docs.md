@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: c5d1feae99333989
+spec_digest: 425cf674663e1f68
 issue: 3701
 spec: spec/2026-11-16-3701-ephemeral-live-check-and-audit-docs.md
 coders:

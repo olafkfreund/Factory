@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: bef7c50567e56cde
+intent_digest: f9038e958339bbda
 issue: 3939
 intent: intent/2026-11-28-3939-tfactory-verify-completion.md
 ---

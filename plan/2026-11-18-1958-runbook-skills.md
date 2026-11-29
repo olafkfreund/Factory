@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 5acfa81cfbd43632
+spec_digest: 20e70635b38c72ff
 issue: 1958
 spec: spec/2026-11-18-1958-runbook-skills.md
 coders:

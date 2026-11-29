@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b091063df586f04a
+intent_digest: b6558a857feab014
 issue: 1960
 intent: intent/2026-11-16-1960-agent-attribution-signals.md
 ---

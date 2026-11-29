@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 8f53f97cd056664a
+intent_digest: c55fb1f22369e085
 issue: 1962
 intent: intent/2026-10-07-1962-autonomy-matrix.md
 ---

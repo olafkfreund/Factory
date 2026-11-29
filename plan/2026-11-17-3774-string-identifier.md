@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2b47b6a99daa3600
+spec_digest: 94475c7eb064176c
 issue: 3774
 spec: spec/2026-11-17-3774-string-identifier.md
 coders:

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: e86d12de4ba26d7e
+spec_digest: 87be1f2cea901d93
 issue: 2125
 spec: spec/2026-11-18-2125-ws-reconnect-handlers.md
 coders:

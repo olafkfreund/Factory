@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 6fcd02276f76a992
+spec_digest: 7398320427bf7a6e
 issue: 3697
 spec: spec/2026-11-16-3697-framework-applicability.md
 coders:  # lead does every step: docs prose, a handoff costs more than it saves

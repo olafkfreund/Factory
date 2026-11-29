@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 3dcb70a150a96b95
+spec_digest: 4e4eec8e4e29479e
 issue: 3814
 spec: spec/2026-11-18-3814-fleet-match-tfactory-blind.md
 coders:

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 7d42d1621464b32d
+intent_digest: 5b3cee422bae6fbd
 issue: 3585
 intent: intent/2026-10-15-3585-unfilter-fgithub-drift.md
 ---

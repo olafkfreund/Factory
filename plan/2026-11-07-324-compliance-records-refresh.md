@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 32ed2fa79f1580ed
+spec_digest: 6ef52d7ae96d8164
 issue: 324
 spec: spec/2026-11-07-324-compliance-records-refresh.md
 coders:

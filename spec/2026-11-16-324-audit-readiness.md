@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: d8fb15cf107ebd0a
+intent_digest: ed63a76ee1ef5fbc
 issue: 324
 intent: intent/2026-11-16-324-audit-readiness.md
 ---

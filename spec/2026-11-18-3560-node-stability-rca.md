@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 5cb07bdbb939948e
+intent_digest: a84506b062085acc
 issue: 3560
 intent: intent/2026-11-18-3560-node-stability-rca.md
 ---

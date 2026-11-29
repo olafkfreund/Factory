@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 4a7b643eccbfe6ed
+spec_digest: 345feec239ea73dd
 issue: 3710
 spec: spec/2026-11-16-3710-project-env-allowlist.md
 coders:

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 497df91627502115
+spec_digest: fedd405d73dfd50f
 issue: 3709
 spec: spec/2026-11-16-3709-factory-sandbox.md
 coders:

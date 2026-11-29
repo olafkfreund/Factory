@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 4e12d5e9e36f1273
+intent_digest: dae1dce4be35cdb3
 issue: 3693
 intent: intent/2026-11-16-3693-governance-operating-records.md
 ---

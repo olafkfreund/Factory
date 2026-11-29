@@ -1,5 +1,6 @@
 ---
 status: approved
+approved_digest: a6440220d24d0429
 issue: olafkfreund/AIFactory#2126
 author: olafkfreund
 ---

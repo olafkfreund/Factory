@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: bc63a4a9e6f352f7
+intent_digest: aab16f1eb4dcd342
 issue: 3689
 intent: intent/2026-11-16-3689-trusted-plan-key-expiry.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 0dd499f4938e2b6a
+spec_digest: 67528bec2015626a
 issue: 3737
 spec: spec/2026-11-16-3737-sandbox-second-pass-revendor.md
 coders:   # every file-editing step is done by the lead: small, security-sensitive edits where a handoff costs more than it saves

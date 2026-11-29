@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 98176c28c6db737e
+intent_digest: 23edc1eb46e24dc8
 issue: 3782
 intent: intent/2026-11-17-3782-netpol-node-probe.md
 ---

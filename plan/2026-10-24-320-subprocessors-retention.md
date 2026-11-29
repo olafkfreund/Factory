@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 485719b90ce0e3fd
+spec_digest: 8768eba04cc94c6f
 issue: 320
 spec: spec/2026-10-24-320-subprocessors-retention.md
 ---

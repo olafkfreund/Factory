@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b8d233a76c94fb0f
+spec_digest: d5db5ca772c83ba6
 issue: 818
 spec: spec/2026-10-14-818-package-owned-invariants.md
 ---

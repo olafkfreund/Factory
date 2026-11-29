@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 81bf3a9a699b2ada
+intent_digest: b7eabb32dcc9a63a
 issue: 392
 intent: intent/2026-11-18-392-epic-closeout.md
 ---

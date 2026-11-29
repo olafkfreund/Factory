@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 6ef52d7ae96d8164
+intent_digest: d73387c8925d0707
 issue: 324
 intent: intent/2026-11-07-324-compliance-records-refresh.md
 ---

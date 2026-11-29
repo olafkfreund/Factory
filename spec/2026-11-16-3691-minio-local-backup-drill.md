@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 0a0eb3dfb1cac666
+intent_digest: 419befbd5ea2e176
 issue: 3691
 intent: intent/2026-11-16-3691-minio-local-backup-drill.md
 ---

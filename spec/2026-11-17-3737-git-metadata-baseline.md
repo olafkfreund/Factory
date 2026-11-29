@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b1bb96f6c7773ce4
+intent_digest: 69f054e7e2154016
 issue: 3737
 intent: intent/2026-11-17-3737-git-metadata-baseline.md
 ---

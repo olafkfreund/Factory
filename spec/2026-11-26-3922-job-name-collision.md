@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 7826bc44cffa06fa
+intent_digest: 71cdefc6c0784bcc
 issue: 3922
 intent: intent/2026-11-26-3922-job-name-collision.md
 ---

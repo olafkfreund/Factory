@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 425cf674663e1f68
+intent_digest: 01e51cf048aed033
 issue: 3701
 intent: intent/2026-11-16-3701-ephemeral-live-check-and-audit-docs.md
 ---

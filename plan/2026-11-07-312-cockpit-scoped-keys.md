@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 6c14883fe5b50a0a
+spec_digest: f653d36ecbc89ef6
 issue: 312
 spec: spec/2026-11-07-312-cockpit-scoped-keys.md
 coders:

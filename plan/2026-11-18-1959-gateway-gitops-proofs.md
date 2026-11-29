@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: a75cf2fd37336374
+spec_digest: 03211e3ca6e81e2f
 issue: 1959
 spec: spec/2026-11-18-1959-gateway-gitops-proofs.md
 coders:

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 8e25b456fb73e2d5
+spec_digest: 6b1f76b7e2df3254
 issue: 324
 spec: spec/2026-11-07-324-soc2-gap-assessment.md
 coders:

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 130d8f33430c3c72
+intent_digest: 337993601d74b7cc
 issue: 3766
 intent: intent/2026-11-17-3766-memory-scratchpad.md
 ---

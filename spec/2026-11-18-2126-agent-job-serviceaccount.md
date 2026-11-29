@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b407c864177df45f
+intent_digest: a6440220d24d0429
 issue: olafkfreund/AIFactory#2126
 intent: intent/2026-11-18-2126-agent-job-serviceaccount.md
 ---

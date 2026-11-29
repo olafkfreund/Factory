@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2ee111788e20c733
+intent_digest: 280dc29ef27eb5f9
 issue: 1003
 intent: intent/2026-10-14-1003-shared-runner-images.md
 ---

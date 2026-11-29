@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: f44b5b400b485e95
+spec_digest: b091063df586f04a
 issue: 1960
 spec: spec/2026-11-16-1960-agent-attribution-signals.md
 coders:

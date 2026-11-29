@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 8a9e2ccb399ca8f7
+spec_digest: 139682dc2122e426
 issue: 1961
 spec: spec/2026-10-14-1961-artifact-governance-header.md
 ---

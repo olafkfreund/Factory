@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 236f518c39be8a15
+intent_digest: 6a0a0dc77e6775fb
 issue: 315
 intent: intent/2026-10-24-315-risk-acceptance.md
 ---

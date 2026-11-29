@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 0983afc37ad099a0
+intent_digest: 0aa6494d3908510f
 issue: olafkfreund/AIFactory#2134
 intent: intent/2026-11-18-2134-orphan-worktree-cleanup.md
 ---

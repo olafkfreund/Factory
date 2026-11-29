@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 1513ce2d3873b1e6
+spec_digest: 09da635468ec112b
 issue: 3772
 spec: spec/2026-11-17-3772-remove-raw-http.md
 coders:

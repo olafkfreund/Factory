@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 732b10590c0c7c8a
+spec_digest: 4d38ba0db511a5b1
 issue: 3939
 spec: spec/2026-11-27-3939-test-correlation-key.md
 coders:

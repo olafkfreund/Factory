@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 59383c48347aa761
+intent_digest: 1072eb1bff703f57
 issue: 3858
 intent: intent/2026-11-19-3858-factory-ui-breadcrumb.md
 ---

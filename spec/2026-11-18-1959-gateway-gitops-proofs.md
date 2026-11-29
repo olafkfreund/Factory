@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 03211e3ca6e81e2f
+intent_digest: 8b0b5321d03ec185
 issue: 1959
 intent: intent/2026-11-18-1959-gateway-gitops-proofs.md
 ---

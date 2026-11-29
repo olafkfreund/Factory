@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2cfb33d04f1a35b7
+spec_digest: 403771a94de97f4c
 issue: 1959
 spec: spec/2026-11-18-1959-gateway-gitops-wiring.md
 coders:

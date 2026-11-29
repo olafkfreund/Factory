@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: ae1f57286bd8140e
+spec_digest: ecb5c7f57cc57574
 issue: 3589
 spec: spec/2026-10-15-3589-fix-stuck-terminal.md
 ---

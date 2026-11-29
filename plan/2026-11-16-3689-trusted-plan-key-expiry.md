@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 6e68dd8d2b21ae84
+spec_digest: bc63a4a9e6f352f7
 issue: 3689
 spec: spec/2026-11-16-3689-trusted-plan-key-expiry.md
 coders:

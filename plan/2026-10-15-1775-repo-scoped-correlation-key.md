@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 4a1716919d8681d9
+spec_digest: 14fb2afa95ee398b
 issue: 1775
 spec: spec/2026-10-15-1775-repo-scoped-correlation-key.md
 ---

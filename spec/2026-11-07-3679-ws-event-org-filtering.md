@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: ba2d8adfba166696
+intent_digest: a0b9950f63aa2c7e
 issue: 3679
 intent: intent/2026-11-07-3679-ws-event-org-filtering.md
 ---

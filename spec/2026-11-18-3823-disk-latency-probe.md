@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 124ad51f479267a8
+intent_digest: c28812abe67e358d
 issue: 3823
 intent: intent/2026-11-18-3823-disk-latency-probe.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: eec07e907000348b
+intent_digest: 83578b50f898f6e0
 issue: 1958
 intent: intent/2026-11-18-1958-substitution-score.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 0d41adc63713cae4
+intent_digest: 4350a9541bd55556
 issue: 312
 intent: intent/2026-10-27-312-fleet-rbac-role-model.md
 ---

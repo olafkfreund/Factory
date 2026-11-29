@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 700dedce37105360
+spec_digest: e20f4db85c8b2a83
 issue: 322
 spec: spec/2026-10-24-322-risk-acceptance.md
 ---

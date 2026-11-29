@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: ec4d95b8e0cc83c9
+spec_digest: 2cd914bca347403b
 issue: 1959
 spec: spec/2026-11-16-1959-aifactory-build-gateway.md
 coders:

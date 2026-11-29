@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 4d38ba0db511a5b1
+intent_digest: d7ae715db81c2c2c
 issue: 3939
 intent: intent/2026-11-27-3939-test-correlation-key.md
 ---

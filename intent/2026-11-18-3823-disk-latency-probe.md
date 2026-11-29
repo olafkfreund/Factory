@@ -1,5 +1,6 @@
 ---
 status: approved
+approved_digest: c28812abe67e358d
 issue: 3823
 author: olafkfreund
 related: [3829, 3831, 3832, 3560]

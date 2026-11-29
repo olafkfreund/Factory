@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 0d909d8a65c37a49
+spec_digest: 4e12d5e9e36f1273
 issue: 3693
 spec: spec/2026-11-16-3693-governance-operating-records.md
 coders:

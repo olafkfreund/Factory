@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 14e90b6daa26195f
+spec_digest: 2a22a6aa66699baf
 issue: 3776
 spec: spec/2026-11-18-3776-bitbucket-code-provider.md
 coders:   # you = the lead (Claude) does the step itself

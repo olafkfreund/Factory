@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: e5161be083ca8650
+intent_digest: 097d6e6b41efa620
 issue: 3720
 intent: intent/2026-11-16-3720-sandbox-followups.md
 ---

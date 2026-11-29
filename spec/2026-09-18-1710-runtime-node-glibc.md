@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: c86ad0b781935409
+intent_digest: 56d0176569fb9c29
 issue: 1710
 intent: intent/2026-09-18-1710-runtime-node-glibc.md
 ---

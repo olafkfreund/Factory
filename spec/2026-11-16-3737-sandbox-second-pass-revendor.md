@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 67528bec2015626a
+intent_digest: 8eda8cb2b8f52093
 issue: 3737
 intent: intent/2026-11-16-3737-sandbox-second-pass-revendor.md
 ---

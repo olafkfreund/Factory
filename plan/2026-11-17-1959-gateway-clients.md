@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: e1650436d8579791
+spec_digest: 94296aa6a87f3832
 issue: 1959
 spec: spec/2026-11-17-1959-gateway-clients.md
 coders:

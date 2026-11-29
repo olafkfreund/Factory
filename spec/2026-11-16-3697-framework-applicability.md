@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 7398320427bf7a6e
+intent_digest: 63d034f68802a591
 issue: 3697
 intent: intent/2026-11-16-3697-framework-applicability.md
 ---

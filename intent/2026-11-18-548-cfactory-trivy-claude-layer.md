@@ -1,5 +1,6 @@
 ---
 status: approved
+approved_digest: f838307356aa86d0
 issue: 548
 author: olafkfreund
 ---

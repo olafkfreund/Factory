@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 62b9a4e087af8c5e
+intent_digest: b1c9928afdcaa732
 issue: 3745
 intent: intent/2026-11-16-3745-revendor-hub-shared.md
 ---

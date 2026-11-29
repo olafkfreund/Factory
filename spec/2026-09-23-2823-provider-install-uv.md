@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: e887b925b7a1f4b0
+intent_digest: 1ccf44dc9ebb277a
 issue: 2823
 intent: intent/2026-09-23-2823-provider-install-uv.md
 ---

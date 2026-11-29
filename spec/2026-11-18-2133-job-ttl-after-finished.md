@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: a41905435e13b15f
+intent_digest: d586cd3a7ae459ab
 issue: 2133
 intent: intent/2026-11-18-2133-job-ttl-after-finished.md
 ---

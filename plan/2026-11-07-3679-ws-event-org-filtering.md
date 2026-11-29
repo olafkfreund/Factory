@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 88001dc7cc159e79
+spec_digest: ba2d8adfba166696
 issue: 3679
 spec: spec/2026-11-07-3679-ws-event-org-filtering.md
 coders:

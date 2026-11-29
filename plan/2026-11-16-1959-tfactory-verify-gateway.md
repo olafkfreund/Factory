@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 373a67febe1ee668
+spec_digest: 76e85306c905218d
 issue: 1959
 spec: spec/2026-11-16-1959-tfactory-verify-gateway.md
 coders:

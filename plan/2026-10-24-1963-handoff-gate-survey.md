@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 83be141520132235
+spec_digest: 60119a08c873d725
 issue: 1963
 spec: spec/2026-10-24-1963-handoff-gate-survey.md
 ---

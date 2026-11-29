@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 7643903d43e1b0e3
+spec_digest: a924d99a4d48c634
 issue: 943
 spec: spec/2026-10-22-943-enforce-admins-main.md
 ---

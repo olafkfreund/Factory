@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 0e84173a12f4aa6d
+intent_digest: 20b87653a4d8cb7e
 issue: 813
 intent: intent/2026-10-24-813-codeql-ratchet.md
 ---

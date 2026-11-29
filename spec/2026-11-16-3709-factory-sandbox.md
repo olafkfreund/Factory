@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: fedd405d73dfd50f
+intent_digest: 94291671efe2f43b
 issue: 3709
 intent: intent/2026-11-16-3709-factory-sandbox.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: e56dbb982c7f51b2
+spec_digest: e456b92405f2ffb7
 issue: 3687
 spec: spec/2026-11-16-3687-cred-broker-early-alert.md
 coders:

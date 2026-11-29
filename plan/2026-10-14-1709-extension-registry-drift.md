@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 11f0d669f64dd63b
+spec_digest: 44d34b4b100b732c
 issue: 1709
 spec: spec/2026-10-14-1709-extension-registry-drift.md
 ---

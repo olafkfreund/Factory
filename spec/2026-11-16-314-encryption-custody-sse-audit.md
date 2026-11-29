@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: cbe72feb9e4717c1
+intent_digest: 3764ea3a8d783f09
 issue: 314
 intent: intent/2026-11-16-314-encryption-custody-sse-audit.md
 ---

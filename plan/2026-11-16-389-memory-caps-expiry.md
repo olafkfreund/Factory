@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 8c251c6642d58650
+spec_digest: dc89de925d28295f
 issue: 389
 spec: spec/2026-11-16-389-memory-caps-expiry.md
 coders:

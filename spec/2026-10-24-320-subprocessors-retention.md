@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 8768eba04cc94c6f
+intent_digest: 93b92597f15541d2
 issue: 320
 intent: intent/2026-10-24-320-subprocessors-retention.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: ed1e25b4f4034217
+intent_digest: 11d96473e740f493
 issue: 3689
 intent: intent/2026-11-16-3689-kid-key-script-and-wiring.md
 ---

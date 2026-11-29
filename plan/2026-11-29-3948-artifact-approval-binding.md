@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: e125a1f2b73c7b97
+spec_digest: 707fb8396500129b
 issue: 3948
 spec: spec/2026-11-29-3948-artifact-approval-binding.md
 coders:

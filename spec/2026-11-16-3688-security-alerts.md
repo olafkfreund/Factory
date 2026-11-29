@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 5e45056037d982a8
+intent_digest: 8d97dac57381461a
 issue: 3688
 intent: intent/2026-11-16-3688-security-alerts.md
 ---

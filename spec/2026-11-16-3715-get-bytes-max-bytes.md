@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 12d70c0a08d29585
+intent_digest: 437a57e6bc886f8d
 issue: 3715
 intent: intent/2026-11-16-3715-get-bytes-max-bytes.md
 ---

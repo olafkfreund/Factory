@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b428df12b98bbde5
+spec_digest: b407c864177df45f
 issue: olafkfreund/AIFactory#2126
 spec: spec/2026-11-18-2126-agent-job-serviceaccount.md
 coders:

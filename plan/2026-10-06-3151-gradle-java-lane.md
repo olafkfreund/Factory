@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2156080cce920bf2
+spec_digest: 37d83aecd62beb7f
 issue: 3151
 spec: spec/2026-10-06-3151-gradle-java-lane.md
 ---

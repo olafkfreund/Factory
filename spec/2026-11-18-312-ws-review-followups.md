@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 819dfc38c67cecd6
+intent_digest: 515821d988276b6f
 issue: 312
 intent: intent/2026-11-18-312-ws-review-followups.md
 ---

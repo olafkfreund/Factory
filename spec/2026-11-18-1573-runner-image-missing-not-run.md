@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: a2f593dbc9f18b2c
+intent_digest: d10ab5d9b794c7ab
 issue: 1573
 intent: intent/2026-11-18-1573-runner-image-missing-not-run.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b454f96dd00a7faa
+spec_digest: 40fe9de96cab6a23
 issue: 3703
 spec: spec/2026-11-16-3703-ws-task-org-access.md
 coders:

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 345feec239ea73dd
+intent_digest: 1e57231341ce7feb
 issue: 3710
 intent: intent/2026-11-16-3710-project-env-allowlist.md
 ---

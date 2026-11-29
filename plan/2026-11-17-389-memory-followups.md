@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 78b1fa10b6826976
+spec_digest: 617b845a93ce8441
 issue: 389
 spec: spec/2026-11-17-389-memory-followups.md
 coders:

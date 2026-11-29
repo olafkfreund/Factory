@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2e4b3a700ca90f31
+intent_digest: 4093acb39970ccf1
 issue: 971
 intent: intent/2026-10-14-971-terminal-status-audit.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 2020e68d80e0cf85
+intent_digest: cec28aa8aa31abf2
 issue: 3591
 intent: intent/2026-10-15-3591-rejected-designs-note.md
 ---

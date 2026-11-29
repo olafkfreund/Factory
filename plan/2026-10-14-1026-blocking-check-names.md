@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 33b399179d62ee8e
+spec_digest: 80bb43c3c1d34758
 issue: 1026
 spec: spec/2026-10-14-1026-blocking-check-names.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: a51e64aa845fb9be
+spec_digest: 819dfc38c67cecd6
 issue: 312
 spec: spec/2026-11-18-312-ws-review-followups.md
 coders:

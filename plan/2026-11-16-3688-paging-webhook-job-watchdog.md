@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 7fbec9147328c8e5
+spec_digest: 9368197c77d80bbe
 issue: 3688
 spec: spec/2026-11-16-3688-paging-webhook-job-watchdog.md
 coders:   # every file-editing step is done by the lead: small, security-sensitive edits where a handoff costs more than it saves

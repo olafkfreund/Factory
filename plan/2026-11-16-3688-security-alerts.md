@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 893b5c2358c46b19
+spec_digest: 5e45056037d982a8
 issue: 3688
 spec: spec/2026-11-16-3688-security-alerts.md
 coders:

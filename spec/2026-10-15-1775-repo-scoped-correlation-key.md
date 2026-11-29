@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 14fb2afa95ee398b
+intent_digest: cbf32917f29d61d0
 issue: 1775
 intent: intent/2026-10-15-1775-repo-scoped-correlation-key.md
 ---

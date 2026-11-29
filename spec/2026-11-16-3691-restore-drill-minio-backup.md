@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: b56549fff2b8782f
+intent_digest: 8d3fe4fe7ffe8d59
 issue: 3691
 intent: intent/2026-11-16-3691-restore-drill-minio-backup.md
 ---

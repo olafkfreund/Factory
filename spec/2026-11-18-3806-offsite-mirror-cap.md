@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 7bda9cdb50d92516
+intent_digest: 415fe298571a5c29
 issue: 3806
 intent: intent/2026-11-18-3806-offsite-mirror-cap.md
 ---

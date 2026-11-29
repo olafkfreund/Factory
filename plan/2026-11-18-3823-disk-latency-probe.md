@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: c701b19a4c819c1b
+spec_digest: 124ad51f479267a8
 issue: 3823
 spec: spec/2026-11-18-3823-disk-latency-probe.md
 coders:

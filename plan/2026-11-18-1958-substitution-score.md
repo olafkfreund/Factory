@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 929fa04d96b27781
+spec_digest: eec07e907000348b
 issue: 1958
 spec: spec/2026-11-18-1958-substitution-score.md
 coders:

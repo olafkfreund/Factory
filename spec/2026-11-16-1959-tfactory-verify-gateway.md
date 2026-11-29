@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 76e85306c905218d
+intent_digest: 0e8fc4879be2eda4
 issue: 1959
 intent: intent/2026-11-16-1959-tfactory-verify-gateway.md
 ---

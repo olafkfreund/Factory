@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 60119a08c873d725
+intent_digest: 7b6ee2c0be66bb53
 issue: 1963
 intent: intent/2026-10-24-1963-handoff-gate-survey.md
 ---

@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 80df46d980ccb3f6
+intent_digest: 738c22ba1dc65052
 issue: 3690
 intent: intent/2026-11-16-3690-dr-encryption-offsite.md
 ---
