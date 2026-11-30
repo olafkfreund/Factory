@@ -7,9 +7,11 @@ import shutil
 import socket
 import subprocess
 from collections.abc import Callable
+from email.message import Message
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
+from urllib.error import HTTPError
 
 import pytest
 
@@ -1060,6 +1062,64 @@ def test_source_ancestry_compares_in_registered_repo(
 
 
 @pytest.mark.parametrize(  # type: ignore[untyped-decorator, unused-ignore]
+    "case",
+    [
+        "valid",
+        "unsafe_owner",
+        "unsafe_sha",
+        "uppercase_sha",
+        "short_sha",
+        "nonstring_sha",
+        "wrong_sha",
+        "malformed",
+        "missing_files",
+        "empty_files",
+        "full_page",
+        "overfull_page",
+        "404",
+        "422",
+        "503",
+        "request_error",
+    ],
+)
+def test_read_commit_requires_scoped_complete_response(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    client = github.GitHub()
+    repo, sha = "olafkfreund/e2e-20261124-P1-1", "a" * 40
+    requested_repo = "other/e2e-20261124-P1-1" if case == "unsafe_owner" else repo
+    requested_sha = {
+        "unsafe_sha": "a" * 39 + "?",
+        "uppercase_sha": sha.upper(),
+        "short_sha": sha[:-1],
+        "nonstring_sha": 123,
+    }.get(case, sha)
+    commit = {
+        "sha": "b" * 40 if case == "wrong_sha" else sha,
+        "files": [{"filename": "tests/test_cli.py", "status": "added"}]
+        * {"empty_files": 0, "full_page": 100, "overfull_page": 101}.get(case, 1),
+    }
+    if case == "missing_files":
+        del commit["files"]
+    calls = []
+
+    def request(method: str, path: str) -> object:
+        calls.append((method, path))
+        assert (method, path) == ("GET", f"/repos/{repo}/commits/{sha}?per_page=100")
+        if case.isdecimal():
+            raise HTTPError(path, int(case), "unavailable", Message(), None)
+        if case == "request_error":
+            raise RuntimeError("GitHub request failed")
+        return [] if case == "malformed" else commit
+
+    monkeypatch.setattr(client, "request", request)
+    assert client.read_commit(requested_repo, requested_sha) == (
+        commit if case == "valid" else None
+    )
+    assert len(calls) == int(requested_repo == repo and requested_sha == sha)
+
+
+@pytest.mark.parametrize(  # type: ignore[untyped-decorator, unused-ignore]
     ("case", "missing", "scope_errors", "mismatches"),
     [
         ("both", [], [], []),
@@ -1091,6 +1151,53 @@ def test_source_ancestry_compares_in_registered_repo(
         ("total_tokens", [], [], ["work_item"]),
         ("total_cost", [], [], ["work_item"]),
         ("aif_cost", [], [], ["aifactory"]),
+        ("writeback_both", [], [], []),
+        ("writeback_late", [], [], []),
+        ("writeback_missing_pre", ["pre_merge"], [], []),
+        ("writeback_missing", ["post_merge"], [], []),
+        ("writeback_after_deadline", ["post_merge"], [], []),
+        ("writeback_source_tokens", [], [], ["post_merge"]),
+        ("writeback_post_revision", ["post_merge"], ["post_merge"], []),
+        *[
+            (f"writeback_{case}", ["pre_merge"], ["pre_merge"], [])
+            for case in (
+                "unreviewed",
+                "unapproved",
+                "bad_qa",
+                "bad_qa_sha",
+                "missing_qa",
+                "different_source",
+                "base_revision",
+                "outside_pr",
+                "foreign_key",
+                "foreign_repo",
+                "wrong_commit",
+                "nonterminal",
+                "missing_status",
+                "bad_status",
+                "bad_writer",
+                "failed",
+                "skipped",
+                "dry_run",
+                "nonbool_writer",
+                "bad_paths",
+                "empty_paths",
+                "duplicate_paths",
+                "unsafe_paths",
+                "wrong_parent",
+                "extra_parent",
+                "bad_parent",
+                "empty_files",
+                "bad_file",
+                "bad_filename",
+                "duplicate_files",
+                "unmatched_paths",
+                "source_edit",
+                "workflow_edit",
+                "modified",
+                "removed",
+            )
+        ],
     ],
 )
 def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
@@ -1102,6 +1209,8 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
 ) -> None:
     repo = "olafkfreund/e2e-20261124-P1-1"
     source, head, merge, base = (char * 40 for char in "abcd")
+    writeback = case.startswith("writeback_")
+    case = case.removeprefix("writeback_")
     scope: dict[str, Any] = {
         "full_name": repo,
         "repo_node_id": "R1",
@@ -1128,6 +1237,26 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
     post_usage = {"total_tokens": 20, "cost_usd": 0.2}
     aif_rollup = {"total_tokens": 40, "cost_usd": 0.4}
     pf_rollup = {"total_tokens": 30, "cost_usd": 0.3}
+    paths = ["tests/test_cli.py", "tests/nested/extra_test.py"]
+    packed = {
+        "status": "running" if case == "nonterminal" else "triaged",
+        "git_writer": {
+            "commit_sha": merge if case == "wrong_commit" else head,
+            "ok": 1 if case == "nonbool_writer" else case != "failed",
+            "skipped": case == "skipped",
+            "dry_run": case == "dry_run",
+            "committed_paths": {
+                "bad_paths": paths[0],
+                "empty_paths": [],
+                "duplicate_paths": [paths[0], paths[0]],
+                "unsafe_paths": ["tests/../test_cli.py"],
+            }.get(case, paths),
+        }
+        if case != "bad_writer"
+        else ["invalid"],
+    }
+    if case == "missing_status":
+        del packed["status"]
 
     def detail(service: str, kind: str, identity: str) -> dict[str, Any]:
         assert (service, kind) == ("tfactory", "spec")
@@ -1148,13 +1277,18 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
             "project_id": "t1",
             "repo_node_id": "foreign" if pre and case == "foreign_repo" else "R1",
             "source_sha": (
-                base
-                if pre and case == "base_revision"
+                {"base_revision": base, "different_source": head}.get(case, source)
+                if pre
                 else source
-                if pre or case == "post_revision"
+                if case == "post_revision"
                 else merge
             ),
-            "status_json": {"usage": None if not pre and case == "unmeasured" else usage},
+            "status_json": ["invalid"]
+            if pre and case == "bad_status"
+            else {
+                "usage": None if not pre and case == "unmeasured" else usage,
+                **(packed if pre and writeback else {}),
+            },
         }
 
     pre_receipt: dict[str, Any] = {
@@ -1185,7 +1319,7 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
         assert key == "pf-1"
         calls.append(tick)
         assert tick < scope["deadline"]
-        timeline = [pre_receipt]
+        timeline = [] if case == "missing_pre" else [pre_receipt]
         if case == "after_deadline" and tick == 2:
             tick = scope["deadline"]
             timeline.append(post_receipt)
@@ -1197,7 +1331,12 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
             timeline.append({**post_receipt, "id": "invalid-time", "time": "invalid"})
         timeline.extend(
             [
-                {**pre_receipt, "id": "older", "time": "2026-11-28T10:01:00Z", "usage": post_usage},
+                {
+                    **pre_receipt,
+                    "id": "older",
+                    "time": "2026-11-28T10:01:00Z",
+                    "usage": None if case == "missing_pre" else post_usage,
+                },
                 {**pre_receipt, "id": "worker", "phase": "worker", "time": "2026-11-28T10:04:00Z"},
                 {
                     **post_receipt,
@@ -1246,16 +1385,58 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
     def ancestor(full_name: str, ancestor_sha: str, head_sha: str) -> bool:
         if (ancestor_sha, head_sha) == (base, source):
             return full_name == repo and case != "outside_pr"
+        assert not writeback
         assert (full_name, ancestor_sha, head_sha) == (repo, source, head)
         return case != "pre_revision"
 
-    client = SimpleNamespace(
-        usage=lambda _: {
+    commit_calls = []
+
+    def commit_read(method: str, path: str) -> dict[str, Any]:
+        commit_calls.append(path)
+        assert (method, path) == ("GET", f"/repos/{repo}/commits/{head}?per_page=100")
+        files = [{"filename": name, "status": "added"} for name in reversed(paths)]
+        files[0]["filename"] = {
+            "duplicate_files": paths[0],
+            "unmatched_paths": "tests/test_unrelated.py",
+            "source_edit": "wordfreq/test_cli.py",
+            "workflow_edit": ".github/workflows/tests.yml",
+        }.get(case, files[0]["filename"])
+        if case in {"modified", "removed"}:
+            files[0]["status"] = case
+        return {
+            "sha": head,
+            "parents": {
+                "wrong_parent": [{"sha": merge}],
+                "extra_parent": [{"sha": source}, {"sha": merge}],
+                "bad_parent": [source],
+            }.get(case, [{"sha": source}]),
+            "files": {
+                "empty_files": [],
+                "bad_file": [paths[0]],
+                "bad_filename": [{"status": "added", "filename": 123}],
+            }.get(case, files),
+        }
+
+    qa_revision = {
+        "unreviewed": merge,
+        "bad_qa_sha": source.upper(),
+    }.get(case, source if writeback else head)
+    qa = {
+        "status": "rejected" if case == "unapproved" else "approved",
+        "reviewed_head": qa_revision,
+    }
+
+    def task_usage(task_id: str) -> dict[str, Any]:
+        assert task_id == "a1:build"
+        return {
             **aif_rollup,
             "total_tokens": None if case == "aif_cost_only" else aif_rollup["total_tokens"],
             "cost_usd": 0.6 if case == "aif_cost" else aif_rollup["cost_usd"],
-            "qaEvidence": {"reviewed_head": merge if case == "unreviewed" else head},
-        },
+            "qaEvidence": {"bad_qa": [qa], "missing_qa": None}.get(case, qa),
+        }
+
+    client = SimpleNamespace(
+        usage=task_usage,
         tf_runs=list_specs,
         read_resource=detail,
         workitem=workitem,
@@ -1279,14 +1460,43 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
             )
         ),
     )
+    github_client = github.GitHub()
+    monkeypatch.setattr(github_client, "is_ancestor", ancestor)
+    monkeypatch.setattr(github_client, "request", commit_read)
     observed = run.observe_p1_x(
         cast(services.Services, client),
-        cast(github.GitHub, SimpleNamespace(is_ancestor=ancestor)),
+        github_client,
         cast(Guard, guard),
         scope,
     )
     assert observed["missing_receipts"] == missing
     assert observed["receipt_scope_errors"] == scope_errors
+    assert len(commit_calls) == int(
+        writeback
+        and (
+            "pre_merge" not in scope_errors
+            or case
+            in {
+                "wrong_parent",
+                "extra_parent",
+                "bad_parent",
+                "empty_files",
+                "bad_file",
+                "bad_filename",
+                "duplicate_files",
+                "unmatched_paths",
+                "source_edit",
+                "workflow_edit",
+                "modified",
+                "removed",
+            }
+        )
+    )
+    assert observed["reviewed_head"] == head
+    assert observed["qa_reviewed_sha"] == (
+        None if case in {"missing_qa", "bad_qa", "bad_qa_sha", "unapproved"} else qa_revision
+    )
+    assert observed["writeback_verified"] is (writeback and "pre_merge" not in scope_errors)
     assert ("t1:build" in registered) == (
         "pre_merge" not in scope_errors and "distinct_specs" not in scope_errors
     )
@@ -1294,12 +1504,26 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
     assert observed["cost_reconciled"] is (not (missing or mismatches or scope_errors))
     if case == "late":
         assert calls == [0, 1]
-    if case in {"missing", "after_deadline"}:
+    if case in {"missing_pre", "missing", "after_deadline"}:
         assert calls == [0, 1, 2]
         assert tick == scope["deadline"]
         with pytest.raises(AssertionError, match="receipts missing"):
             validate("X", {}, "P1", {**observed, "cost_reconciled": True})
+    if writeback and case == "source_tokens":
+        with pytest.raises(AssertionError, match="usage amounts differ"):
+            validate("X", {}, "P1", {**observed, "cost_reconciled": True})
     if case in {"both", "late"}:
+        validate(
+            "X",
+            {},
+            "P1",
+            {
+                **observed,
+                "events_ordered": True,
+                "registry_filtered": True,
+                "no_card_anomaly": True,
+            },
+        )
         assert observed["correlation_key"] == "pf-1"
         assert observed["work_item_expected_tokens"] == observed["work_item_observed_tokens"] == 100
         assert observed["work_item_expected_cost_usd"] == pytest.approx(0.9)

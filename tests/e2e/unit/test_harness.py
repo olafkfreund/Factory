@@ -819,34 +819,53 @@ def test_p1_s5_requires_suite_and_existing_checks(overrides):
         validate("S5", {}, "P1", evidence)
 
 
-def test_p1_receipt_diagnostics_survive_evidence_filter() -> None:
+@pytest.mark.parametrize("verified", [True, False])  # type: ignore[untyped-decorator, unused-ignore]
+def test_p1_receipt_diagnostics_survive_evidence_filter(verified: bool) -> None:
+    diagnostics = {
+        "reviewed_head": "b" * 40,
+        "qa_reviewed_sha": "a" * 40,
+        "writeback_verified": verified,
+    }
     observed: dict[str, Any] = {
+        **diagnostics,
         "events_ordered": True,
         "registry_filtered": True,
-        "cost_reconciled": False,
+        "cost_reconciled": verified,
         "no_card_anomaly": True,
         "missing_receipts": [],
         "receipt_scope_errors": [],
-        "usage_mismatches": ["post_merge"],
+        "usage_mismatches": [] if verified else ["post_merge"],
+        "qaEvidence": {"reviewed_head": diagnostics["qa_reviewed_sha"]},
+        "git_writer": {"committed_paths": ["tests/test_cli.py"]},
+        "commit": {"sha": diagnostics["reviewed_head"]},
         "tf_receipts": {
             "pre_merge": {"event_id": "pre", "source_tokens": 10},
             "post_merge": {
                 "event_id": "post",
                 "source_tokens": 20,
-                "receipt_tokens": 21,
+                "receipt_tokens": 20 if verified else 21,
                 "raw": "secret",
             },
         },
     }
-    with pytest.raises(AssertionError, match="usage amounts differ"):
+    if verified:
         validate("X", {}, "P1", observed)
+    else:
+        with pytest.raises(AssertionError, match="usage amounts differ"):
+            validate("X", {}, "P1", observed)
     observed["tf_receipts"]["unexpected"] = {"event_id": "outside"}
     kept = safe_fields({"stage_results": {"X": observed}}, {"stage_results"})["stage_results"]["X"]
     assert kept["missing_receipts"] == []
-    assert kept["usage_mismatches"] == ["post_merge"]
+    assert kept["usage_mismatches"] == observed["usage_mismatches"]
+    assert {key: kept[key] for key in diagnostics} == diagnostics
+    assert not {"qaEvidence", "git_writer", "commit"}.intersection(kept)
     assert kept["tf_receipts"] == {
         "pre_merge": {"event_id": "pre", "source_tokens": 10},
-        "post_merge": {"event_id": "post", "source_tokens": 20, "receipt_tokens": 21},
+        "post_merge": {
+            "event_id": "post",
+            "source_tokens": 20,
+            "receipt_tokens": 20 if verified else 21,
+        },
     }
 
 
