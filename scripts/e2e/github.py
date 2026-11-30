@@ -1,6 +1,7 @@
 """Minimal GitHub repo client; token is read only for a request."""
 
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -345,3 +346,26 @@ class GitHub:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+
+    def blob_sha256(self, work: Path, sha: object, path: str) -> str | None:
+        if (
+            not isinstance(sha, str)
+            or len(sha) != SHA_LENGTH
+            or any(c not in "0123456789abcdef" for c in sha.lower())
+        ):
+            return None
+        git = shutil.which("git")
+        if git is None:
+            return None
+        try:
+            result = subprocess.run(  # noqa: S603
+                [git, "--no-replace-objects", "cat-file", "blob", f"{sha}:{path}"],
+                cwd=work,
+                env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        return hashlib.sha256(result.stdout).hexdigest()
