@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 from datetime import UTC, datetime
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ from scripts.e2e.cleanup import LiveDelete, sweep
 from scripts.e2e.config import CAMPAIGN_CAP_USD, HOSTS
 from scripts.e2e.cost import Budget
 from scripts.e2e.evidence import redact, safe_fields
-from scripts.e2e.github import GitHub
+from scripts.e2e.github import GitHub, is_commit_sha
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import STAGES, Journey
 from scripts.e2e.probes import matches
@@ -162,8 +163,68 @@ def s3_models(usage: dict[str, Any], head_sha: str) -> dict[str, Any]:
     }
 
 
+def _p1_test_paths(paths: object) -> set[str] | None:
+    if not isinstance(paths, list) or not paths:
+        return None
+    valid = set()
+    for path in paths:
+        if (
+            not isinstance(path, str)
+            or not path.startswith("tests/")
+            or "\\" in path
+            or "\0" in path
+            or {"", ".", ".."}.intersection(path.split("/"))
+            or path in valid
+        ):
+            return None
+        filename = path.rsplit("/", 1)[-1]
+        if not (fnmatchcase(filename, "test_*.py") or fnmatchcase(filename, "*_test.py")):
+            return None
+        valid.add(path)
+    return valid
+
+
+def _p1_writeback_matches(
+    github: GitHub, full_name: str, source: str, head: str, status: object
+) -> bool:
+    if not isinstance(status, dict) or status.get("status") != "triaged":
+        return False
+    writer = status.get("git_writer")
+    if not (
+        isinstance(writer, dict)
+        and writer.get("ok") is True
+        and writer.get("skipped") is False
+        and writer.get("dry_run") is False
+        and writer.get("commit_sha") == head
+    ):
+        return False
+    paths = _p1_test_paths(writer.get("committed_paths"))
+    if paths is None:
+        return False
+
+    commit = github.read_commit(full_name, head)
+    if commit is None:
+        return False
+    parents = commit.get("parents")
+    if not (
+        isinstance(parents, list)
+        and len(parents) == 1
+        and isinstance(parents[0], dict)
+        and parents[0].get("sha") == source
+    ):
+        return False
+    files = commit["files"]
+    return all(isinstance(row, dict) and row.get("status") == "added" for row in files) and (
+        _p1_test_paths([row.get("filename") for row in files]) == paths
+    )
+
+
 def p1_sources(
-    services: Services, github: GitHub, guard: Guard, scope: dict[str, Any], reviewed: object
+    services: Services,
+    github: GitHub,
+    guard: Guard,
+    scope: dict[str, Any],
+    qa: dict[str, Any],
 ) -> tuple[dict[str, dict[str, Any]], list[str]]:
     project, repo, key = (
         scope.get(field) for field in ("tfactory_project", "repo_node_id", "correlation_key")
@@ -183,6 +244,7 @@ def p1_sources(
         return {}, ["distinct_specs"]
     listing = services.tf_runs(project)
     base, head = scope.get("reviewed_base"), scope.get("reviewed_head")
+    reviewed = qa.get("reviewed_head")
     full_name = registered_repo["full_name"]
     sources = {}
     invalid = []
@@ -210,18 +272,24 @@ def p1_sources(
         ):
             invalid.append(role)
             continue
-        source_matches = (
-            sha == scope.get("merge_sha")
-            if role == "post_merge"
-            else bool(
-                base
-                and head
-                and head == reviewed
+        if role == "post_merge":
+            source_matches = sha == scope.get("merge_sha")
+        else:
+            source_matches = (
+                is_commit_sha(base)
+                and is_commit_sha(head)
+                and is_commit_sha(sha)
                 and base != sha
+                and (head == reviewed or (qa.get("status") == "approved" and sha == reviewed))
                 and github.is_ancestor(full_name, base, sha)
-                and github.is_ancestor(full_name, sha, head)
+                and (
+                    github.is_ancestor(full_name, sha, head)
+                    if head == reviewed
+                    else _p1_writeback_matches(
+                        github, full_name, sha, head, detail.get("status_json")
+                    )
+                )
             )
-        )
         if not source_matches:
             invalid.append(role)
             continue
@@ -302,9 +370,10 @@ def observe_p1_x(
     key = str(scope.get("correlation_key") or "")
     task_id = scope.get("task_id")
     aif = services.usage(task_id) if task_id else {}
-    sources, invalid = p1_sources(
-        services, github, guard, scope, (aif.get("qaEvidence") or {}).get("reviewed_head")
-    )
+    raw_qa = aif.get("qaEvidence")
+    qa = raw_qa if isinstance(raw_qa, dict) else {}
+    reviewed = qa.get("reviewed_head")
+    sources, invalid = p1_sources(services, github, guard, scope, qa)
     workitem: dict[str, Any] = {}
     receipts: dict[str, dict[str, Any]] = {}
     while key and time.monotonic() < scope["deadline"]:
@@ -388,6 +457,10 @@ def observe_p1_x(
         "cost_reconciled": not (missing or invalid or mismatches),
         "correlation_key": key,
         "reviewed_head": scope.get("reviewed_head"),
+        "qa_reviewed_sha": reviewed
+        if qa.get("status") == "approved" and is_commit_sha(reviewed)
+        else None,
+        "writeback_verified": "pre_merge" in sources and reviewed != scope.get("reviewed_head"),
         "tf_receipts": evidence,
         "missing_receipts": missing,
         "receipt_scope_errors": invalid,

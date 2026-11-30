@@ -9,7 +9,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TypeGuard, cast
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -17,9 +17,18 @@ from scripts.e2e.config import GITHUB_TOKEN_FILE
 
 HTTP_NOT_FOUND = 404
 SHA_LENGTH = 40
+COMMIT_FILES_PAGE_SIZE = 100
 
 
 HTTP_FORBIDDEN = 403
+
+
+def is_commit_sha(value: object) -> TypeGuard[str]:
+    return (
+        isinstance(value, str)
+        and len(value) == SHA_LENGTH
+        and all(c in "0123456789abcdef" for c in value)
+    )
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -189,6 +198,23 @@ class GitHub:
         return (
             comparison.get("status") == "ahead"
             and (comparison.get("merge_base_commit") or {}).get("sha") == source
+        )
+
+    def read_commit(self, full_name: str, sha: object) -> dict[str, Any] | None:
+        if not full_name.startswith("olafkfreund/") or not is_commit_sha(sha):
+            return None
+        try:
+            commit = self.request(
+                "GET", f"/repos/{full_name}/commits/{sha}?per_page={COMMIT_FILES_PAGE_SIZE}"
+            )
+        except (HTTPError, RuntimeError):
+            return None
+        if not isinstance(commit, dict) or commit.get("sha") != sha:
+            return None
+        files = commit.get("files")
+        # A full page cannot establish that we saw every changed path.
+        return (
+            commit if isinstance(files, list) and 0 < len(files) < COMMIT_FILES_PAGE_SIZE else None
         )
 
     def protect_main(self, full_name: str) -> dict[str, Any]:

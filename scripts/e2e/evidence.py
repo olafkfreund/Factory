@@ -45,6 +45,8 @@ STAGE_FIELDS = {
     "cost_reconciled",
     "correlation_key",
     "reviewed_head",
+    "qa_reviewed_sha",
+    "writeback_verified",
     "tf_receipts",
     "missing_receipts",
     "receipt_scope_errors",
