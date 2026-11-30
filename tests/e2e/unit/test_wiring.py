@@ -7,7 +7,9 @@ import shutil
 import socket
 import subprocess
 from collections.abc import Callable
+from contextlib import nullcontext
 from email.message import Message
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -104,6 +106,52 @@ def test_service_reads_key_at_each_call_without_printing_it(
     assert seen == ["Bearer secret-one"] * 2 + ["Bearer secret-two"] * 2
     captured = capsys.readouterr()
     assert "secret-" not in captured.out + captured.err
+
+
+@pytest.mark.parametrize(
+    ("service", "method", "statuses"),
+    [
+        ("cfactory", "GET", [502, 503, 200]),
+        ("cfactory", "GET", [502, 503, 504]),
+        ("cfactory", "GET", [401]),
+        ("cfactory", "GET", [404]),
+        ("aifactory", "GET", [502]),
+        ("cfactory", "POST", [502]),
+    ],
+)
+def test_cfactory_retries_only_transient_reads(tmp_path, monkeypatch, service, method, statuses):
+    key = tmp_path / "key"
+    key.write_text("test-token")
+    sleeps = []
+    requests = []
+    codes = iter(statuses)
+
+    def open_request(request, **_kwargs):
+        requests.append(request.get_method())
+        code = next(codes)
+        if code == 200:
+            response = SimpleNamespace(status=200, read=lambda: b'{"items":[]}')
+            return nullcontext(response)
+        raise HTTPError(request.full_url, code, "upstream read", Message(), BytesIO())
+
+    factory_http = services.HttpClient
+    monkeypatch.setattr(
+        services, "HttpClient", lambda **kw: factory_http(**kw, _sleep=sleeps.append)
+    )
+    monkeypatch.setattr(
+        factory_http, "_no_redirect_opener", lambda _: SimpleNamespace(open=open_request)
+    )
+    client = services.Services({service: key})
+    if statuses[-1] == 200:
+        assert client._request(service, method, "/api/workitems") == {"items": []}
+    elif statuses[-1] == 404:
+        assert client._request(service, method, "/api/workitems") is None
+    else:
+        with pytest.raises(RuntimeError, match=f"{service} HTTP {statuses[-1]}"):
+            client._request(service, method, "/api/workitems")
+    attempts = len(statuses)
+    assert requests == [method] * attempts
+    assert sleeps == list(range(1, attempts))
 
 
 def test_unknown_mutation_route_never_sends_request(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -107,8 +107,13 @@ class Services:
                 raise RuntimeError(f"{service} key is empty")
             return {"Authorization": f"Bearer {token}"}
 
+        retry_read = service == "cfactory" and method == "GET"
         client = HttpClient(
-            base_url=HOSTS[service], auth=auth, follow_redirects=False, max_attempts=1
+            base_url=HOSTS[service],
+            auth=auth,
+            follow_redirects=False,
+            max_attempts=3 if retry_read else 1,
+            backoff_seconds=1,
         )
         response = client.request(method, path, body)
         if response.status == HTTPStatus.NOT_FOUND and method == "GET":
