@@ -10,6 +10,37 @@ from scripts.e2e.guard import Guard
 
 STOP_TIMEOUT = 60
 TERMINAL_STOPS = {"cancelled", "stopped"}
+TF_TERMINAL = TERMINAL_STOPS | {
+    "completed",
+    "done",
+    "failed",
+    "triaged",
+    "triaged_empty",
+    "triager_failed",
+    "planner_failed",
+    "gen_functional_failed",
+    "gen_quality_failed",
+    "gen_visual_failed",
+    "executor_failed",
+    "evaluator_failed",
+}
+Resource = tuple[str, str, str]
+
+
+class CumulativeUsage:
+    """Keep the highest observed cumulative subtotal per producer."""
+
+    def __init__(self) -> None:
+        self.costs: dict[str, float] = {}
+
+    def observe(self, costs: dict[str, float]) -> None:
+        for source, cost in costs.items():
+            if type(cost) in {float, int} and math.isfinite(cost) and cost >= 0:
+                self.costs[source] = max(self.costs.get(source, 0), cost)
+
+    @property
+    def total(self) -> float:
+        return sum(self.costs.values())
 
 
 class StopUnconfirmedError(Exception):
@@ -59,7 +90,9 @@ class Budget:
         timeout: float = STOP_TIMEOUT,
         now: Callable[[], float] = time.monotonic,
         wait: Callable[[float], None] = time.sleep,
+        terminal: set[str] | None = None,
     ) -> None:
+        terminal = TERMINAL_STOPS if terminal is None else terminal
         service, kind, identity = (
             task_id if isinstance(task_id, tuple) else ("aifactory", "task", task_id)
         )
@@ -69,16 +102,22 @@ class Budget:
                 return stop(identity)
             except RuntimeError as exc:
                 # A finished task has nothing to stop; AIF's 404 hid the real timeout (#3882).
-                finished = status(identity).get("status") in TERMINAL_STOPS
+                finished = status(identity).get("status") in terminal
                 if str(exc).endswith("HTTP 404") and finished:
                     return None
                 raise
 
         try:
-            self.guard.mutate(service, kind, identity, stop_once)
+            if terminal is not TERMINAL_STOPS:
+                self.guard.check(service, kind, identity)
+                if status(identity).get("status") in terminal:
+                    return
+            stopped = self.guard.mutate(service, kind, identity, stop_once)
+            if service == "tfactory" and stopped == {"confirmed_local_stop": True}:
+                return
             deadline = now() + timeout
             while True:
-                if status(identity).get("status") in TERMINAL_STOPS:
+                if status(identity).get("status") in terminal:
                     return
                 if now() >= deadline:
                     raise StopUnconfirmedError("remote stop unconfirmed; lane blocked")

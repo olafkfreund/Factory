@@ -7,24 +7,24 @@ import sys
 import tempfile
 import time
 from datetime import UTC, datetime
-from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.e2e import acceptance
 from scripts.e2e.cleanup import LiveDelete, sweep
 from scripts.e2e.config import CAMPAIGN_CAP_USD, HOSTS
-from scripts.e2e.cost import Budget
+from scripts.e2e.cost import TF_TERMINAL, Budget
 from scripts.e2e.evidence import redact, safe_fields
 from scripts.e2e.github import GitHub, is_commit_sha
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import STAGES, Journey
 from scripts.e2e.probes import matches
 from scripts.e2e.registry import Registry
-from scripts.e2e.report import summarize
-from scripts.e2e.services import Services
-from scripts.e2e.stages import LiveOperations, build
+from scripts.e2e.report import pilot_summary, summarize
+from scripts.e2e.services import Services, aif_usage_observed, matches_task
+from scripts.e2e.stages import LiveOperations, build, p1_writeback_matches
 
 SKIPPED_PROBES = {
     "c": {"status": "skipped", "reason": "tampered ingest is disabled in the live mvr slice"},
@@ -59,7 +59,7 @@ ALIASES = {
 }
 
 # Packed verify status.json terminal states and the legacy completion states.
-TF_TERMINAL = {
+TF_RECEIPT_TERMINAL = {
     "triaged",
     "triaged_empty",
     "triager_failed",
@@ -163,62 +163,6 @@ def s3_models(usage: dict[str, Any], head_sha: str) -> dict[str, Any]:
     }
 
 
-def _p1_test_paths(paths: object) -> set[str] | None:
-    if not isinstance(paths, list) or not paths:
-        return None
-    valid = set()
-    for path in paths:
-        if (
-            not isinstance(path, str)
-            or not path.startswith("tests/")
-            or "\\" in path
-            or "\0" in path
-            or {"", ".", ".."}.intersection(path.split("/"))
-            or path in valid
-        ):
-            return None
-        filename = path.rsplit("/", 1)[-1]
-        if not (fnmatchcase(filename, "test_*.py") or fnmatchcase(filename, "*_test.py")):
-            return None
-        valid.add(path)
-    return valid
-
-
-def _p1_writeback_matches(
-    github: GitHub, full_name: str, source: str, head: str, status: object
-) -> bool:
-    if not isinstance(status, dict) or status.get("status") != "triaged":
-        return False
-    writer = status.get("git_writer")
-    if not (
-        isinstance(writer, dict)
-        and writer.get("ok") is True
-        and writer.get("skipped") is False
-        and writer.get("dry_run") is False
-        and writer.get("commit_sha") == head
-    ):
-        return False
-    paths = _p1_test_paths(writer.get("committed_paths"))
-    if paths is None:
-        return False
-
-    commit = github.read_commit(full_name, head)
-    if commit is None:
-        return False
-    parents = commit.get("parents")
-    if not (
-        isinstance(parents, list)
-        and len(parents) == 1
-        and isinstance(parents[0], dict)
-        and parents[0].get("sha") == source
-    ):
-        return False
-    files = commit["files"]
-    return all(isinstance(row, dict) and row.get("status") == "added" for row in files) and (
-        _p1_test_paths([row.get("filename") for row in files]) == paths
-    )
-
-
 def p1_sources(
     services: Services,
     github: GitHub,
@@ -285,7 +229,7 @@ def p1_sources(
                 and (
                     github.is_ancestor(full_name, sha, head)
                     if head == reviewed
-                    else _p1_writeback_matches(
+                    else p1_writeback_matches(
                         github, full_name, sha, head, detail.get("status_json")
                     )
                 )
@@ -318,7 +262,7 @@ def tf_receipts(
             or event.get("service") != "tfactory"
             or event.get("correlation_key") != key
             or event.get("project_id") not in {None, sources[matched_role]["project_id"]}
-            or event.get("status") not in TF_TERMINAL
+            or event.get("status") not in TF_RECEIPT_TERMINAL
             or event.get("phase") in {"worker", "worker_progress", "progress"}
             or event.get("worker") is not None
             or not event.get("id")
@@ -364,8 +308,13 @@ def measured(usage: object) -> tuple[int, float] | None:
     return None
 
 
-def observe_p1_x(
-    services: Services, github: GitHub, guard: Guard, scope: dict[str, Any]
+def observe_p1_x(  # noqa: PLR0912, PLR0915
+    services: Services,
+    github: GitHub,
+    guard: Guard,
+    scope: dict[str, Any],
+    *,
+    pilot: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     key = str(scope.get("correlation_key") or "")
     task_id = scope.get("task_id")
@@ -376,7 +325,10 @@ def observe_p1_x(
     sources, invalid = p1_sources(services, github, guard, scope, qa)
     workitem: dict[str, Any] = {}
     receipts: dict[str, dict[str, Any]] = {}
+    poll = scope.get("budget_poll")
     while key and time.monotonic() < scope["deadline"]:
+        if poll is not None:
+            poll()
         snapshot = services.workitem(key) or {}
         if time.monotonic() >= scope["deadline"]:
             break
@@ -387,6 +339,9 @@ def observe_p1_x(
         remaining = scope["deadline"] - time.monotonic()
         if remaining > 0:
             time.sleep(min(1, remaining))
+
+    if pilot is not None and workitem:
+        pilot["workitem_reconciled"] = workitem
 
     missing = [role for role in ("pre_merge", "post_merge") if role not in receipts]
     mismatches = []
@@ -473,6 +428,12 @@ def observe_p1_x(
 
 
 def selected(journeys: list[str], slice_name: str | None) -> list[Journey]:
+    if slice_name == "acceptance-pilot":
+        return [
+            Journey(project, "cli", "Claude", 1, arm=arm)
+            for project in ("P1", "P5")
+            for arm in ("current", "pilot")
+        ]
     if slice_name == "mvr":
         return [
             *(
@@ -509,15 +470,313 @@ def planned_calls(journey: Journey) -> list[str]:
         if journey.project == "P1"
         else "read CFactory card timeline",
     }
-    return [
-        f"{journey.project} {journey.surface} #{journey.repeat}: {stage} {descriptions[stage]}"
-        for stage in STAGES
+    if journey.arm == "pilot":
+        descriptions["S2"] = "freeze independent acceptance design, then " + descriptions["S2"]
+        descriptions["S5"] += ", then frozen acceptance suite"
+    label = f"{journey.project} {journey.surface} #{journey.repeat}"
+    if journey.arm:
+        label += f" [{journey.arm}]"
+    return [f"{label}: {stage} {descriptions[stage]}" for stage in STAGES]
+
+
+def normal_traceability(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep TFactory's derived criterion IDs distinct from the frozen spec IDs."""
+    result = []
+    for row in rows:
+        if not isinstance(row.get("ac_id"), str) or not row["ac_id"].startswith("AC#"):
+            continue
+        tests = [
+            test["test_id"]
+            for test in (row.get("tests") or [])
+            if isinstance(test, dict) and isinstance(test.get("test_id"), str)
+        ]
+        passed = row.get("status") == "verified" and bool(tests)
+        result.append(
+            {
+                "ac_id": row["ac_id"],
+                "ac_text": row.get("text"),
+                "tests": tests,
+                "status": "passed" if passed else "not_run",
+                **(
+                    {}
+                    if passed
+                    else {"reason": "ordinary TFactory evidence did not verify the criterion"}
+                ),
+            }
+        )
+    return result
+
+
+def pilot_fields(  # noqa: PLR0912, PLR0915
+    operations: LiveOperations,
+    result: dict[str, Any],
+    pins: dict[str, str],
+    elapsed: float,
+    name: str,
+) -> dict[str, Any]:
+    data = operations.pilot
+    stages = result.get("stage_results") or {}
+    design = data.get("design") or {}
+    dispatch = data.get("dispatch") or {}
+    verification = data.get("verification") or {}
+    fixture = data.get("fixture") or {}
+    artifacts = fixture.get("artifact_digests") or {}
+    finding = data.get("contradiction")
+    stop = result.get("stop_stage")
+    aif = data.get("aif_usage") or {}
+    key = operations._correlation_key
+    item = data.get("workitem_reconciled") or data.get("workitem_observed") or {}
+    observed = {}
+    terminal = {}
+    service_status = {
+        "pfactory": {"emitted", "rejected", "discarded"},
+        "aifactory": {"completed", "done", "failed", "cancelled", "stopped", "needs_you"},
+        "tfactory": TF_TERMINAL,
+    }
+    expected_ids = {
+        "pfactory": {data.get("session_id")},
+        "aifactory": {operations._task_id},
+        "tfactory": operations._registered_tf,
+    }
+    role_models = {}
+    for service, statuses in service_status.items():
+        events = [
+            event
+            for event in item.get("timeline", [])
+            if key
+            and item.get("correlation_key") == key
+            and event.get("correlation_key") == key
+            and event.get("service") == service
+            and event.get("status") in statuses
+            and any(
+                matches_task(event.get("task_id"), identity, service)
+                for identity in expected_ids[service]
+                if identity
+            )
+        ]
+        unrun = (stop == "S2" and service != "pfactory") or (stop == "S3" and service == "tfactory")
+        if unrun or (stop == "S2" and not key):
+            terminal[service] = {"status": "unrun"}
+        else:
+            terminal[service] = bool(events)
+            if service == "tfactory":
+                for scope, identity in (
+                    ("handoff", data.get("handoff_spec")),
+                    ("post_merge", data.get("post_merge_spec")),
+                ):
+                    terminal[f"tfactory_{scope}"] = bool(identity) and any(
+                        matches_task(event.get("task_id"), identity, service) for event in events
+                    )
+        usage = operations.observed_usage(item, service, expected_ids[service])
+        amount = usage.get("cost_usd")
+        tokens = usage.get("total_tokens")
+        if service == "tfactory" and operations.journey.project == "P1":
+            x_stage = stages.get("X") or {}
+            receipts = x_stage.get("tf_receipts") or {}
+            if x_stage.get("cost_reconciled") is True and receipts.keys() == {
+                "pre_merge",
+                "post_merge",
+            }:
+                amounts = [row["receipt_cost_usd"] for row in receipts.values()]
+                receipt_tokens = [row["receipt_tokens"] for row in receipts.values()]
+                if all(value is not None for value in (*amounts, *receipt_tokens)):
+                    amount, tokens = sum(amounts), sum(receipt_tokens)
+        if service == "aifactory" and aif_usage_observed(aif):
+            amount = aif["totalCostUsd"]
+            tokens = aif.get("totalTokens")
+        if service == "pfactory":
+            pf_usage = data.get("pf_usage") or {}
+            pf_cost = pf_usage.get("cost_usd")
+            if type(pf_cost) in {float, int} and 0 <= pf_cost < float("inf"):
+                amount = max(amount or 0, pf_cost)
+            counts = (pf_usage.get("input_tokens"), pf_usage.get("output_tokens"))
+            if all(type(count) is int and count >= 0 for count in counts):
+                tokens = sum(counts)
+        observed[service] = {
+            "status": "unrun" if unrun else ("known" if amount is not None else "missing"),
+            "cost_usd": amount,
+            "tokens": tokens,
+        }
+        receipt = (events[-1].get("usage") or {}) if events else {}
+        if not receipt and service == "pfactory":
+            receipt = data.get("pf_usage") or {}
+        role_models[service] = (
+            {
+                "status": "executed",
+                "provider": receipt.get("provider"),
+                "model": receipt.get("model"),
+            }
+            if receipt.get("model")
+            else ("unrun" if unrun else "unknown")
+        )
+    qa = (aif.get("qaEvidence") or {}).get("reviewer") or {}
+    role_models["reviewer"] = (
+        {"status": "executed", "provider": qa.get("provider"), "model": canonical(qa["model"])}
+        if qa.get("model")
+        else ("unrun" if stop == "S2" else "unknown")
+    )
+    coder = (stages.get("S3") or {}).get("coder_model")
+    if not coder and stop == "S3":
+        reported = {
+            model
+            for phase in ("coding", "qa_fixer")
+            for model in (aif.get("phaseModels") or {}).get(phase, [])
+        }
+        coder = canonical(reported.pop()) if len(reported) == 1 else None
+    provider = None
+    if coder:
+        providers = aif.get("byProvider") or aif.get("by_provider") or {}
+        if len(providers) == 1:
+            provider = next(iter(providers))
+    role_models["coder"] = (
+        {"status": "executed", "provider": provider, "model": coder}
+        if coder
+        else ("unrun" if stop == "S2" else "unknown")
+    )
+    design_usage = design.get("usage") or {}
+    if operations.journey.arm == "pilot":
+        cost = design_usage.get("cost_usd")
+        observed["design"] = {
+            "status": "unrun"
+            if design.get("status") == "not_run"
+            else ("known" if cost is not None else "missing"),
+            "cost_usd": cost,
+            "tokens": design_usage.get("total_tokens"),
+        }
+    trace = verification.get("traceability") or [
+        {
+            "ac_id": row["ac_id"],
+            "tests": row["tests"],
+            "val_level": "VAL-0",
+            "status": "not_run",
+            "reason": row["reason"] or "candidate verification did not run",
+        }
+        for row in design.get("criteria", [])
     ]
+    if operations.journey.arm == "current":
+        trace = data.get("normal_traceability") or []
+    if operations.journey.arm == "pilot" and not verification:
+        reason = "confirmed P5 contradiction" if stop else "journey did not reach verification"
+        verification = {"status": "not_run", "reason": reason}
+        if not trace and fixture:
+            trace = [
+                {
+                    "ac_id": f"AC-{index}",
+                    "ac_text": text,
+                    "tests": [],
+                    "val_level": "VAL-0",
+                    "status": "not_run",
+                    "reason": reason,
+                }
+                for index, text in enumerate(
+                    acceptance.criteria_in(operations._design_inputs["spec_text"]), 1
+                )
+            ]
+    pilot = {
+        "arm": operations.journey.arm,
+        "work_item": key or name,
+        "pins": {
+            **pins,
+            "base_tree": fixture.get("base_tree"),
+            "spec_digest": artifacts.get("spec"),
+            "artifacts_digest": acceptance.digest(json.dumps(artifacts, sort_keys=True).encode())
+            if artifacts
+            else None,
+            "profile_digest": fixture.get("execution_profile_digest"),
+            "design_base_sha": design.get("base_sha"),
+            "bundle_digest": design.get("bundle_digest"),
+            "merge_sha": dispatch.get("merge_sha"),
+            "tested_sha": verification.get("tested_sha"),
+        },
+        "runtime_roles": role_models,
+        "usage": observed,
+        "terminal_event": terminal,
+        "elapsed_seconds": elapsed,
+        "design_elapsed_seconds": design.get("wall_seconds", design.get("elapsed_seconds")),
+        "followup_elapsed_seconds": verification.get("elapsed_seconds"),
+        "design_cost_usd": design_usage.get("cost_usd"),
+        "followup_cost_usd": 0 if verification.get("status") == "completed" else None,
+        "traceability": trace,
+        "stop_stage": stop,
+        "stop_reason": finding.get("reason") if stop else None,
+        "contradiction": finding,
+        "handbacks": sum(
+            event.get("status") == "handback"
+            for event in item.get("timeline", [])
+            if event.get("correlation_key") == key
+            and event.get("service") == "tfactory"
+            and any(
+                matches_task(event.get("task_id"), identity, "tfactory")
+                for identity in operations._registered_tf
+            )
+        ),
+        "hidden_green": data.get("hidden_green"),
+        "accepted_build": (
+            operations.journey.project == "P1"
+            and bool((stages.get("S4") or {}).get("merged_by_service"))
+            and bool((stages.get("S5") or {}).get("hidden_green"))
+            and (stages.get("S5") or {}).get("validated") is not False
+        ),
+        "infra_failure": result["status"] != "passed"
+        and (result.get("failure") != "AssertionError" or result.get("stop_unconfirmed") is True),
+        "actionable_findings": [
+            {
+                "criterion_id": row["ac_id"],
+                "stage": "S5",
+                "reason": row.get("reason"),
+                "kind": "independent_test_failure",
+            }
+            for row in trace
+            if row["status"] == "failed"
+        ],
+    }
+    # Only bindings and validated runner metadata enter the evidence writer.
+    return {
+        "pilot": pilot,
+        "acceptance_binding": {
+            "approved_artifact_digests": artifacts,
+            "base_sha": fixture.get("base_sha"),
+            "design": design,
+            "dispatch": dispatch,
+            "verification": {**verification, "traceability": trace},
+            "controls": data.get("controls"),
+            "no_merge": data.get("no_merge"),
+        },
+    }
 
 
-def run_live(  # noqa: PLR0915
-    runs: list[Journey], campaign: str, evidence_root: Path, cap_usd: float = CAMPAIGN_CAP_USD
+def run_live(  # noqa: PLR0912, PLR0913, PLR0915
+    runs: list[Journey],
+    campaign: str,
+    evidence_root: Path,
+    cap_usd: float = CAMPAIGN_CAP_USD,
+    *,
+    designer_checkout: Path | None = None,
+    designer_python: Path | None = None,
 ) -> list[dict[str, Any]]:
+    pilot = any(journey.arm for journey in runs)
+    if not math.isfinite(cap_usd) or cap_usd <= 0:
+        raise ValueError("campaign cap must be finite and positive")
+    pins = {}
+    fixture_pairs: dict[str, Any] = {}
+    designer = None
+    if pilot:
+        if runs != selected([], "acceptance-pilot") or cap_usd > CAMPAIGN_CAP_USD:
+            raise ValueError("acceptance pilot requires its four journeys and at most $60")
+        if designer_checkout is None or designer_python is None:
+            raise ValueError("pinned designer checkout and interpreter are required")
+        checkout = designer_checkout.resolve(strict=True)
+        # Keep the venv launcher path: resolving its symlink would bypass the backend environment.
+        interpreter = designer_python.absolute()
+        if not interpreter.is_file():
+            raise ValueError("pinned designer interpreter unavailable")
+        pins = {
+            "harness_revision": acceptance.clean_revision(Path(__file__).resolve().parents[2]),
+            "designer_revision": acceptance.clean_revision(checkout),
+        }
+        if not (checkout / "apps" / "backend" / "agents" / "acceptance_design.py").is_file():
+            raise ValueError("pinned TFactory checkout has no acceptance designer")
+        designer = acceptance.Design(checkout, interpreter, pins["designer_revision"])
     registry = Registry(campaign, evidence_root)
     github = GitHub()
     services = Services(registry=registry)
@@ -534,12 +793,53 @@ def run_live(  # noqa: PLR0915
     rows = []
     day = datetime.now(UTC).strftime("%Y%m%d")
     for journey in runs:
+        if pilot and budget.blocked:
+            rows.append(
+                {
+                    "project": journey.project,
+                    "surface": journey.surface,
+                    "model": journey.model,
+                    "repeat": journey.repeat,
+                    "status": "not_run",
+                    "failure_detail": "previous journey stop unconfirmed",
+                    "pilot": {"arm": journey.arm, "pins": pins, "infra_failure": True},
+                }
+            )
+            continue
         name = f"e2e-{day}-{journey.project}-{time.time_ns()}"
         with tempfile.TemporaryDirectory(prefix="factory-e2e-work-") as temp:
             operations = LiveOperations(journey, guard, services, github, Path(temp) / name)
+            if pilot:
+                operations.designer = designer
+                operations.fixture_pairs = fixture_pairs
+            started = time.monotonic()
             stages = build(journey, guard, operations, name)
 
-            def readback(  # noqa: PLR0911
+            def p5_stop(
+                stage: str,
+                row: dict[str, Any],
+                operations: LiveOperations = operations,
+                name: str = name,
+            ) -> dict[str, Any]:
+                finding = services.contradiction(stage, row)
+                if finding is None:
+                    return {}
+                pulls = github.pull_requests(f"olafkfreund/{name}")
+                # GitHub list rows do not reliably expose merged; read each PR independently.
+                merged = any(
+                    github.request(
+                        "GET", f"/repos/olafkfreund/{name}/pulls/{int(pr['number'])}"
+                    ).get("merged")
+                    is not False
+                    for pr in pulls
+                )
+                operations.pilot["contradiction"] = finding
+                operations.pilot["no_merge"] = not merged
+                if stage == "S2" and not operations._task_id and not operations._correlation_key:
+                    operations._dispatch_pending = False
+                return {"contradiction": finding, "no_merge": not merged}
+
+            def readback(  # noqa: PLR0911, PLR0912, PLR0915
                 stage: str,
                 surface: dict[str, Any],
                 operations: LiveOperations = operations,
@@ -566,8 +866,12 @@ def run_live(  # noqa: PLR0915
                         "cards": 1,
                     }
                 if stage == "S2":
-                    session = services.read_resource(
-                        "pfactory", "session", str(surface.get("session_id", ""))
+                    session = (
+                        services.read_resource(
+                            "pfactory", "session", str(surface.get("session_id", ""))
+                        )
+                        if surface.get("session_id") or not pilot
+                        else None
                     )
                     task = (
                         services.read_resource("aifactory", "task", str(surface.get("task_id", "")))
@@ -576,8 +880,23 @@ def run_live(  # noqa: PLR0915
                     )
                     review = (session or {}).get("review") or {}
                     findings = review.get("findings") or []
+                    confirmed = {}
+                    if pilot:
+                        operations.pilot["session_id"] = (session or {}).get("id")
+                        operations.pilot["pf_usage"] = (session or {}).get("usage")
+                        if (
+                            project == "P5"
+                            and session
+                            and not task
+                            and not surface.get("task_id")
+                            and services.contradiction("S2", session)
+                        ):
+                            guard.check("pfactory", "session", str(session["id"]))
+                            if not services.task_ids(operations.projects["aifactory"], strict=True):
+                                confirmed = p5_stop("S2", session)
                     return {
                         **surface,
+                        **confirmed,
                         "ingested": bool(session),
                         "approved": bool(session and session.get("status") == "emitted"),
                         "emitted": bool(session and session.get("status") == "emitted"),
@@ -596,6 +915,16 @@ def run_live(  # noqa: PLR0915
                     task = services.read_resource("aifactory", "task", task_id) or {}
                     if task.get("id") != task_id:
                         raise RuntimeError("AIF task read-back mismatch")
+                    if pilot and project == "P5" and surface.get("status") == "needs_you":
+                        guard.check("aifactory", "task", task_id)
+                        execution = services.task_status(task_id)
+                        confirmed = (
+                            p5_stop("S3", task)
+                            if execution.get("is_running") is False
+                            and execution.get("queued") is False
+                            else {}
+                        )
+                        return {**surface, "needs_you": True, **confirmed}
                     usage = services.usage(task_id)
                     pr = github.pull_request(f"olafkfreund/{name}")
                     files = github.pull_files(f"olafkfreund/{name}", pr["number"])
@@ -634,6 +963,8 @@ def run_live(  # noqa: PLR0915
                         and row.get("conclusion") == "success"
                         and row.get("head_sha") == sha
                     ]
+                    if pilot and pr.get("merged") and sha == surface.get("merge_commit_sha"):
+                        operations.bind_merge(str(sha))
                     return {
                         **surface,
                         "merged_by_service": bool(
@@ -652,6 +983,14 @@ def run_live(  # noqa: PLR0915
                     verdict = services.verdict(str(surface["spec_id"]))
                     if verdict is None:
                         raise RuntimeError("TF verdict read-back unavailable")
+                    if (
+                        pilot
+                        and operations.journey.arm == "current"
+                        and verdict["verdict_sha"] == surface.get("merge_sha")
+                    ):
+                        operations.pilot["normal_traceability"] = normal_traceability(
+                            services.acceptance_fidelity(str(surface["spec_id"]))
+                        )
                     if project == "P1":
                         return {
                             **surface,
@@ -675,7 +1014,15 @@ def run_live(  # noqa: PLR0915
                 if stage == "X":
                     key = str(surface.get("correlation_key") or "")
                     proof = (
-                        observe_p1_x(services, github, guard, surface) if project == "P1" else None
+                        observe_p1_x(
+                            services,
+                            github,
+                            guard,
+                            surface,
+                            pilot=operations.pilot if pilot else None,
+                        )
+                        if project == "P1"
+                        else None
                     )
                     observed = services.timeline(key) if key else None
                     events = (observed or {}).get("events", [])
@@ -692,6 +1039,8 @@ def run_live(  # noqa: PLR0915
                     if proof is not None:
                         return {**common, **proof}
                     workitem = services.workitem(key)
+                    if pilot and workitem and workitem.get("correlation_key") == key:
+                        operations.pilot["workitem_observed"] = workitem
                     slices = [
                         (workitem or {}).get(service, {}).get("usage") or {}
                         for service in ("pfactory", "aifactory", "tfactory")
@@ -731,6 +1080,14 @@ def run_live(  # noqa: PLR0915
                     readback=readback,
                     usage=services.usage,
                     remote=(services.stop, services.stop_status),
+                    **(
+                        {
+                            "monitor": operations.monitor,
+                            "tf_remote": (operations.tf_stop, operations.tf_stop_status),
+                        }
+                        if pilot
+                        else {}
+                    ),
                 )
                 result["status"] = "passed"
             except Exception as exc:  # noqa: BLE001
@@ -749,11 +1106,17 @@ def run_live(  # noqa: PLR0915
                     "stage_results": getattr(exc, "e2e_stage_results", None),
                     "cost_usd": getattr(exc, "e2e_cost_usd", None),
                 }
-                if operations.hidden_skip_reason:
+                if operations.hidden_skip_reason and not pilot:
                     result["status"] = "skipped"
                     result["stage_results"] = {
                         "S5": {"status": "skipped", "reason": operations.hidden_skip_reason}
                     }
+            if pilot:
+                if name in budget.blocked:
+                    result["stop_unconfirmed"] = True
+                result.update(
+                    pilot_fields(operations, result, pins, time.monotonic() - started, name)
+                )
             result["probes"] = {key: dict(value) for key, value in SKIPPED_PROBES.items()}
             for key, outcome in operations.probes.items():
                 result["probes"][key] = {
@@ -764,17 +1127,19 @@ def run_live(  # noqa: PLR0915
     return rows
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     parser = argparse.ArgumentParser()
     parser.add_argument("command", nargs="?", choices=["sweep"])
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--journey", action="append", default=[])
-    choice.add_argument("--slice", choices=["mvr"])
+    choice.add_argument("--slice", choices=["mvr", "acceptance-pilot"])
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--live", action="store_true")
     parser.add_argument("--cap-usd", type=float, default=CAMPAIGN_CAP_USD)
     parser.add_argument("--cap-test", action="store_true")
+    parser.add_argument("--designer-checkout", type=Path)
+    parser.add_argument("--designer-python", type=Path)
     parser.add_argument("--campaign", default=datetime.now(UTC).strftime("e2e-campaign-%Y-%m-%d"))
     parser.add_argument("--evidence-root", type=Path, default=Path("evidence"))
     args = parser.parse_args(argv)
@@ -797,13 +1162,30 @@ def main(argv: list[str] | None = None) -> int:
         runs = selected(args.journey, args.slice)
     except ValueError as exc:
         parser.error(str(exc))
+    pilot = args.slice == "acceptance-pilot"
+    if pilot:
+        if args.cap_test or args.cap_usd > CAMPAIGN_CAP_USD:
+            parser.error("acceptance pilot requires its four journeys and at most $60")
+        if args.live and not (args.designer_checkout and args.designer_python):
+            parser.error("live acceptance pilot requires --designer-checkout and --designer-python")
     if args.cap_test:
         if not args.live:
             parser.error("--cap-test requires --live")
         runs = [Journey("P1", "cli", "Claude", 1)]
     if args.live:
         live_rows = run_live(
-            runs, args.campaign, args.evidence_root, 0.01 if args.cap_test else args.cap_usd
+            runs,
+            args.campaign,
+            args.evidence_root,
+            0.01 if args.cap_test else args.cap_usd,
+            **(
+                {
+                    "designer_checkout": args.designer_checkout,
+                    "designer_python": args.designer_python,
+                }
+                if pilot
+                else {}
+            ),
         )
         path = args.evidence_root / args.campaign / "run.meta.json"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -822,15 +1204,20 @@ def main(argv: list[str] | None = None) -> int:
                     "stage_results",
                     "probes",
                     "expected_stop",
+                    "pilot",
+                    "acceptance_binding",
+                    "stop_unconfirmed",
                 },
             )
             for row in live_rows
         ]
         path.write_text(json.dumps({"journeys": evidence, "hosts": HOSTS}, sort_keys=True) + "\n")
-        print(json.dumps(summarize(live_rows), indent=2))  # noqa: T201
+        print(json.dumps(pilot_summary(live_rows) if pilot else summarize(live_rows), indent=2))  # noqa: T201
         expected = "cap_confirmed" if args.cap_test else "passed"
         return 0 if all(row["status"] == expected for row in live_rows) else 1
     rows: list[dict[str, Any]] = []
+    if pilot:
+        print(f"Acceptance pilot allocation: ${args.cap_usd:g} across {len(runs)} journeys")  # noqa: T201
     for run in runs:
         for call in planned_calls(run):
             print(call)  # noqa: T201
@@ -842,8 +1229,9 @@ def main(argv: list[str] | None = None) -> int:
                     "model": run.model,
                     "repeat": run.repeat,
                     "status": "planned",
+                    **({"pilot": {"arm": run.arm}} if pilot else {}),
                 },
-                {"project", "surface", "model", "repeat", "status"},
+                {"project", "surface", "model", "repeat", "status", "pilot"},
             )
         )
     path = args.evidence_root / args.campaign / "run.meta.json"

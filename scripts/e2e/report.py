@@ -1,12 +1,36 @@
 """Campaign report over benchmark meta records with hidden-suite outcomes."""
 
 import json
+import math
 import statistics
 from pathlib import Path
 from typing import Any, cast
 
 from scripts.benchmarks.report import load_file, to_run
 from scripts.e2e.evidence import safe_fields
+
+REQUIRED_PINS = (
+    "harness_revision",
+    "designer_revision",
+    "base_tree",
+    "spec_digest",
+    "artifacts_digest",
+    "profile_digest",
+)
+PILOT_RECORD_FIELDS = {
+    "instance_id",
+    "project",
+    "surface",
+    "model",
+    "repeat",
+    "status",
+    "failure",
+    "failure_stage",
+    "stage_results",
+    "cost_usd",
+    "hidden_green",
+    "pilot",
+}
 
 GAPS = (
     "Surface and model are not crossed on one fixture",
@@ -69,6 +93,305 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             for row in records
         ],
         "known_gaps": GAPS,
+    }
+
+
+def _num_or_none(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if math.isfinite(value) and value >= 0 else None
+
+
+def _normalize_role(entry: object) -> tuple[str, str | None, str | None]:
+    if isinstance(entry, dict):
+        provider = entry.get("provider")
+        model = entry.get("model")
+        status = str(entry.get("status") or ("executed" if provider or model else "unknown"))
+        return status, str(provider) if provider else None, str(model) if model else None
+    if isinstance(entry, str):
+        if entry in {"unrun", "unknown"}:
+            return entry, None, None
+        if "/" in entry:
+            provider, model = entry.split("/", 1)
+            return "executed", provider or None, model or None
+        return "executed", None, entry or None
+    return "unknown", None, None
+
+
+def _summarize_usage(
+    usage: dict[str, Any],
+) -> tuple[dict[str, float], list[str], list[str]]:
+    known: dict[str, float] = {}
+    missing: list[str] = []
+    unrun: list[str] = []
+    for producer, entry in sorted(usage.items()):
+        if not isinstance(entry, dict):
+            missing.append(producer)
+            continue
+        status = entry.get("status")
+        cost = _num_or_none(entry.get("cost_usd"))
+        if status == "unrun":
+            unrun.append(producer)
+        elif status != "known" or cost is None:
+            missing.append(producer)
+        else:
+            known[producer] = cost
+    return known, missing, unrun
+
+
+def _summarize_terminal_events(terminal_event: object) -> tuple[bool, list[str]]:
+    if isinstance(terminal_event, bool):
+        return terminal_event, [] if terminal_event else ["terminal_event"]
+    if isinstance(terminal_event, dict) and terminal_event:
+        missing = [
+            key
+            for key, val in sorted(terminal_event.items())
+            if not (
+                val is True
+                or (
+                    isinstance(val, dict)
+                    and (val.get("present") is True or val.get("status") == "unrun")
+                )
+            )
+        ]
+        return not missing, missing
+    return False, ["terminal_event"]
+
+
+def _as_dict(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _summarize_arm(row: dict[str, Any]) -> dict[str, Any]:
+    pilot = _as_dict(row.get("pilot"))
+    usage = _as_dict(pilot.get("usage"))
+    known_cost, missing_usage, unrun_usage = _summarize_usage(usage)
+    te_present, missing_te = _summarize_terminal_events(pilot.get("terminal_event"))
+    elapsed_raw = pilot.get("elapsed_seconds")
+    elapsed_total = (
+        _num_or_none(elapsed_raw.get("total"))
+        if isinstance(elapsed_raw, dict)
+        else _num_or_none(elapsed_raw)
+    )
+    design_elapsed = _num_or_none(
+        pilot.get("design_elapsed_seconds")
+        or (elapsed_raw.get("design") if isinstance(elapsed_raw, dict) else None)
+    )
+    followup_elapsed = _num_or_none(
+        pilot.get("followup_elapsed_seconds")
+        or (elapsed_raw.get("followup") if isinstance(elapsed_raw, dict) else None)
+    )
+    raw_trace = pilot.get("traceability")
+    traceability: list[Any] = raw_trace if isinstance(raw_trace, list) else []
+    uncovered = [
+        str(item["ac_id"])
+        for item in traceability
+        if isinstance(item, dict)
+        and "ac_id" in item
+        and (not item.get("tests") or item.get("status") in {"not_run", "skipped"})
+    ]
+    handbacks_raw = pilot.get("handbacks")
+    handbacks = (
+        handbacks_raw
+        if isinstance(handbacks_raw, int) and not isinstance(handbacks_raw, bool)
+        else len(handbacks_raw)
+        if isinstance(handbacks_raw, list)
+        else 0
+    )
+    raw_findings = pilot.get("actionable_findings")
+    findings: list[Any] = list(raw_findings) if isinstance(raw_findings, list) else []
+    stage_results = _as_dict(row.get("stage_results"))
+    x_stage = _as_dict(stage_results.get("X"))
+    hidden_green = pilot.get("hidden_green", row.get("hidden_green"))
+    accepted_build = pilot.get("accepted_build")
+    if accepted_build is None:
+        accepted_build = hidden_green is True and row.get("status") == "passed"
+    usage_complete = bool(usage) and not missing_usage
+    if row.get("project") == "P1":
+        usage_complete = usage_complete and x_stage.get("cost_reconciled") is True
+    design_cost = _num_or_none(pilot.get("design_cost_usd"))
+    followup_cost = _num_or_none(pilot.get("followup_cost_usd"))
+    return {
+        "arm": pilot.get("arm"),
+        "work_item": pilot.get("work_item"),
+        "status": row.get("status"),
+        "stop_stage": pilot.get("stop_stage"),
+        "stop_reason": pilot.get("stop_reason"),
+        "infra_failure": bool(pilot.get("infra_failure")),
+        "accepted_build": bool(accepted_build),
+        "hidden_green": hidden_green,
+        "pins": pilot.get("pins") if isinstance(pilot.get("pins"), dict) else {},
+        "runtime_roles": (
+            pilot.get("runtime_roles") if isinstance(pilot.get("runtime_roles"), dict) else {}
+        ),
+        "traceability": traceability,
+        "uncovered_criteria": uncovered,
+        "actionable_findings": findings,
+        "handbacks": handbacks,
+        "elapsed_seconds": elapsed_total,
+        "design_elapsed_seconds": design_elapsed,
+        "followup_elapsed_seconds": followup_elapsed,
+        "design_cost_usd": design_cost if design_cost is not None else known_cost.get("design"),
+        "followup_cost_usd": followup_cost
+        if followup_cost is not None
+        else known_cost.get("followup"),
+        "observed_cost_by_producer_usd": known_cost,
+        "missing_usage_producers": missing_usage,
+        "unrun_producers": unrun_usage,
+        "observed_subtotal_usd": round(sum(known_cost.values()), 6) if known_cost else None,
+        "observed_subtotal_reconciled": x_stage.get("cost_reconciled")
+        if isinstance(x_stage, dict)
+        else None,
+        "usage_complete": usage_complete,
+        "terminal_events_present": te_present,
+        "missing_terminal_events": missing_te,
+        "within_ceiling_claimable": usage_complete and te_present,
+    }
+
+
+def _check_pins(current_pins: dict[str, Any], pilot_pins: dict[str, Any]) -> list[str]:
+    reasons: list[str] = []
+    if any(not current_pins.get(k) or not pilot_pins.get(k) for k in REQUIRED_PINS):
+        reasons.append("missing_pins")
+    if any(
+        current_pins.get(k) and pilot_pins.get(k) and current_pins.get(k) != pilot_pins.get(k)
+        for k in REQUIRED_PINS
+    ):
+        reasons.append("pin_mismatch")
+    return reasons
+
+
+def _check_shared_roles(current_roles: dict[str, Any], pilot_roles: dict[str, Any]) -> list[str]:
+    reasons: list[str] = []
+    shared_roles = (set(current_roles) | set(pilot_roles)) - {"design", "designer", "followup"}
+    if not shared_roles:
+        return ["unknown_shared_role_runtime"]
+    for role in sorted(shared_roles):
+        c_status, c_prov, c_model = _normalize_role(current_roles.get(role))
+        p_status, p_prov, p_model = _normalize_role(pilot_roles.get(role))
+        if c_status == "unrun" and p_status == "unrun":
+            continue
+        if (c_status != "unrun" and not (c_status == "executed" and c_prov and c_model)) or (
+            p_status != "unrun" and not (p_status == "executed" and p_prov and p_model)
+        ):
+            reasons.append("unknown_shared_role_runtime")
+        elif "unrun" not in {c_status, p_status} and (c_prov, c_model) != (p_prov, p_model):
+            reasons.append("shared_role_runtime_mismatch")
+    return list(dict.fromkeys(reasons))
+
+
+def _summarize_pair(project: str, arms: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    current = arms.get("current")
+    pilot = arms.get("pilot")
+    reasons: list[str] = []
+    if not current or not pilot:
+        reasons.append("missing_arm")
+    else:
+        if current["infra_failure"] or pilot["infra_failure"]:
+            reasons.append("infra_failure")
+        reasons.extend(_check_pins(current["pins"], pilot["pins"]))
+        reasons.extend(_check_shared_roles(current["runtime_roles"], pilot["runtime_roles"]))
+    reasons = list(dict.fromkeys(reasons))
+    comparable = not reasons
+
+    telemetry_complete = bool(
+        current
+        and pilot
+        and current["usage_complete"]
+        and pilot["usage_complete"]
+        and current["terminal_events_present"]
+        and pilot["terminal_events_present"]
+        and comparable
+        and current["observed_subtotal_usd"] is not None
+        and pilot["observed_subtotal_usd"] is not None
+    )
+    cost_comparison = (
+        {
+            "current_usd": current["observed_subtotal_usd"],
+            "pilot_usd": pilot["observed_subtotal_usd"],
+            "delta_usd": round(
+                pilot["observed_subtotal_usd"] - current["observed_subtotal_usd"], 6
+            ),
+        }
+        if telemetry_complete and current and pilot
+        else None
+    )
+    omitted_reason = (
+        None
+        if telemetry_complete
+        else "missing_arm"
+        if not (current and pilot)
+        else "incomparable_pair"
+        if not comparable
+        else "incomplete_telemetry"
+    )
+    return {
+        "project": project,
+        "comparable": comparable,
+        "incomparability_reasons": reasons,
+        "arms": arms,
+        "accepted_builds": {arm: int(bool(data["accepted_build"])) for arm, data in arms.items()},
+        "hidden_failures": {arm: int(data["hidden_green"] is False) for arm, data in arms.items()},
+        "uncovered_criteria": {arm: data["uncovered_criteria"] for arm, data in arms.items()},
+        "actionable_findings": {arm: data["actionable_findings"] for arm, data in arms.items()},
+        "handbacks": {arm: data["handbacks"] for arm, data in arms.items()},
+        "elapsed_seconds": {arm: data["elapsed_seconds"] for arm, data in arms.items()},
+        "design_overhead": {
+            "elapsed_seconds": pilot["design_elapsed_seconds"] if pilot else None,
+            "cost_usd": pilot["design_cost_usd"] if pilot else None,
+        },
+        "followup_overhead": {
+            "elapsed_seconds": pilot["followup_elapsed_seconds"] if pilot else None,
+            "cost_usd": pilot["followup_cost_usd"] if pilot else None,
+        },
+        "all_in_cost_comparison": cost_comparison,
+        "cost_comparison_omitted_reason": omitted_reason,
+        "within_ceiling_claimable": telemetry_complete,
+    }
+
+
+def pilot_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize paired current-vs-pilot campaign records with strict comparability checks.
+
+    Expected input record shape (each item in ``rows``):
+      - ``project``: fixture/project identifier (e.g. ``"P1"``, ``"P5"``)
+      - ``status``: journey status (e.g. ``"passed"``, ``"failed"``, ``"stopped"``)
+      - ``hidden_green``: optional bool for the independent hidden oracle outcome
+      - ``stage_results``: optional stage map (e.g. ``stage_results.X.cost_reconciled``)
+      - ``pilot``: nested dict containing:
+          - ``arm``: ``"current"`` or ``"pilot"``
+          - ``work_item``: exact work-item / correlation key
+          - ``pins``: dict with ``harness_revision``, ``designer_revision``, ``base_tree``,
+            ``spec_digest``, ``artifacts_digest``, ``profile_digest``
+          - ``runtime_roles``: mapping of role -> ``{"status", "provider", "model"}`` or
+            ``"unknown"`` / ``"unrun"``
+          - ``traceability``: list of RFC-0015 rows (``ac_id``, ``tests``,
+            ``val_level``, ``status``, ``reason``)
+          - ``usage``: mapping of producer -> ``{"status": "known"|"missing"|"unrun",
+            "cost_usd": float | None}``
+          - ``terminal_event``: bool or mapping of producer -> bool (missing stays visible)
+          - ``elapsed_seconds``: total float or ``{"total", "design", "followup"}``
+          - ``handbacks``: int or list
+          - ``actionable_findings``: list of finding dicts or strings
+    """
+    sanitized = [safe_fields(row, PILOT_RECORD_FIELDS) for row in rows]
+    grouped: dict[str, dict[str, dict[str, Any]]] = {}
+    for row in sanitized:
+        project = str(row.get("project") or "unknown")
+        arm_data = _summarize_arm(row)
+        arm = str(arm_data.get("arm") or "unknown")
+        arms = grouped.setdefault(project, {})
+        if arm not in {"current", "pilot"} or arm in arms:
+            raise ValueError(f"invalid or duplicate pilot arm for {project}")
+        arms[arm] = arm_data
+
+    pairs = {project: _summarize_pair(project, arms) for project, arms in sorted(grouped.items())}
+    comparable_count = sum(1 for pair in pairs.values() if pair["comparable"])
+    return {
+        "journeys": len(sanitized),
+        "pairs": pairs,
+        "comparable_pairs": comparable_count,
+        "inconclusive_pairs": len(pairs) - comparable_count,
     }
 
 
