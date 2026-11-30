@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 834f74e4d434f3f0
+intent_digest: 25570c7949f367b0
 issue: 3965
 intent: intent/2026-11-30-3965-devshell-ci-parity.md
 ---
