@@ -449,14 +449,14 @@ def test_pilot_stop_checks_every_service_and_blocks_unknown_dispatch(trigger, un
     from scripts.e2e.cost import StopUnconfirmedError  # noqa: PLC0415
 
     class GuardStub:
-        def check(self, *args):
+        def check(self, *args: str) -> None:
             assert args in {("aifactory", "task", "a:build"), ("tfactory", "spec", "t:verify")}
 
         def mutate(self, service, kind, identity, operation):
             self.check(service, kind, identity)
             return operation()
 
-    budget = Budget(GuardStub())
+    budget = Budget(cast(Guard, GuardStub()))
     journey = Journey("P1", "cli", "Claude", 1, arm="pilot")
     seen = []
     now = 0.0

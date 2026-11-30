@@ -4,11 +4,15 @@ import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 from scripts.e2e import acceptance
+from scripts.e2e.github import GitHub
+from scripts.e2e.guard import Guard
 from scripts.e2e.journey import Journey
+from scripts.e2e.services import Services
 from scripts.e2e.stages import FIXTURES, LiveOperations
 
 BASE = "a" * 40
@@ -143,14 +147,14 @@ def test_infrastructure_failure_is_not_an_expected_assertion(exit_code, reports)
 def test_p1_controls_and_candidate_use_separate_readonly_runs(tmp_path, monkeypatch, reply):
     operations = LiveOperations(
         Journey("P1", "cli", "Claude", 1, arm="pilot"),
-        None,
-        None,
-        SimpleNamespace(fetch_commit=lambda *_: None),
+        cast(Guard, None),
+        cast(Services, None),
+        cast(GitHub, SimpleNamespace(fetch_commit=lambda *_: None)),
         tmp_path / "checkout",
     )
     operations.pilot["fixture"] = {"artifact_digests": {"spec": acceptance.digest(SPEC.encode())}}
     operations._design_inputs = {}
-    operations.designer = SimpleNamespace(invoke=lambda *_: reply)
+    operations.designer = cast(acceptance.Design, SimpleNamespace(invoke=lambda *_: reply))
     deadline = time.monotonic() + 10
     operations.design(deadline)
     operations.bind_merge(MERGE)
@@ -203,9 +207,9 @@ def test_sandboxed_pytest_reports_real_starter_and_reference(tmp_path):
         pytest.skip("requires bubblewrap and Nix store Python")
     operations = LiveOperations(
         Journey("P1", "cli", "Claude", 1, arm="pilot"),
-        None,
-        None,
-        None,
+        cast(Guard, None),
+        cast(Services, None),
+        cast(GitHub, None),
         tmp_path / "checkout",
     )
     operations._bundle.mkdir()

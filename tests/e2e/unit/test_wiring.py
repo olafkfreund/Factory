@@ -19,9 +19,11 @@ import pytest
 
 from scripts.e2e import github, run, services, stages
 from scripts.e2e.config import HOSTS
+from scripts.e2e.cost import Resource
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import Journey, validate
 from scripts.e2e.registry import Registry
+from scripts.e2e.report import pilot_summary
 from scripts.e2e.surfaces import mcp
 
 
@@ -122,7 +124,7 @@ def test_service_reads_key_at_each_call_without_printing_it(
 def test_cfactory_retries_only_transient_reads(tmp_path, monkeypatch, service, method, statuses):
     key = tmp_path / "key"
     key.write_text("test-token")
-    sleeps = []
+    sleeps: list[float] = []
     requests = []
     codes = iter(statuses)
 
@@ -1649,15 +1651,22 @@ def test_pilot_freezes_before_combined_submit(arm, early_stop, order, tmp_path, 
         rejected_session=lambda *_: {"id": "rejected"} if early_stop else None,
     )
     guard = _fake_guard()
-    ops = stages.LiveOperations(journey, guard, fake_services, fake_github, tmp_path)
+    ops = stages.LiveOperations(
+        journey,
+        guard,
+        cast(services.Services, fake_services),
+        cast(github.GitHub, fake_github),
+        tmp_path,
+    )
     monkeypatch.setattr(ops, "onboard", lambda *_: {"id": "project"})
     monkeypatch.setattr(ops, "pin_fixture", lambda: calls.append("pin"))
     monkeypatch.setattr(ops, "design", lambda _: calls.append("design"))
-    monkeypatch.setattr(
-        ops,
-        "submit",
-        lambda *_: calls.append("submit") or {"session_id": "s1", "correlation_key": "pf-s1"},
-    )
+
+    def submit(*_args: object) -> dict[str, str]:
+        calls.append("submit")
+        return {"session_id": "s1", "correlation_key": "pf-s1"}
+
+    monkeypatch.setattr(ops, "submit", submit)
     built = stages.build(journey, guard, ops, tmp_path.name)
     built["S1"](999, lambda *_: None)
     result = built["S2"](999, lambda *_: None)
@@ -1679,7 +1688,7 @@ def test_p5_requires_a_typed_confirmed_stop_and_skips_later_stages():
         "projects": dict.fromkeys(("pfactory", "aifactory", "tfactory"), 1),
     }
     generic = {"needs_you": True, "review_findings": 4}
-    row = {
+    row: dict[str, Any] = {
         "status": "rejected",
         "review": {
             "readiness": {
@@ -1696,12 +1705,13 @@ def test_p5_requires_a_typed_confirmed_stop_and_skips_later_stages():
         },
     }
     finding = services.Services.contradiction("S2", row)
+    assert finding is not None
     processed = {**row, "status": "processed"}
     assert services.Services.contradiction("S2", processed) is None
     row["review"]["readiness"]["results"][0]["hard"] = True
     assert services.Services.contradiction("S2", processed) == finding
     assert finding["criterion_ids"] == ["AC-2", "AC-3"]
-    stages_by_name = {
+    stages_by_name: dict[str, stages.Stage] = {
         "S1": lambda *_: s1,
         "S2": lambda *_: generic,
         "S3": lambda *_: pytest.fail("dispatched after P5 stop"),
@@ -1712,9 +1722,9 @@ def test_p5_requires_a_typed_confirmed_stop_and_skips_later_stages():
         stages_by_name,
         Budget(_fake_guard()),
         "confirmed",
-        readback=lambda stage, row: row
-        if stage == "S1"
-        else {**row, "contradiction": finding, "no_merge": True},
+        readback=lambda stage, row: (
+            row if stage == "S1" else {**row, "contradiction": finding, "no_merge": True}
+        ),
     )
     assert result["stop_stage"] == "S2" and result["expected_stop"]
     assert {result["stage_results"][stage]["status"] for stage in ("S3", "S4", "S5", "X")} == {
@@ -1728,13 +1738,15 @@ def test_pilot_cost_snapshots_deduplicate_events_and_producer_totals(tmp_path):
     ops = stages.LiveOperations(
         Journey("P1", "cli", "Claude", 1, arm="pilot"),
         _fake_guard(),
-        None,
-        None,
+        cast(services.Services, None),
+        cast(github.GitHub, None),
         tmp_path,
     )
     ops._correlation_key = "exact-key"
 
-    def event(task, cost, *, key="exact-key", phase="test"):
+    def event(
+        task: str, cost: float, *, key: str = "exact-key", phase: str = "test"
+    ) -> dict[str, Any]:
         return {
             "task_id": task,
             "service": "tfactory",
@@ -1809,12 +1821,16 @@ def test_paired_monitor_scopes_a_handoff_first_seen_after_writeback(tmp_path, sa
         },
     )
     ops = stages.LiveOperations(
-        Journey("P1", "cli", "Claude", 1, arm="current"), guard, client, git, tmp_path
+        Journey("P1", "cli", "Claude", 1, arm="current"),
+        cast(Guard, guard),
+        cast(services.Services, client),
+        cast(github.GitHub, git),
+        tmp_path,
     )
     ops.projects["tfactory"] = "t"
     ops._task_id = "a:build"
     ops._correlation_key = "key"
-    active = set()
+    active: set[Resource] = set()
     assert ops.monitor(active) == (({"tfactory": 1.25}, False) if safe_writeback else ({}, True))
     assert not active
     assert registered == ([identity] if safe_writeback else [])
@@ -1824,8 +1840,8 @@ def test_pilot_report_ingests_actual_runner_metadata_and_missing_terminal(tmp_pa
     ops = stages.LiveOperations(
         Journey("P1", "cli", "Claude", 1, arm="pilot"),
         _fake_guard(),
-        None,
-        None,
+        cast(services.Services, None),
+        cast(github.GitHub, None),
         tmp_path,
     )
     ops._correlation_key = "exact-key"
@@ -1865,9 +1881,13 @@ def test_pilot_report_ingests_actual_runner_metadata_and_missing_terminal(tmp_pa
             ],
         },
     }
-    row = {"project": "P1", "status": "passed", "stage_results": {"X": {"cost_reconciled": True}}}
+    row: dict[str, Any] = {
+        "project": "P1",
+        "status": "passed",
+        "stage_results": {"X": {"cost_reconciled": True}},
+    }
     row.update(run.pilot_fields(ops, row, {}, 0.5, "card"))
-    arm = run.pilot_summary([row])["pairs"]["P1"]["arms"]["pilot"]
+    arm = pilot_summary([row])["pairs"]["P1"]["arms"]["pilot"]
     assert arm["uncovered_criteria"] == ["AC-1"]
     assert arm["observed_subtotal_reconciled"] is True
     assert not arm["usage_complete"] and not arm["terminal_events_present"]
@@ -1883,7 +1903,7 @@ def test_pilot_report_ingests_actual_runner_metadata_and_missing_terminal(tmp_pa
 
 
 def test_control_traceability_keeps_tfactory_criterion_ids():
-    rows = [
+    rows: list[dict[str, Any]] = [
         {
             "ac_id": "AC#2",
             "text": "Formatting",
@@ -1926,6 +1946,8 @@ def test_p5_pfactory_red_team_blocks_conflicting_signatures():
         },
     }
 
-    assert services.Services.contradiction("S2", row)["criterion_ids"] == ["AC-4", "AC-5"]
+    contradiction = services.Services.contradiction("S2", row)
+    assert contradiction is not None
+    assert contradiction["criterion_ids"] == ["AC-4", "AC-5"]
     finding["blocking"] = False
     assert services.Services.contradiction("S2", row) is None

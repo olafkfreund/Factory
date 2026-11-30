@@ -6,9 +6,10 @@ import math
 import sys
 import tempfile
 import time
+from collections.abc import Set as AbstractSet
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -527,13 +528,13 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
     key = operations._correlation_key
     item = data.get("workitem_reconciled") or data.get("workitem_observed") or {}
     observed = {}
-    terminal = {}
+    terminal: dict[str, bool | dict[str, str]] = {}
     service_status = {
         "pfactory": {"emitted", "rejected", "discarded"},
         "aifactory": {"completed", "done", "failed", "cancelled", "stopped", "needs_you"},
         "tfactory": TF_TERMINAL,
     }
-    expected_ids = {
+    expected_ids: dict[str, AbstractSet[str | None]] = {
         "pfactory": {data.get("session_id")},
         "aifactory": {operations._task_id},
         "tfactory": operations._registered_tf,
@@ -564,8 +565,13 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
                     ("handoff", data.get("handoff_spec")),
                     ("post_merge", data.get("post_merge_spec")),
                 ):
-                    terminal[f"tfactory_{scope}"] = bool(identity) and any(
-                        matches_task(event.get("task_id"), identity, service) for event in events
+                    terminal[f"tfactory_{scope}"] = (
+                        any(
+                            matches_task(event.get("task_id"), identity, service)
+                            for event in events
+                        )
+                        if identity
+                        else False
                     )
         usage = operations.observed_usage(item, service, expected_ids[service])
         amount = usage.get("cost_usd")
@@ -587,11 +593,11 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
         if service == "pfactory":
             pf_usage = data.get("pf_usage") or {}
             pf_cost = pf_usage.get("cost_usd")
-            if type(pf_cost) in {float, int} and 0 <= pf_cost < float("inf"):
+            if (type(pf_cost) is float or type(pf_cost) is int) and 0 <= pf_cost < float("inf"):
                 amount = max(amount or 0, pf_cost)
             counts = (pf_usage.get("input_tokens"), pf_usage.get("output_tokens"))
             if all(type(count) is int and count >= 0 for count in counts):
-                tokens = sum(counts)
+                tokens = sum(cast(tuple[int, int], counts))
         observed[service] = {
             "status": "unrun" if unrun else ("known" if amount is not None else "missing"),
             "cost_usd": amount,
@@ -698,7 +704,7 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
         "followup_cost_usd": 0 if verification.get("status") == "completed" else None,
         "traceability": trace,
         "stop_stage": stop,
-        "stop_reason": finding.get("reason") if stop else None,
+        "stop_reason": cast(dict[str, Any], finding).get("reason") if stop else None,
         "contradiction": finding,
         "handbacks": sum(
             event.get("status") == "handback"
@@ -1080,14 +1086,8 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                     readback=readback,
                     usage=services.usage,
                     remote=(services.stop, services.stop_status),
-                    **(
-                        {
-                            "monitor": operations.monitor,
-                            "tf_remote": (operations.tf_stop, operations.tf_stop_status),
-                        }
-                        if pilot
-                        else {}
-                    ),
+                    monitor=operations.monitor if pilot else None,
+                    tf_remote=(operations.tf_stop, operations.tf_stop_status) if pilot else None,
                 )
                 result["status"] = "passed"
             except Exception as exc:  # noqa: BLE001

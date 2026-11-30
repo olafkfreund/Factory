@@ -8,7 +8,9 @@ from urllib.parse import quote
 
 from scripts.e2e.config import HOSTS, KEY_FILES
 from scripts.e2e.registry import Registry
-from scripts.parr_regression import HttpClient  # type: ignore[attr-defined]
+from scripts.parr_regression import HttpClient as _HttpClient  # type: ignore[attr-defined]
+
+HttpClient = _HttpClient
 
 
 def _segment(value: str) -> str:
@@ -31,7 +33,7 @@ def matches_task(observed: object, expected: str, service: str) -> bool:
 def aif_usage_observed(usage: dict[str, Any]) -> bool:
     # The AIF endpoint returns an all-zero stub before there is a receipt.
     return usage.get("totalCostUsd") is not None and any(
-        type(value := usage.get(key)) in {int, float} and value > 0
+        (type(value := usage.get(key)) is int or type(value) is float) and value > 0
         for key in ("turns", "totalTokens", "totalCostUsd")
     )
 
@@ -398,14 +400,16 @@ class Services:
                     "reason": row.get("review_detail"),
                 }
             if isinstance(finding, dict) and finding.get("kind") == "contradiction":
-                ids = finding.get("criterion_ids")
+                criterion_ids = finding.get("criterion_ids")
                 reason = finding.get("reason")
                 canonical = {
                     frozenset(("AC-2", "AC-3")): "The worked total contradicts net plus VAT",
                     frozenset(("AC-4", "AC-5")): "The required sync and async signatures conflict",
                 }
-                if isinstance(ids, list) and all(isinstance(item, str) for item in ids):
-                    normalized = {re.sub(r"^AC[#-]?", "AC-", value) for value in ids}
+                if isinstance(criterion_ids, list) and all(
+                    isinstance(item, str) for item in criterion_ids
+                ):
+                    normalized = {re.sub(r"^AC[#-]?", "AC-", value) for value in criterion_ids}
                     known = canonical.get(frozenset(normalized))
                     if known and isinstance(reason, str) and reason.strip():
                         return {

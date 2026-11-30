@@ -9,10 +9,10 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Set as AbstractSet
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 from urllib.error import HTTPError
 from urllib.parse import quote
 
@@ -418,8 +418,10 @@ class LiveOperations:
     def _recover_aif_dispatch(self, active: set[Resource]) -> None:
         # A lost CLI response can still leave the task visible in this fresh project.
         project = self.projects.get("aifactory")
+        if not project:
+            return
         guard = self.cli.guard
-        owned = guard.registry.find("aifactory", "project", project) if project else None
+        owned = guard.registry.find("aifactory", "project", project)
         if owned is None:
             return
         ids = self.services.task_ids(project, strict=True)
@@ -432,9 +434,11 @@ class LiveOperations:
                 resource.get("id") == identity
                 and resource.get("repo_node_id") == owned["repo_node_id"]
             ):
-                guard.create_resource(
-                    "task", "aifactory", owned["repo_node_id"], lambda resource=resource: resource
-                )
+
+                def read_task(resource: dict[str, Any] = resource) -> dict[str, Any]:
+                    return resource
+
+                guard.create_resource("task", "aifactory", owned["repo_node_id"], read_task)
                 active.add(("aifactory", "task", identity))
                 recovered.add(identity)
         if len(recovered) == 1 and recovered == ids:
@@ -476,11 +480,12 @@ class LiveOperations:
             item = self.services.workitem(self._correlation_key)
             if item and item.get("correlation_key") == self._correlation_key:
                 self.pilot["workitem_observed"] = item
-                for service, ids in {
+                expected_ids: dict[str, AbstractSet[str | None]] = {
                     "pfactory": {self.pilot.get("session_id")},
                     "aifactory": {self._task_id},
                     "tfactory": self._registered_tf,
-                }.items():
+                }
+                for service, ids in expected_ids.items():
                     totals = self.observed_usage(item, service, ids)
                     if "cost_usd" in totals:
                         costs[service] = max(costs.get(service, 0), totals["cost_usd"])
@@ -490,11 +495,11 @@ class LiveOperations:
         self,
         item: dict[str, Any],
         service: str,
-        ids: set[str | None],
+        ids: AbstractSet[str | None],
     ) -> dict[str, Any]:
         totals: dict[str, Any] = {}
         state = item.get(service) or {}
-        for identity in ids - {None}:
+        for identity in cast(AbstractSet[str], ids - {None}):
             snapshots = [
                 event.get("usage") or {}
                 for event in item.get("timeline", [])
@@ -509,7 +514,7 @@ class LiveOperations:
                 amounts = [
                     value
                     for sample in snapshots
-                    if type(value := sample.get(field)) in {int, float}
+                    if (type(value := sample.get(field)) is int or type(value) is float)
                     and 0 <= value < float("inf")
                 ]
                 if amounts:
@@ -607,7 +612,11 @@ class LiveOperations:
                     continue
                 expected = source
             if identity not in self._registered_tf:
-                guard.create_resource("spec", "tfactory", node, lambda detail=detail: detail)
+
+                def read_spec(detail: dict[str, Any] = detail) -> dict[str, Any]:
+                    return detail
+
+                guard.create_resource("spec", "tfactory", node, read_spec)
                 self._registered_tf.add(identity)
                 self._tf_sources[identity] = expected
                 if identity in self._pending_tf:
@@ -720,7 +729,7 @@ class LiveOperations:
                 raise ValueError("acceptance binding mismatch: bundle_digest")
             with tempfile.TemporaryDirectory(prefix="factory-e2e-acceptance-") as isolated:
                 root = Path(isolated)
-                controls = {}
+                controls: dict[str, dict[str, str]] = {}
                 self.pilot["controls"] = controls
                 if project == "P1" and ids:
                     for name in ("starter", "reference"):
@@ -738,7 +747,7 @@ class LiveOperations:
                 work = root / "candidate"
                 actual = acceptance.snapshot(self.workspace, sha, work)
                 spec = next((work / "spec").glob("*.md"))
-                runner = {
+                runner: dict[str, Any] = {
                     "tested_sha": actual,
                     "spec_digest": acceptance.digest(spec.read_bytes()),
                     "base_sha": acceptance.git(
@@ -959,11 +968,12 @@ GITHUB_POLL_S = 30
 
 
 def build(  # noqa: PLR0915
-    journey: Journey, guard: Guard, operations: Any, repo_name: str
+    journey: Journey, guard: Guard, operations: Operations, repo_name: str
 ) -> dict[str, Stage]:
     if journey.project not in {"P1", "P5"} or journey.surface not in {"cli", "mcp"}:
         raise ValueError("step 2b supports only P1/P5 on CLI or MCP")
     state: dict[str, str] = {}
+    pilot = cast(LiveOperations, operations)
 
     def s1(_deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
         poll()
@@ -1026,7 +1036,7 @@ def build(  # noqa: PLR0915
         )
         state["card_key"] = str(card["key"])
         if journey.arm:
-            operations.pin_fixture()
+            pilot.pin_fixture()
         return {
             "registered": True,
             "branch_protection": not (isinstance(protection, dict) and "unavailable" in protection),
@@ -1040,7 +1050,7 @@ def build(  # noqa: PLR0915
     def s2(deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
         poll()
         if journey.arm and journey.project == "P5":
-            rejected = operations.pre_emit_stop(state["full_name"])
+            rejected = pilot.pre_emit_stop(state["full_name"])
             if rejected is not None:
                 guard.create_resource(
                     "session",
@@ -1050,9 +1060,9 @@ def build(  # noqa: PLR0915
                 )
                 return rejected
         if journey.arm == "pilot":
-            operations.design(deadline)
+            pilot.design(deadline)
             poll()
-        submit = operations.pilot_submit if journey.arm else operations.submit
+        submit = pilot.pilot_submit if journey.arm else operations.submit
         # The submit handler ingests and emits; the PF project is the registered parent.
         result = guard.mutate(
             "pfactory",
@@ -1106,7 +1116,7 @@ def build(  # noqa: PLR0915
             task = operations.task(task_id)
             if task.get("status") in {"completed", "failed", "cancelled", "stopped", "needs_you"}:
                 if journey.arm and task.get("status") == "completed":
-                    operations._build_finished = True
+                    pilot._build_finished = True
                 return {**task, "task_id": task_id}
             if time.monotonic() >= deadline:
                 poll(task_id)
@@ -1138,9 +1148,9 @@ def build(  # noqa: PLR0915
         poll(state.get("task_id"))
         pr = operations.pull_request(state["full_name"], state["task_id"])
         sha = str(pr["merge_commit_sha"])
-        if journey.arm and sha != operations._merge_sha:
+        if journey.arm and sha != pilot._merge_sha:
             raise ValueError("TF dispatch SHA differs from independent merge SHA")
-        test = operations.pilot_test if journey.arm else operations.test
+        test = pilot.pilot_test if journey.arm else operations.test
         result = guard.mutate(
             "tfactory",
             "project",
@@ -1162,7 +1172,7 @@ def build(  # noqa: PLR0915
         while True:
             poll(state.get("task_id"))
             verdict = operations.verdict(spec_id)
-            if verdict is not None and (not journey.arm or spec_id in operations._registered_tf):
+            if verdict is not None and (not journey.arm or spec_id in pilot._registered_tf):
                 break
             if time.monotonic() >= deadline:
                 raise TimeoutError("TF verdict deadline reached")
@@ -1172,7 +1182,7 @@ def build(  # noqa: PLR0915
         state["post_merge_spec"] = spec_id
         state["merge_sha"] = sha
         hidden = (
-            operations.hidden(
+            pilot.hidden(
                 journey.project,
                 state["full_name"],
                 sha,
@@ -1182,10 +1192,10 @@ def build(  # noqa: PLR0915
             else operations.hidden(journey.project, state["full_name"], sha)
         )
         if journey.arm:
-            operations.pilot["hidden_green"] = hidden
+            pilot.pilot["hidden_green"] = hidden
             poll()
         if journey.arm == "pilot":
-            operations.run_acceptance(state["full_name"], sha, deadline)
+            pilot.run_acceptance(state["full_name"], sha, deadline)
         return {
             **result,
             **verdict,

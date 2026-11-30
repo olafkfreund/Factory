@@ -324,7 +324,7 @@ def validate_design(value: Any, inputs: dict[str, Any]) -> dict[str, Any]:  # no
 
 
 def bundle_identity(path: Path) -> str:
-    files = {}
+    files: dict[str, bytes] = {}
     for entry in path.iterdir():
         if entry.is_symlink() or not entry.is_file() or not TEST_FILE.fullmatch(entry.name):
             raise ValueError("invalid frozen acceptance file")
