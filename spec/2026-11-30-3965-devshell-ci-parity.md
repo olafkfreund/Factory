@@ -8,45 +8,50 @@ intent: intent/2026-11-30-3965-devshell-ci-parity.md
 
 ## Design
 
-In `flake.nix` `devShells.default`:
+In `flake.nix` `devShells.default` (the `packages` and `apps` outputs are
+unchanged):
 
-1. `pythonEnv = pkgs.python312.withPackages` with `pyyaml`, `requests`
-   (scripts), `pytest`, `pytest-asyncio`, `pydantic`, `jsonschema`,
-   `httpx` (the CI pytest job's installs), `mypy`, `types-pyyaml` (the
-   ruff + mypy ratchet job's installs).
-2. Add `pkgs.gitleaks` (pre-commit hook), `pkgs.nodejs` (jscpd clone
-   budget runs `npx --yes jscpd@4`) and `pkgs.pre-commit`.
+1. `pythonEnv = pkgs.python311.withPackages` with the current `pyyaml`,
+   `requests`, `mcp`, `pytest`, plus what the CI hub-test job installs
+   (`pytest-asyncio`, `pydantic`, `jsonschema`, `httpx`) and what the
+   ratchet job installs (`mypy`, `types-pyyaml`). Both jobs select Python
+   3.11 (`.github/actions/setup-python-311`, `contracts.yml`).
+2. Add `pkgs.nodejs_20` (the jscpd job runs `npx --yes jscpd@4` on Node
+   20), `pkgs.gitleaks` (pre-commit hook) and `pkgs.pre-commit`.
 3. Remove the `shellHook` banner.
 
-Versions in the locked nixpkgs: python 3.12.13, ruff 0.15.17 (CI pin
-0.15.17), gitleaks 8.30.1 (pre-commit pin v8.30.1), mypy 1.20.1 (CI pin
-1.18.2).
+Versions in the locked nixpkgs: python 3.11.15, mcp 1.27.0 (CI
+`>=1.0,<3.0`), ruff 0.15.17 (CI pin 0.15.17), node 20.20.2, gitleaks
+8.30.1 (pre-commit pin v8.30.1), mypy 1.20.1 (CI pin 1.18.2).
 
 ## Alternatives rejected
 
-- Python 3.11: the mypy ratchet job, the one whose local results
-  diverged, runs 3.12.
-- Pinning mypy 1.18.2 with an override: more code than a one-minor
-  version gap is worth; the ratchet is diff-scoped. Revisit if a local
-  mypy result disagrees with CI.
-- Updating `flake.lock`: would download a new nixpkgs closure for no
-  parity gain.
-- jscpd as a Nix package: CI runs `npx jscpd@4`; `nodejs` matches CI
-  exactly.
+- Python 3.12: some jobs use it, but the two whose results a developer
+  reproduces locally (hub tests, mypy ratchet) run 3.11.
+- Pinning mypy 1.18.2 with an override: more code than a minor-version
+  gap is worth; the ratchet is diff-scoped. Revisit if a local mypy
+  result disagrees with CI.
+- Updating `flake.lock`: a new nixpkgs closure for no parity gain.
+- jscpd as a Nix package: CI runs `npx jscpd@4`; Node 20 matches CI.
 
 ## Risks
 
-- First load after the change builds or downloads the new Python
-  environment (a few hundred MB). Later loads are cached as before.
+- First load after the change builds or downloads a new Python
+  environment. Later loads are cached as before.
 - mypy minor-version gap may surface a different finding; noted above.
+- The gitleaks pre-commit hook is not the CI secret scan
+  (`gitleaks-action`, `secret-scan.yml`); the shell supplies the binary,
+  it does not reproduce that job.
 
 ## Verification
 
-- `nix develop -c` reports Python 3.12 and resolves `python3`, `pytest`,
-  `mypy`, `ruff`, `gitleaks`, `node`, `pre-commit` to `/nix/store`.
-- The hub test suite passes inside the shell.
-- mypy on `scripts/check_artifact_approvals.py` reports no
+- Inside the shell, Python is 3.11 and `python3`, `pytest`, `mypy`,
+  `ruff`, `gitleaks`, `node`, `npx`, `pre-commit` resolve to
+  `/nix/store`; a check fails on the first mismatch.
+- `devShells.<system>.default.drvPath` evaluates for all four systems.
+- CI's full pytest command passes inside the shell.
+- mypy on files that import PyYAML and use pytest decorators reports no
   missing-stub or untyped-decorator errors.
-- `npx --yes jscpd@4 --config .jscpd.json .` and
-  `pre-commit run gitleaks --all-files` run inside the shell.
-- Cached `direnv exec . true` stays under 0.5 s.
+- jscpd report plus `scripts/check_jscpd_budget.py` pass inside the shell.
+- `pre-commit run gitleaks --all-files` runs inside the shell.
+- A warmed `direnv exec . true` that loads this flake stays under 0.5 s.

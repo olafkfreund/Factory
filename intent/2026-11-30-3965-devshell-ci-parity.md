@@ -9,9 +9,10 @@ author: olafkfreund
 ## Problem
 
 The Factory dev shell (`flake.nix` `devShells.default`, loaded by direnv
-and nix-direnv) runs Python 3.13 while CI runs 3.11/3.12. `pytest`,
-`mypy` and `pre-commit` are not in the shell, so they resolve from the
-user profile under another interpreter that lacks the shell's packages.
+and nix-direnv) runs Python 3.13 while the CI jobs it should reproduce
+(hub test suite, ruff + mypy ratchet) run 3.11. `mypy` and `pre-commit`
+are not in the shell, so they resolve from the user profile under another
+interpreter that lacks the shell's packages.
 Local mypy runs then report errors CI does not (seen 2026-11-29). The
 shell also lacks what CI installs for tests and type checks, and the
 tools two gates need (`gitleaks`, `node` for `npx jscpd@4`). Its
