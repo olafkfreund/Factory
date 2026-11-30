@@ -1,5 +1,5 @@
 ---
-status: approved
+status: draft
 issue: 3882
 spec: spec/2026-11-28-3882-independent-acceptance-pilot.md
 coders:
@@ -7,9 +7,25 @@ coders:
   2: codex # Bind runner evidence to immutable inputs and isolate generated tests.
   3: codex # Preserve guarded dispatch, negative stops, and budget accounting.
   4: agy # Extend campaign reporting and cover missing or incomparable data.
+  6: codex # Resolve publication checks within the existing pilot files.
 reviewers:
   - agy # Review the plan across the TFactory generation and Factory runner boundary.
   - agy # Review the integrated diff against this plan, including reporting and caps.
+files:
+  - plan/2026-11-28-3882-independent-acceptance-pilot.md
+  - scripts/e2e/acceptance.py
+  - scripts/e2e/cost.py
+  - scripts/e2e/evidence.py
+  - scripts/e2e/journey.py
+  - scripts/e2e/report.py
+  - scripts/e2e/run.py
+  - scripts/e2e/services.py
+  - scripts/e2e/stages.py
+  - tests/e2e/unit/test_acceptance.py
+  - tests/e2e/unit/test_harness.py
+  - tests/e2e/unit/test_safety_review.py
+  - tests/e2e/unit/test_wiring.py
+dependencies: []
 ---
 
 # Plan for the independent acceptance pilot
@@ -33,12 +49,22 @@ Compare the current and pilot CLI flows for P1 and P5 in one campaign window. Ke
 
 5. **Verify and run the controlled comparison.** The manager runs both repository test targets below, the report and dry run. Confirm live target versions, authentication using the existing harness preflight, guard registration and stop capability before opting in. After the required read-only diff review, run all four serially under the approved campaign with one scope and budget. Keep P1 and P5 fixture sources, requested profiles and provider roles paired. The positive control is P1 service-merged with a green hidden verdict and five TFactory signals on the merge SHA in both arms. The negative control is P5 stopped for its named contradiction in both arms. The stale-evidence probe must fail for its mismatch. Compare the four outcomes and record gaps and time/cost trade-offs. Expansion requires at least one actionable gap the current workflow missed, confirmed by the independent hidden suite, the P1 reference check, or the P5 contradiction. An inconclusive pair stays inconclusive. Report results to #3882 and preserve #3939 for outstanding telemetry. Four journeys inform a further evaluation decision, and fleet adoption requires repeat evidence.
 
+6. **Prepare and publish the opt-in baseline.** The #3882 evidence runs and their outcomes remain recorded. This amendment covers source publication and offline checks. It grants no new live campaign or deployment. Factory's approved intent and spec bytes were matched against approval commits `b6f89e6` and `d6d9586` before their approval metadata was backfilled. The historical approved plan is preserved at `8274177`. The existing implementation remains opt-in, and neither PR enables it for ordinary journeys or makes a release change.
+
+   Prepare the TFactory source PR against `dev` with only the existing designer and its tests. The local candidate at `1af7c9fd` carries the two original changes on `909bbd31`. Check the three paths with `git diff origin/dev --name-only` and run the TFactory commands under Tests. The TFactory repo requires explicit authorization to push. Land or otherwise make the designer source available through the approved TFactory contribution path before landing the Factory baseline. The CLI keeps accepting an explicitly pinned checkout.
+
+   Prepare the Factory PR against current `main`. Declare exactly the Factory files above and no new dependencies. Run the Factory E2E tests, the network-isolated four-arm dry run, Ruff, and the repository's changed-file lint and mypy ratchets against `origin/main`. Resolve any new findings in the listed files without changing the experimental design. Run this artifact's approval check and the exact PR scope check. Link the intent, spec and plan and report the observed pilot limits in the PR. Keep umbrella issue #3882 open for the remaining matrix. Publish #3968 as a separate PR only after this Factory baseline lands and the #3968 verification passes again on that base.
+
 ## Tests
 
 - Factory: `python -m pytest -q tests/e2e/unit`. The tests use fakes for external services.
 - TFactory: `python -m pytest -q tests/test_acceptance_design.py tests/test_gen_functional_session.py` using its backend environment.
 - Run Ruff and `git diff --check` in both repositories. Run `python -m scripts.e2e.run --slice acceptance-pilot --dry-run` from Factory. Verify four planned journeys, a $60 allocation, and zero requests.
 - Live: after preflight, run `python -m scripts.e2e.run --slice acceptance-pilot --live --cap-usd 60 --campaign <campaign>` with the pinned TFactory design checkout and backend interpreter configured at preflight and the campaign's existing scoped access. Keep the evidence in the campaign directory and use the existing registry-only sweeper.
+
+- Publication checks in Factory: `python3 scripts/ratchet_lint.py --base origin/main --package scripts,tests`, `python3 scripts/ratchet_lint.py --tool mypy --base origin/main --package scripts,tests`, and `python3 -I scripts/check_artifact_approvals.py --slug 2026-11-28-3882-independent-acceptance-pilot`. Use the workflow's pinned tool versions for the PR gate. Compare the Factory PR paths to the declared scope.
+- Publication checks in TFactory: confirm the diff from `origin/dev` includes only `apps/backend/agents/acceptance_design.py`, `apps/backend/core/client.py` and `tests/test_acceptance_design.py`. The designer and generation-session tests and Ruff checks cover those paths.
+- The publication amendment runs the existing dry path with networking disabled. Leave the historical live invocation above for reproducibility.
 
 ## Rollback
 
