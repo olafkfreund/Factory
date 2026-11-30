@@ -38,6 +38,7 @@ STAGE_FIELDS = {
     "merge_sha",
     "hidden_suite_sha",
     "signals",
+    "source_suite_verified",
     "hidden_green",
     "events_ordered",
     "registry_filtered",

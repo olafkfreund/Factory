@@ -76,6 +76,8 @@ def canonical(model: str) -> str:
     return ALIASES.get(low, low)
 
 
+P1_SUITE_PATH = "tests/test_wordfreq.py"
+
 # The emitted plan requires a CI secret-scan, and AIFactory adds .gitignore
 # itself so parallel waves merge cleanly; both are in scope (Factory#3882).
 # The RFC-0005 nix provisioner commits flake.nix/flake.lock from the contract's
@@ -83,13 +85,61 @@ def canonical(model: str) -> str:
 P1_PLAN_FILES = frozenset(
     {
         "wordfreq/cli.py",
-        "tests/test_wordfreq.py",
+        P1_SUITE_PATH,
         ".github/workflows/tests.yml",
         ".gitignore",
         "flake.nix",
         "flake.lock",
     }
 )
+VERDICT_SIGNALS = {"coverage_delta_pct", "stability", "mutation", "ci_parity", "confidence"}
+
+
+def _p1_source_suite_verified(
+    row: dict[str, Any], merge_sha: object, github: GitHub, workspace: Path
+) -> bool:
+    suite = row["source_suite"]
+    if not (
+        isinstance(suite, dict)
+        and row.get("verdict") == "accept"
+        and row.get("test_file") == suite.get("path") == P1_SUITE_PATH
+        and suite.get("source_sha") == merge_sha
+        and all(type(suite.get(field)) is int for field in ("returncode", "failed", "executed"))
+        and suite["returncode"] == suite["failed"] == 0
+        and suite["executed"] > 0
+    ):
+        return False
+    junit = suite.get("junit")
+    if not (
+        isinstance(junit, str)
+        and junit.startswith("findings/")
+        and junit.endswith(".xml")
+        and "\\" not in junit
+        and "\0" not in junit
+        and not {"", ".", ".."}.intersection(junit.split("/"))
+    ):
+        return False
+    digest = github.blob_sha256(workspace, merge_sha, P1_SUITE_PATH)
+    return digest is not None and suite.get("blob_sha256") == digest
+
+
+def _p1_verdict_evidence(
+    document: object, merge_sha: object, github: GitHub, workspace: Path
+) -> dict[str, Any]:
+    rows = document.get("verdicts") if isinstance(document, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        return {"signals": 0, "source_suite_verified": False}
+    generated = [row for row in rows if "source_suite" not in row]
+    complete = bool(generated) and all(
+        isinstance(summary, dict) and summary.keys() >= VERDICT_SIGNALS
+        for summary in (row.get("signals_summary") for row in generated)
+    )
+    suites = [row for row in rows if "source_suite" in row]
+    return {
+        "signals": len(VERDICT_SIGNALS) if complete else 0,
+        "source_suite_verified": len(suites) == 1
+        and _p1_source_suite_verified(suites[0], merge_sha, github, workspace),
+    }
 
 
 def s3_models(usage: dict[str, Any], head_sha: str) -> dict[str, Any]:
@@ -529,21 +579,25 @@ def run_live(  # noqa: PLR0915
                     verdict = services.verdict(str(surface["spec_id"]))
                     if verdict is None:
                         raise RuntimeError("TF verdict read-back unavailable")
+                    if project == "P1":
+                        return {
+                            **surface,
+                            "verdict_sha": verdict["verdict_sha"],
+                            **_p1_verdict_evidence(
+                                verdict.get("verdicts"),
+                                surface.get("merge_sha"),
+                                github,
+                                operations.workspace,
+                            ),
+                        }
                     rows = verdict["verdicts"].get("verdicts", [])
-                    required = {
-                        "coverage_delta_pct",
-                        "stability",
-                        "mutation",
-                        "ci_parity",
-                        "confidence",
-                    }
                     complete = bool(rows) and all(
-                        required <= set(row.get("signals_summary") or {}) for row in rows
+                        set(row.get("signals_summary") or {}) >= VERDICT_SIGNALS for row in rows
                     )
                     return {
                         **surface,
                         "verdict_sha": verdict["verdict_sha"],
-                        "signals": len(required) if complete else 0,
+                        "signals": len(VERDICT_SIGNALS) if complete else 0,
                     }
                 if stage == "X":
                     key = str(surface.get("correlation_key") or "")

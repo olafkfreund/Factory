@@ -742,6 +742,7 @@ def test_journey_run_happy_deadline_and_p5(guarded):
             "merge_sha": "sha",
             "hidden_suite_sha": "sha",
             "signals": 5,
+            "source_suite_verified": True,
             "hidden_green": True,
         },
         "X": {
@@ -780,6 +781,42 @@ def test_journey_run_happy_deadline_and_p5(guarded):
             readback=lambda stage, _: observations[stage],
         )
     assert "late" in budget.blocked
+
+    observations["S5"]["source_suite_verified"] = False
+    with pytest.raises(AssertionError, match="S5 verdict evidence incomplete") as failed:
+        Journey("P1", "cli", "Claude", 1).run(
+            stages(), budget, "red", readback=lambda stage, _: observations[stage]
+        )
+    retained = safe_fields(
+        {"stage_results": vars(failed.value)["e2e_stage_results"]}, {"stage_results"}
+    )["stage_results"]
+    assert "X" not in retained and retained["S5"]["source_suite_verified"] is False
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {},
+        {"source_suite_verified": False},
+        {"source_suite_verified": 1},
+        {"source_suite_verified": "true"},
+        {"source_suite_verified": True, "hidden_green": False},
+        {"source_suite_verified": True, "signals": 0},
+        {"source_suite_verified": True, "hidden_suite_sha": "other"},
+        {"source_suite_verified": True, "verdict_sha": "other"},
+    ],
+)
+def test_p1_s5_requires_suite_and_existing_checks(overrides):
+    evidence = {
+        "verdict_sha": "sha",
+        "merge_sha": "sha",
+        "hidden_suite_sha": "sha",
+        "signals": 5,
+        "hidden_green": True,
+        **overrides,
+    }
+    with pytest.raises(AssertionError, match="S5 verdict evidence incomplete"):
+        validate("S5", {}, "P1", evidence)
 
 
 def test_p1_receipt_diagnostics_survive_evidence_filter() -> None:
@@ -878,18 +915,26 @@ def test_orphan_repo_requires_created_at_and_topic(tmp_path):
     assert len(client.deleted) == 1
 
 
-def test_evidence_allowlist_in_meta_and_report(tmp_path):
+@pytest.mark.parametrize("suite_verified", [True, False])
+def test_evidence_allowlist_in_meta_and_report(tmp_path, suite_verified):
     path = tmp_path / "meta.json"
     write_meta(
         path,
         {
             "project": "P1",
             "secret": "acw_hidden",
-            "stage_results": {"S1": {"registered": True, "secret": "cfk_hidden"}},
+            "stage_results": {
+                "S1": {"registered": True, "secret": "cfk_hidden"},
+                "S5": {
+                    "source_suite_verified": suite_verified,
+                    "verdicts": [{"source_suite": {"junit": "findings/private.xml"}}],
+                },
+            },
         },
     )
     saved = path.read_text()
     assert "secret" not in saved and "hidden" not in saved
+    assert json.loads(saved)["stage_results"]["S5"] == {"source_suite_verified": suite_verified}
     record = {
         "instance_id": "x",
         "status": "completed",

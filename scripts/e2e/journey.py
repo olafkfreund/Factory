@@ -238,6 +238,7 @@ def validate(
     if stage == "S5" and not (
         result.get("verdict_sha") == result.get("merge_sha") == result.get("hidden_suite_sha")
         and result.get("signals") == SIGNAL_COUNT
+        and (project != "P1" or result.get("source_suite_verified") is True)
         and result.get("hidden_green")
     ):
         raise AssertionError("S5 verdict evidence incomplete")

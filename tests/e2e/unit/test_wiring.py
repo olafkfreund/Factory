@@ -1,8 +1,11 @@
 """Offline checks for the step 2b adapters and entry point."""
 
 import base64
+import hashlib
 import json
+import shutil
 import socket
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -776,6 +779,233 @@ def test_submit_to_test_handoff_preserves_correlation_key_per_surface(
     else:
         _, test_args = next(call for call in mcp_calls if call[0] == "factory_test")
         assert test_args["correlation_key"] == "pf-337-x"
+
+
+@pytest.fixture(scope="module")
+def s5_workspace(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, str, str, str]:
+    workspace = tmp_path_factory.mktemp("s5-workspace")
+    executable = shutil.which("git")
+    assert executable is not None
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(  # noqa: S603
+            [executable, "-c", "core.hooksPath=/dev/null", *args], cwd=workspace, text=True
+        ).strip()
+
+    git("init", "-q", "--object-format=sha1")
+    git("config", "user.name", "Factory E2E")
+    git("config", "user.email", "e2e@example.test")
+    git("commit", "-qm", "Before suite", "--allow-empty", "--no-gpg-sign")
+    missing_suite_sha = git("rev-parse", "HEAD")
+    path = workspace / "tests/test_wordfreq.py"
+    path.parent.mkdir()
+    original = b"def test_example():\n    assert True\n"
+    path.write_bytes(original)
+    git("add", str(path))
+    git("commit", "-qm", "Add suite", "--no-gpg-sign")
+    merge_sha = git("rev-parse", "HEAD")
+    git("replace", merge_sha, missing_suite_sha)
+    path.write_bytes(b"modified worktree file\n")
+    return workspace, merge_sha, hashlib.sha256(original).hexdigest(), missing_suite_sha
+
+
+@pytest.fixture
+def s5_readback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, s5_workspace: tuple[Path, str, str, str]
+) -> Callable[..., dict[str, Any]]:
+    workspace, merge_sha, _, _ = s5_workspace
+    monkeypatch.setattr(socket.socket, "connect", lambda *_: pytest.fail("network call"))
+    monkeypatch.setattr(
+        run,
+        "LiveOperations",
+        lambda *_: SimpleNamespace(workspace=workspace, probes={}, hidden_skip_reason=None),
+    )
+    monkeypatch.setattr(run, "build", lambda *_: {})
+
+    def read(document: object, project: str = "P1", revision: str = merge_sha) -> dict[str, Any]:
+        verdict_requests: list[str] = []
+
+        def request(_self: object, service: str, method: str, path: str) -> object:
+            assert method == "GET"
+            if path.startswith("/api/tfactory/tasks/"):
+                assert service == "tfactory"
+                verdict_requests.append(path)
+                if path == "/api/tfactory/tasks/spec?project_id=project":
+                    return {"source_sha": revision}
+                assert path == "/api/tfactory/tasks/spec/verdicts.json?project_id=project"
+                return document
+            return {}
+
+        monkeypatch.setattr(services.Services, "_request", request)
+        monkeypatch.setattr(
+            Journey,
+            "run",
+            lambda _self, *_args, readback, **_kwargs: {
+                "stage_results": {
+                    "S5": readback("S5", {"spec_id": "project:spec", "merge_sha": revision})
+                }
+            },
+        )
+        [result] = run.run_live([Journey(project, "cli", "Claude", 1)], "campaign", tmp_path)
+        assert result["status"] == "passed", result
+        assert verdict_requests == [
+            "/api/tfactory/tasks/spec?project_id=project",
+            "/api/tfactory/tasks/spec/verdicts.json?project_id=project",
+        ]
+        return cast(dict[str, Any], result["stage_results"]["S5"])
+
+    return read
+
+
+@pytest.fixture
+def s5_report(s5_workspace: tuple[Path, str, str, str]) -> dict[str, Any]:
+    _, merge_sha, digest, _ = s5_workspace
+    signals = {
+        "coverage_delta_pct": 1,
+        "stability": 1,
+        "mutation": 1,
+        "ci_parity": 1,
+        "confidence": 1,
+    }
+    return {
+        "verdicts": [
+            {"signals_summary": signals.copy()},
+            {"signals_summary": signals.copy()},
+            {
+                "verdict": "accept",
+                "test_file": "tests/test_wordfreq.py",
+                "source_suite": {
+                    "path": "tests/test_wordfreq.py",
+                    "source_sha": merge_sha,
+                    "blob_sha256": digest,
+                    "returncode": 0,
+                    "failed": 0,
+                    "executed": 36,
+                    "junit": "findings/pytest/source.xml",
+                },
+            },
+        ]
+    }
+
+
+def test_p1_s5_reads_mixed_verdict_at_local_merge_blob(s5_readback, s5_report, s5_workspace):
+    observed = s5_readback(s5_report)
+    assert observed["verdict_sha"] == observed["merge_sha"] == s5_workspace[1]
+    assert observed["signals"] == 5 and observed["source_suite_verified"] is True
+    assert "verdicts" not in observed
+
+    # A matching hash of the modified checkout must still fail.
+    path = s5_workspace[0] / "tests/test_wordfreq.py"
+    s5_report["verdicts"][-1]["source_suite"]["blob_sha256"] = hashlib.sha256(
+        path.read_bytes()
+    ).hexdigest()
+    assert s5_readback(s5_report)["source_suite_verified"] is False
+
+
+@pytest.mark.parametrize(
+    "document", [[], "bad", {}, {"raw": "null"}, {"verdicts": None}, {"verdicts": {}}]
+)
+def test_p1_s5_keeps_malformed_verdict_diagnostics(s5_readback, document):
+    observed = s5_readback(document)
+    assert observed["signals"] == 0 and observed["source_suite_verified"] is False
+
+
+@pytest.mark.parametrize(
+    ("shape", "signals", "suite_verified"),
+    [
+        ("empty", 0, False),
+        ("source_only", 0, True),
+        ("missing_suite", 5, False),
+        ("duplicate_suite", 5, False),
+        ("non_object_row", 0, False),
+        ("non_object_signals", 0, True),
+    ],
+)
+def test_p1_s5_verdict_row_shapes(s5_readback, s5_report, shape, signals, suite_verified):
+    first, second, suite = s5_report["verdicts"]
+    s5_report["verdicts"] = {
+        "empty": [],
+        "source_only": [suite],
+        "missing_suite": [first, second],
+        "duplicate_suite": [first, second, suite, suite],
+        "non_object_row": [first, second, suite, None],
+        "non_object_signals": [first, {"signals_summary": list(first["signals_summary"])}, suite],
+    }[shape]
+    observed = s5_readback(s5_report)
+    assert observed["signals"] == signals and observed["source_suite_verified"] is suite_verified
+
+
+@pytest.mark.parametrize(
+    "signal", ["coverage_delta_pct", "stability", "mutation", "ci_parity", "confidence"]
+)
+def test_p1_s5_requires_each_signal_on_every_generated_row(s5_readback, s5_report, signal):
+    del s5_report["verdicts"][1]["signals_summary"][signal]
+    observed = s5_readback(s5_report)
+    assert observed["signals"] == 0 and observed["source_suite_verified"] is True
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("verdict", "reject"),
+        ("test_file", "tests/other.py"),
+        ("source_suite", None),
+        ("source_suite", {}),
+        ("source_suite", "unknown"),
+        ("path", "tests/other.py"),
+        ("source_sha", "b" * 40),
+        ("blob_sha256", "c" * 64),
+        ("returncode", 1),
+        ("returncode", 0.0),
+        ("returncode", False),
+        ("failed", 1),
+        ("failed", "0"),
+        ("failed", False),
+        ("executed", 0),
+        ("executed", 36.0),
+        ("executed", True),
+        ("junit", "/findings/source.xml"),
+        ("junit", "other/source.xml"),
+        ("junit", "findings/"),
+        ("junit", "findings/source.xml/"),
+        ("junit", "findings/source"),
+        ("junit", "findings//source.xml"),
+        ("junit", "findings/./source.xml"),
+        ("junit", "findings/../source.xml"),
+        ("junit", "findings/sub\\source.xml"),
+        ("junit", "findings/source\0.xml"),
+    ],
+)
+def test_p1_s5_rejects_invalid_suite_fields(s5_readback, s5_report, field, value):
+    row = s5_report["verdicts"][-1]
+    target = row if field in row else row["source_suite"]
+    target[field] = value
+    observed = s5_readback(s5_report)
+    assert observed["signals"] == 5 and observed["source_suite_verified"] is False
+
+
+@pytest.mark.parametrize("field", ["executed", "returncode", "failed", "blob_sha256"])
+def test_p1_s5_rejects_missing_suite_fields(s5_readback, s5_report, field):
+    del s5_report["verdicts"][-1]["source_suite"][field]
+    assert s5_readback(s5_report)["source_suite_verified"] is False
+
+
+def test_p1_s5_rejects_missing_git_blob_or_invalid_revision(s5_readback, s5_report, s5_workspace):
+    for sha in (s5_workspace[3], "HEAD", "z" * 40):
+        s5_report["verdicts"][-1]["source_suite"]["source_sha"] = sha
+        assert s5_readback(s5_report, revision=sha)["source_suite_verified"] is False
+
+
+def test_non_p1_s5_retains_signal_behavior(s5_readback, s5_report):
+    signals = list(s5_report["verdicts"][0]["signals_summary"])
+    observed = s5_readback({"verdicts": [{"signals_summary": signals}]}, project="P2")
+    assert observed["signals"] == 5 and "source_suite_verified" not in observed
+    validate(
+        "S5",
+        {},
+        "P2",
+        {**observed, "hidden_suite_sha": observed["merge_sha"], "hidden_green": True},
+    )
 
 
 def test_tf_listing_is_project_scoped(monkeypatch: pytest.MonkeyPatch) -> None:
