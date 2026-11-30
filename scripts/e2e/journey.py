@@ -57,6 +57,12 @@ class Journey:
         budget.reserve(lane, allocation)
         started = now()
         deadline = started + LIMITS[self.project].minutes * 60
+        identity = {
+            "project": self.project,
+            "surface": self.surface,
+            "model": self.model,
+            "repeat": self.repeat,
+        }
         results: dict[str, dict[str, Any]] = {}
         current_task: tuple[str, str, str] | None = None
         spent = 0.0
@@ -172,10 +178,7 @@ class Journey:
                         raise StopUnconfirmedError("P5 stop has unresolved dispatch identity")
                     completed = True
                     return {
-                        "project": self.project,
-                        "surface": self.surface,
-                        "model": self.model,
-                        "repeat": self.repeat,
+                        **identity,
                         "stage_results": results,
                         "expected_stop": True,
                         "stop_stage": stage,
@@ -200,10 +203,7 @@ class Journey:
                     results["X"] = observed
                     completed = True
                     return {
-                        "project": self.project,
-                        "surface": self.surface,
-                        "model": self.model,
-                        "repeat": self.repeat,
+                        **identity,
                         "stage_results": results,
                         "expected_stop": True,
                     }
@@ -245,10 +245,7 @@ class Journey:
                 error.e2e_cost_usd = spent  # type: ignore[attr-defined]
             budget.release(lane, spent)
         return {
-            "project": self.project,
-            "surface": self.surface,
-            "model": self.model,
-            "repeat": self.repeat,
+            **identity,
             "ablation": self.ablation,
             "stage_results": results,
             **({"cost_usd": spent, "elapsed_seconds": now() - started} if self.arm else {}),
