@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 61e1345dc2314a5c
+intent_digest: 76d6bf4ff778a8d3
 issue: 3882
 intent: intent/2026-11-28-3882-independent-acceptance-pilot.md
 ---
