@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 8ab3db46c3e16fa5
+intent_digest: 36b1353ad826079b
 issue: 3968
 intent: intent/2026-11-30-3968-pilot-cfactory-read-outages.md
 ---
