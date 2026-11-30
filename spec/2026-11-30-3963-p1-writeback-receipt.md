@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: c3091304b6981c21
+intent_digest: a4673a650d4cd3d8
 issue: 3963
 intent: intent/2026-11-30-3963-p1-writeback-receipt.md
 ---
