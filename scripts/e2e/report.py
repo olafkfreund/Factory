@@ -206,9 +206,19 @@ def _summarize_arm(row: dict[str, Any]) -> dict[str, Any]:
     accepted_build = pilot.get("accepted_build")
     if accepted_build is None:
         accepted_build = hidden_green is True and row.get("status") == "passed"
-    usage_complete = bool(usage) and not missing_usage
+    usage_complete = bool(usage) and not missing_usage and pilot.get("usage_incomplete") is not True
     if row.get("project") == "P1":
-        usage_complete = usage_complete and x_stage.get("cost_reconciled") is True
+        usage_complete = (
+            usage_complete
+            and x_stage.get("cost_reconciled") is True
+            and all(
+                x_stage.get(field) is not False
+                for field in ("events_ordered", "registry_filtered", "no_card_anomaly")
+            )
+        )
+    subtotal = round(sum(known_cost.values()), 6) if known_cost else None
+    if not usage_complete and "measured_subtotal_usd" in pilot:
+        subtotal = pilot["measured_subtotal_usd"]
     design_cost = _num_or_none(pilot.get("design_cost_usd"))
     followup_cost = _num_or_none(pilot.get("followup_cost_usd"))
     return {
@@ -236,9 +246,19 @@ def _summarize_arm(row: dict[str, Any]) -> dict[str, Any]:
         if followup_cost is not None
         else known_cost.get("followup"),
         "observed_cost_by_producer_usd": known_cost,
+        **{
+            field: pilot[field]
+            for field in ("workitem_status", "usage_incomplete", "measured_subtotal_usd")
+            if field in pilot
+        },
+        **{
+            field: x_stage[field]
+            for field in ("unavailable_reads", "missing_reads", "late_evidence")
+            if field in x_stage
+        },
         "missing_usage_producers": missing_usage,
         "unrun_producers": unrun_usage,
-        "observed_subtotal_usd": round(sum(known_cost.values()), 6) if known_cost else None,
+        "observed_subtotal_usd": subtotal,
         "observed_subtotal_reconciled": x_stage.get("cost_reconciled")
         if isinstance(x_stage, dict)
         else None,

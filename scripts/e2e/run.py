@@ -6,7 +6,7 @@ import math
 import sys
 import tempfile
 import time
-from collections.abc import Set as AbstractSet
+from collections.abc import Callable, Set as AbstractSet
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.e2e import acceptance
 from scripts.e2e.cleanup import LiveDelete, sweep
 from scripts.e2e.config import CAMPAIGN_CAP_USD, HOSTS
-from scripts.e2e.cost import TF_TERMINAL, Budget
+from scripts.e2e.cost import TF_TERMINAL, Budget, measured_cost
 from scripts.e2e.evidence import redact, safe_fields
 from scripts.e2e.github import GitHub, is_commit_sha
 from scripts.e2e.guard import Guard
@@ -24,7 +24,12 @@ from scripts.e2e.journey import STAGES, Journey
 from scripts.e2e.probes import matches
 from scripts.e2e.registry import Registry
 from scripts.e2e.report import pilot_summary, summarize
-from scripts.e2e.services import Services, aif_usage_observed, matches_task
+from scripts.e2e.services import (
+    CFactoryReadUnavailableError,
+    Services,
+    aif_usage_observed,
+    matches_task,
+)
 from scripts.e2e.stages import LiveOperations, build, p1_writeback_matches
 
 SKIPPED_PROBES = {
@@ -285,13 +290,6 @@ def tf_receipts(
     return receipts
 
 
-def measured_cost(usage: dict[str, Any]) -> float | None:
-    cost = usage.get("cost_usd")
-    if isinstance(cost, int | float) and not isinstance(cost, bool) and 0 <= cost < math.inf:
-        return float(cost)
-    return None
-
-
 def measured(usage: object) -> tuple[int, float] | None:
     if not isinstance(usage, dict):
         return None
@@ -326,23 +324,29 @@ def observe_p1_x(  # noqa: PLR0912, PLR0915
     sources, invalid = p1_sources(services, github, guard, scope, qa)
     workitem: dict[str, Any] = {}
     receipts: dict[str, dict[str, Any]] = {}
-    poll = scope.get("budget_poll")
-    while key and time.monotonic() < scope["deadline"]:
-        if poll is not None:
-            poll()
-        snapshot = services.workitem(key) or {}
-        if time.monotonic() >= scope["deadline"]:
-            break
-        workitem = snapshot if snapshot.get("correlation_key") == key else {}
-        receipts = tf_receipts(workitem, key, sources)
-        if invalid or len(receipts) == len(sources):
-            break
-        remaining = scope["deadline"] - time.monotonic()
-        if remaining > 0:
-            time.sleep(min(1, remaining))
-
-    if pilot is not None and workitem:
-        pilot["workitem_reconciled"] = workitem
+    token_rows: list[dict[str, Any]] = []
+    diagnostics: dict[str, Any] = {}
+    if pilot is not None:
+        workitem, receipts, totals, diagnostics = paired_x_reads(
+            services, scope, key, sources, invalid
+        )
+        token_rows = (totals or {}).get("by_work_item", [])
+        if workitem:
+            pilot["workitem_reconciled"] = workitem
+    else:
+        while key and time.monotonic() < scope["deadline"]:
+            snapshot = services.workitem(key) or {}
+            if time.monotonic() >= scope["deadline"]:
+                break
+            workitem = snapshot if snapshot.get("correlation_key") == key else {}
+            receipts = tf_receipts(workitem, key, sources)
+            if invalid or len(receipts) == len(sources):
+                break
+            remaining = scope["deadline"] - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(1, remaining))
+        if key:
+            token_rows = services.tokens().get("by_work_item", [])
 
     missing = [role for role in ("pre_merge", "post_merge") if role not in receipts]
     mismatches = []
@@ -373,18 +377,7 @@ def observe_p1_x(  # noqa: PLR0912, PLR0915
         }
     if receipts and len({row["id"] for row in receipts.values()}) != len(receipts):
         invalid.append("distinct_events")
-    token_row = (
-        next(
-            (
-                row
-                for row in services.tokens().get("by_work_item", [])
-                if row.get("correlation_key") == key
-            ),
-            None,
-        )
-        if key
-        else None
-    )
+    token_row = next((row for row in token_rows if row.get("correlation_key") == key), None)
     total = measured(token_row)
     aif_rollup = measured((workitem.get("aifactory") or {}).get("usage"))
     aif_cost = measured_cost(aif)
@@ -393,7 +386,7 @@ def observe_p1_x(  # noqa: PLR0912, PLR0915
     expected = [*amounts, *(amount for amount in (aif_rollup, pf_rollup) if amount is not None)]
     expected_tokens = sum(tokens for tokens, _ in expected)
     expected_cost = sum(cost for _, cost in expected)
-    if (
+    if (workitem or pilot is None) and (
         aif_rollup is None
         or aif_cost is None
         or not aif_rollup[1]
@@ -404,13 +397,27 @@ def observe_p1_x(  # noqa: PLR0912, PLR0915
         mismatches.append("pfactory")
     # A matching subtotal is still incomplete when either receipt is missing.
     if not missing and (
-        total is None
-        or total[0] != expected_tokens
-        or abs(total[1] - expected_cost) > max(expected_cost * 0.01, 0.01)
+        (total is None and (pilot is None or token_row is not None))
+        or (
+            total is not None
+            and (
+                total[0] != expected_tokens
+                or abs(total[1] - expected_cost) > max(expected_cost * 0.01, 0.01)
+            )
+        )
     ):
         mismatches.append("work_item")
     return {
-        "cost_reconciled": not (missing or invalid or mismatches),
+        **diagnostics,
+        "cost_reconciled": not (
+            missing
+            or invalid
+            or mismatches
+            or diagnostics.get("unavailable_reads")
+            or diagnostics.get("missing_reads")
+            or diagnostics.get("late_evidence")
+        )
+        and total is not None,
         "correlation_key": key,
         "reviewed_head": scope.get("reviewed_head"),
         "qa_reviewed_sha": reviewed
@@ -426,6 +433,96 @@ def observe_p1_x(  # noqa: PLR0912, PLR0915
         "work_item_observed_tokens": total[0] if total else None,
         "work_item_observed_cost_usd": total[1] if total else None,
     }
+
+
+def paired_x_reads(  # noqa: PLR0912, PLR0915
+    services: Services,
+    scope: dict[str, Any],
+    key: str,
+    sources: dict[str, dict[str, Any]],
+    invalid: list[str],
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]], dict[str, Any] | None, dict[str, Any]]:
+    deadline = scope["deadline"]
+    workitem: dict[str, Any] = {}
+    receipts: dict[str, dict[str, Any]] = {}
+    totals: dict[str, Any] | None = None
+    proof: dict[str, Any] = {}
+    unavailable: list[str] = []
+    missing = ["work_item"]
+    late = False
+    while key and time.monotonic() < deadline:
+        observed = scope["budget_poll"](check_deadline=False)
+        unavailable, missing = [], []
+        proof, workitem, receipts, totals = {}, {}, {}, None
+        if observed.workitem_status == "unavailable":
+            unavailable.append("work_item")
+        elif observed.workitem is None:
+            missing.append("work_item")
+        if time.monotonic() >= deadline:
+            late = observed.workitem is not None
+            break
+        if observed.workitem is not None:
+            workitem = observed.workitem
+            receipts = tf_receipts(workitem, key, sources)
+            if invalid:
+                break
+        if workitem and len(receipts) == len(sources):
+            reads: tuple[tuple[str, Callable[[], Any]], ...] = (
+                ("timeline", lambda: services.timeline(key, paired=True)),
+                ("anomalies", lambda: services.anomalies(paired=True)),
+                ("token_totals", lambda: services.tokens(paired=True)),
+            )
+            results: dict[str, Any] = {}
+            for index, (name, read) in enumerate(reads):
+                if time.monotonic() >= deadline:
+                    missing.extend(pending for pending, _ in reads[index:])
+                    break
+                try:
+                    value = read()
+                except CFactoryReadUnavailableError:
+                    unavailable.append(name)
+                    continue
+                if time.monotonic() >= deadline:
+                    late = True
+                    break
+                if value is None:
+                    missing.append(name)
+                else:
+                    results[name] = value
+            if late:
+                break
+            timeline = results.get("timeline") or {}
+            events = timeline.get("events", [])
+            times = [event.get("updated_at") for event in events]
+            if not events and "timeline" in results:
+                missing.append("timeline")
+            totals = results.get("token_totals")
+            if totals is not None and not any(
+                row.get("correlation_key") == key for row in totals["by_work_item"]
+            ):
+                missing.append("token_totals")
+            proof = {
+                "events_ordered": bool(events)
+                and all(isinstance(stamp, str) and stamp for stamp in times)
+                and times == sorted(times),
+                "registry_filtered": timeline.get("correlation_key") == key,
+                "no_card_anomaly": "anomalies" in results
+                and not any(row.get("correlation_key") == key for row in results["anomalies"]),
+            }
+            if not (unavailable or missing):
+                break
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(1, remaining))
+    if late:
+        workitem, receipts, totals, proof = {}, {}, None, {}
+    diagnostics = {
+        **proof,
+        "unavailable_reads": unavailable,
+        "missing_reads": missing,
+        "late_evidence": late,
+    }
+    return workitem, receipts, totals, diagnostics
 
 
 def selected(journeys: list[str], slice_name: str | None) -> list[Journey]:
@@ -678,9 +775,14 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
                     acceptance.criteria_in(operations._design_inputs["spec_text"]), 1
                 )
             ]
-    pilot = {
+    pilot: dict[str, Any] = {
         "arm": operations.journey.arm,
         "work_item": key or name,
+        **{
+            field: data[field]
+            for field in ("workitem_status", "usage_incomplete", "measured_subtotal_usd")
+            if field in data
+        },
         "pins": {
             **pins,
             "base_tree": fixture.get("base_tree"),
@@ -888,8 +990,17 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                     findings = review.get("findings") or []
                     confirmed = {}
                     if pilot:
-                        operations.pilot["session_id"] = (session or {}).get("id")
-                        operations.pilot["pf_usage"] = (session or {}).get("usage")
+                        if session and surface.get("session_id") != operations.pilot.get(
+                            "session_id"
+                        ):
+                            guard.check("pfactory", "session", str(surface["session_id"]))
+                            operations.pilot["session_id"] = session["id"]
+                            operations.pilot["pf_usage"] = session.get("usage")
+                            operations.pilot["pf_terminal"] = session.get("status") in {
+                                "emitted",
+                                "rejected",
+                                "discarded",
+                            }
                         if (
                             project == "P5"
                             and session
@@ -900,6 +1011,8 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                             guard.check("pfactory", "session", str(session["id"]))
                             if not services.task_ids(operations.projects["aifactory"], strict=True):
                                 confirmed = p5_stop("S2", session)
+                                if confirmed:
+                                    operations._dispatch_pending = False
                     return {
                         **surface,
                         **confirmed,
@@ -1030,6 +1143,8 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                         if project == "P1"
                         else None
                     )
+                    if proof is not None and pilot:
+                        return proof
                     observed = services.timeline(key) if key else None
                     events = (observed or {}).get("events", [])
                     times = [event.get("updated_at") for event in events]
@@ -1039,7 +1154,8 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                             key and observed and observed.get("correlation_key") == key
                         ),
                         "no_card_anomaly": not any(
-                            item.get("correlation_key") == key for item in services.anomalies()
+                            item.get("correlation_key") == key
+                            for item in services.anomalies() or []
                         ),
                     }
                     if proof is not None:
@@ -1105,6 +1221,11 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                     "failure_stage": getattr(exc, "e2e_stage", None),
                     "stage_results": getattr(exc, "e2e_stage_results", None),
                     "cost_usd": getattr(exc, "e2e_cost_usd", None),
+                    **(
+                        {"stop_unconfirmed": True}
+                        if getattr(exc, "e2e_stop_unconfirmed", False)
+                        else {}
+                    ),
                 }
                 if operations.hidden_skip_reason and not pilot:
                     result["status"] = "skipped"
@@ -1112,8 +1233,6 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                         "S5": {"status": "skipped", "reason": operations.hidden_skip_reason}
                     }
             if pilot:
-                if name in budget.blocked:
-                    result["stop_unconfirmed"] = True
                 result.update(
                     pilot_fields(operations, result, pins, time.monotonic() - started, name)
                 )

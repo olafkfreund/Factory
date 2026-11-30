@@ -3,6 +3,7 @@
 import math
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from scripts.e2e.config import CAMPAIGN_CAP_USD, CAMPAIGN_HOURS, MAX_LANES
@@ -27,15 +28,48 @@ TF_TERMINAL = TERMINAL_STOPS | {
 Resource = tuple[str, str, str]
 
 
+def measured_cost(usage: object) -> float | None:
+    cost = usage.get("cost_usd") if isinstance(usage, dict) else None
+    if isinstance(cost, int | float) and not isinstance(cost, bool) and 0 <= cost < math.inf:
+        return float(cost)
+    return None
+
+
+def scoped_usage_cost(usage: object) -> float | None:
+    cost = measured_cost(usage)
+    if not isinstance(usage, dict) or cost is None:
+        return None
+    counts = [
+        usage[field]
+        for field in ("total_tokens", "input_tokens", "output_tokens", "turns")
+        if usage.get(field) is not None
+    ]
+    if any(type(count) is not int or count < 0 for count in counts):
+        return None
+    if cost > 0 or usage.get("measured") is True or any(counts):
+        return cost
+    return None
+
+
+@dataclass
+class PilotObservation:
+    costs: dict[str, float]
+    unresolved: bool = False
+    usage_complete: bool = True
+    workitem_status: str = "not_requested"
+    workitem: dict[str, Any] | None = None
+    read_error: RuntimeError | None = None
+
+
 class CumulativeUsage:
-    """Keep the highest observed cumulative subtotal per producer."""
+    """Keep the highest observed cumulative subtotal per scoped resource."""
 
     def __init__(self) -> None:
         self.costs: dict[str, float] = {}
 
     def observe(self, costs: dict[str, float]) -> None:
         for source, cost in costs.items():
-            if type(cost) in {float, int} and math.isfinite(cost) and cost >= 0:
+            if type(cost) in {float, int} and 0 <= cost < math.inf:
                 self.costs[source] = max(self.costs.get(source, 0), cost)
 
     @property
@@ -64,6 +98,7 @@ class Budget:
         if (
             lane in self.blocked
             or time.monotonic() - self.started >= CAMPAIGN_HOURS * 3600
+            or not math.isfinite(amount)
             or amount <= 0
             or self.spent + self.reserved + amount > self.cap_usd
             or (lane not in self.lanes and len(self.lanes) >= MAX_LANES)
@@ -75,6 +110,10 @@ class Budget:
 
     def release(self, lane: str, spent: float) -> None:
         if lane in self.blocked:
+            reserved = self.allocations.get(lane, 0)
+            if spent > reserved:
+                self.reserved += spent - reserved
+                self.allocations[lane] = spent
             return
         self.reserved -= self.allocations.pop(lane, 0)
         self.spent += spent
@@ -112,9 +151,7 @@ class Budget:
                 self.guard.check(service, kind, identity)
                 if status(identity).get("status") in terminal:
                     return
-            stopped = self.guard.mutate(service, kind, identity, stop_once)
-            if service == "tfactory" and stopped == {"confirmed_local_stop": True}:
-                return
+            self.guard.mutate(service, kind, identity, stop_once)
             deadline = now() + timeout
             while True:
                 if status(identity).get("status") in terminal:

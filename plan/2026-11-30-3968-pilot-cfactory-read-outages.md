@@ -72,4 +72,4 @@ Antigravity ran a read-only plan review with Gemini 4 Neon Medium. The initial v
 
 ## Deviations
 
-None yet.
+- Paired TFactory stop confirmation waits for scoped terminal status after the existing stop callback, including when that callback confirms a local process stopped. TFactory can expose a detached handoff through the same task identity, and its phase marker is written on a best-effort basis. A local process acknowledgement alone cannot establish that the registered spec has stopped. This can retain the lane reservation until terminal status is visible.

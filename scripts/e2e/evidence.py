@@ -1,5 +1,6 @@
 """Persist only known evidence fields, with credential redaction."""
 
+import math
 import re
 from typing import Any, cast
 
@@ -51,6 +52,9 @@ STAGE_FIELDS = {
     "missing_receipts",
     "receipt_scope_errors",
     "usage_mismatches",
+    "unavailable_reads",
+    "missing_reads",
+    "late_evidence",
     "work_item_expected_tokens",
     "work_item_expected_cost_usd",
     "work_item_observed_tokens",
@@ -119,6 +123,9 @@ PILOT_FIELDS = {
     "hidden_green",
     "accepted_build",
     "infra_failure",
+    "workitem_status",
+    "usage_incomplete",
+    "measured_subtotal_usd",
 }
 
 
@@ -149,6 +156,18 @@ def _safe_mapping(
 def _safe_pilot(pilot: dict[str, Any]) -> dict[str, Any]:
     """Filter pilot metadata to allowlisted fields, excluding raw test source."""
     selected = {key: pilot[key] for key in PILOT_FIELDS if key in pilot}
+    status = selected.get("workitem_status")
+    if status not in ("not_requested", "available", "missing", "unavailable", "error"):
+        selected.pop("workitem_status", None)
+    if type(selected.get("usage_incomplete")) is not bool:
+        selected.pop("usage_incomplete", None)
+    amount = selected.get("measured_subtotal_usd")
+    if (
+        not isinstance(amount, int | float)
+        or isinstance(amount, bool)
+        or not 0 <= amount < math.inf
+    ):
+        selected.pop("measured_subtotal_usd", None)
     if isinstance(selected.get("pins"), dict):
         selected["pins"] = {k: selected["pins"][k] for k in PIN_FIELDS if k in selected["pins"]}
     if "runtime_roles" in selected:
@@ -190,6 +209,20 @@ def _safe_pilot(pilot: dict[str, Any]) -> dict[str, Any]:
 
 def safe_fields(row: dict[str, Any], allowed: set[str]) -> dict[str, Any]:
     selected = {key: row[key] for key in allowed if key in row}
+    for field in ("missing_reads", "unavailable_reads"):
+        if field in selected:
+            reads = selected[field]
+            selected[field] = (
+                [
+                    name
+                    for name in reads
+                    if name in ("work_item", "timeline", "anomalies", "token_totals")
+                ]
+                if isinstance(reads, list)
+                else []
+            )
+    if "late_evidence" in selected and type(selected["late_evidence"]) is not bool:
+        selected.pop("late_evidence")
     if "stage_results" in selected:
         selected["stage_results"] = {
             stage: safe_fields(result, STAGE_FIELDS)

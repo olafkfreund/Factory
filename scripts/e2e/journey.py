@@ -5,15 +5,26 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from scripts.e2e.config import HOSTS, LIMITS
-from scripts.e2e.cost import TF_TERMINAL, Budget, CumulativeUsage, Resource, StopUnconfirmedError
+from scripts.e2e.cost import (
+    TF_TERMINAL,
+    Budget,
+    CumulativeUsage,
+    PilotObservation,
+    Resource,
+    StopUnconfirmedError,
+)
 from scripts.e2e.evidence import safe_fields
 from scripts.e2e.probes import PROBES, verify
 
 STAGES = ("S1", "S2", "S3", "S4", "S5", "X")
 SIGNAL_COUNT = 5
+
+
+class PilotMonitor(Protocol):
+    def __call__(self, active: set[Resource], *, read_workitem: bool) -> PilotObservation: ...
 
 
 @dataclass(frozen=True)
@@ -27,7 +38,7 @@ class Journey:
 
     def run(  # noqa: PLR0912, PLR0913, PLR0915
         self,
-        stages: dict[str, Callable[[float, Callable[..., None]], dict[str, Any]]],
+        stages: dict[str, Callable[[float, Callable[..., object]], dict[str, Any]]],
         budget: Budget,
         lane: str,
         *,
@@ -35,7 +46,7 @@ class Journey:
         usage: Callable[[str], dict[str, Any]] | None = None,
         now: Callable[[], float] = time.monotonic,
         remote: tuple[Callable[[str], object], Callable[[str], dict[str, Any]]] | None = None,
-        monitor: Callable[[set[Resource]], tuple[dict[str, float], bool]] | None = None,
+        monitor: PilotMonitor | None = None,
         tf_remote: tuple[Callable[[str], object], Callable[[str], dict[str, Any]]] | None = None,
     ) -> dict[str, Any]:
         if (
@@ -69,21 +80,27 @@ class Journey:
         resources: set[Resource] = set()
         cumulative = CumulativeUsage()
         stopped = False
+        stop_unconfirmed = False
+        observation = PilotObservation({})
+
+        def sample(*, read_workitem: bool = True) -> PilotObservation:
+            nonlocal observation, spent
+            if monitor is not None:
+                observation = monitor(resources, read_workitem=read_workitem)
+                cumulative.observe(observation.costs)
+                spent = cumulative.total
+            return observation
 
         def stop_all() -> None:
-            nonlocal stopped, spent
+            nonlocal stopped, stop_unconfirmed
             stopped = True
             attempted: set[Resource] = set()
             failed = False
             while True:
-                unresolved = False
-                if monitor is not None:
-                    try:
-                        costs, unresolved = monitor(resources)
-                        cumulative.observe(costs)
-                        spent = cumulative.total
-                    except Exception:  # noqa: BLE001 - still stop the resources already identified
-                        unresolved = True
+                try:
+                    final = sample(read_workitem=False)
+                except Exception:  # noqa: BLE001 - still stop the resources already identified
+                    final = PilotObservation({}, unresolved=True, usage_complete=False)
                 remaining = resources - attempted
                 if not remaining:
                     break
@@ -100,13 +117,19 @@ class Journey:
                             budget.cap(lane, resource, *callbacks)
                     except Exception:  # noqa: BLE001 - every resource needs a stop attempt
                         failed = True
-            if failed or unresolved:
+            if not final.usage_complete:
+                budget.blocked.add(lane)
+            if failed or final.unresolved:
+                stop_unconfirmed = True
                 budget.blocked.add(lane)
                 raise StopUnconfirmedError("pilot remote stop unconfirmed; dispatch blocked")
 
         def poll(  # noqa: PLR0912
-            task_id: tuple[str, str, str] | str | None = None, cost_usd: float | None = None
-        ) -> None:
+            task_id: tuple[str, str, str] | str | None = None,
+            cost_usd: float | None = None,
+            *,
+            check_deadline: bool = True,
+        ) -> PilotObservation:
             nonlocal current_task, spent
             if task_id:
                 current_task = (
@@ -115,18 +138,18 @@ class Journey:
             if self.arm:
                 if task_id and current_task:
                     resources.add(current_task)
-                if monitor is not None:
-                    observed_costs, _ = monitor(resources)
-                    cumulative.observe(observed_costs)
                 if cost_usd is not None:
                     cumulative.observe({"design": cost_usd})
                 spent = cumulative.total
+                observed = sample(read_workitem=not check_deadline or now() < deadline)
+                if observed.read_error is not None:
+                    raise observed.read_error
             else:
                 if usage is not None and current_task:
                     spent = max(spent, float(usage(current_task[2]).get("cost_usd") or 0))
                 if cost_usd is not None:
                     spent = max(spent, cost_usd)
-            timed_out = now() >= deadline
+            timed_out = check_deadline and now() >= deadline
             capped = spent >= allocation
             if timed_out or capped:
                 if self.arm:
@@ -143,6 +166,14 @@ class Journey:
                 if timed_out:
                     raise TimeoutError("deadline reached; remote stop confirmed")
                 raise ValueError("journey cap reached; remote stop confirmed")
+            if (
+                self.arm
+                and observation.workitem_status in {"unavailable", "missing"}
+                and (observation.unresolved or not observation.usage_complete)
+            ):
+                stop_all()
+                raise ValueError("pilot usage incomplete; budget could not be enforced")
+            return observation
 
         completed = False
         error: Exception | None = None
@@ -150,7 +181,9 @@ class Journey:
         try:
             for stage in STAGES:
                 current_stage = stage
-                poll()
+                paired_x = stage == "X" and self.arm and self.project == "P1"
+                if not paired_x:
+                    poll()
                 result = stages[stage](deadline, poll)
                 if result.get("dispatched"):
                     current_task = tuple(result["dispatched"])
@@ -161,7 +194,8 @@ class Journey:
                         spent,
                         sum(float(row.get("cost_usd") or 0) for row in (*results.values(), result)),
                     )
-                poll(current_task if self.arm else None)
+                if not paired_x:
+                    poll(current_task if self.arm else None)
                 observed = readback(stage, result)
                 if self.arm and self.project == "P5" and observed.get("contradiction"):
                     if not valid_stop(stage, observed):
@@ -174,7 +208,7 @@ class Journey:
                             "status": "not_run",
                             "reason": "confirmed P5 contradiction",
                         }
-                    if monitor is not None and monitor(resources)[1]:
+                    if sample().unresolved:
                         raise StopUnconfirmedError("P5 stop has unresolved dispatch identity")
                     completed = True
                     return {
@@ -210,13 +244,10 @@ class Journey:
             if self.arm and self.project == "P5":
                 raise AssertionError("P5 reached the end without a contradiction stop")
             if self.arm:
-                poll()
-                if (monitor is not None and monitor(resources)[1]) or any(
-                    resource[0] == "tfactory" for resource in resources
-                ):
-                    raise StopUnconfirmedError(
-                        "pilot TFactory dispatch or terminal state unresolved"
-                    )
+                if observation.unresolved or resources:
+                    raise StopUnconfirmedError("pilot dispatch or terminal state unresolved")
+                if not observation.usage_complete:
+                    raise ValueError("pilot usage incomplete; budget could not be reconciled")
             completed = True
         except Exception as exc:
             error = exc
@@ -243,6 +274,9 @@ class Journey:
                         budget.blocked.add(lane)
             if error is not None:
                 error.e2e_cost_usd = spent  # type: ignore[attr-defined]
+                error.e2e_stop_unconfirmed = stop_unconfirmed or isinstance(  # type: ignore[attr-defined]
+                    error, StopUnconfirmedError
+                )
             budget.release(lane, spent)
         return {
             **identity,
@@ -372,6 +406,12 @@ def validate(
 
 def validate_x(result: dict[str, Any], project: str) -> None:
     if project == "P1":
+        if result.get("unavailable_reads"):
+            raise AssertionError("P1 CFactory reads unavailable")
+        if result.get("late_evidence"):
+            raise AssertionError("P1 evidence arrived after deadline")
+        if result.get("missing_reads"):
+            raise AssertionError("P1 CFactory evidence missing")
         if result.get("receipt_scope_errors"):
             raise AssertionError("P1 TFactory receipt scope could not be verified")
         if result.get("missing_receipts") or set(result.get("tf_receipts") or {}) != {

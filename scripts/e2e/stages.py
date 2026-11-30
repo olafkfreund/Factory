@@ -17,16 +17,28 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 
 from scripts.e2e import acceptance
-from scripts.e2e.cost import TF_TERMINAL, Resource
+from scripts.e2e.cost import (
+    TF_TERMINAL,
+    CumulativeUsage,
+    PilotObservation,
+    Resource,
+    measured_cost,
+    scoped_usage_cost,
+)
 from scripts.e2e.github import GitHub, is_commit_sha
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import Journey
 from scripts.e2e.probes import verify
-from scripts.e2e.services import Services, aif_usage_observed, matches_task
+from scripts.e2e.services import (
+    CFactoryReadUnavailableError,
+    Services,
+    aif_usage_observed,
+    matches_task,
+)
 from scripts.e2e.surfaces.cli import CLI, CLI_ROOT
 from scripts.e2e.surfaces.mcp import invoke
 
-Stage = Callable[[float, Callable[..., None]], dict[str, Any]]
+Stage = Callable[[float, Callable[..., object]], dict[str, Any]]
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "e2e" / "fixtures"
 
 
@@ -110,7 +122,9 @@ class LiveOperations:
         self._bundle = workspace.parent / "acceptance-suite"
         self._merge_sha: str | None = None
         self._tf_sources: dict[str, str] = {}
-        self._tf_costs: dict[str, float] = {}
+        self._costs = CumulativeUsage()
+        self._terminal_usage: set[str] = set()
+        self._terminal_aif: set[str] = set()
         self._pending_tf: dict[str, str] = {}
         self._handoff_expected = False
         self._task_id: str | None = None
@@ -322,6 +336,26 @@ class LiveOperations:
     def task(self, identity: str) -> dict[str, Any]:
         detail = self.services.read_resource("aifactory", "task", identity) or {}
         execution = self.services.task_status(identity)
+        if self.journey.arm:
+            entry = self.cli.guard.registry.find("aifactory", "task", identity)
+            if (
+                entry
+                and detail.get("id") == identity
+                and detail.get("repo_node_id") == entry["repo_node_id"]
+                and execution.get("is_running") is False
+                and execution.get("queued") is False
+                and detail.get("status")
+                in {
+                    "done",
+                    "human_review",
+                    "failed",
+                    "cancelled",
+                    "stopped",
+                    "completed",
+                    "needs_you",
+                }
+            ):
+                self._terminal_aif.add(identity)
         if not execution.get("is_running") and not execution.get("queued"):
             if (
                 self.journey.arm
@@ -445,83 +479,191 @@ class LiveOperations:
             self._task_id = recovered.pop()
             self._dispatch_pending = False
 
-    def monitor(self, active: set[Resource]) -> tuple[dict[str, float], bool]:  # noqa: PLR0912
+    def _aif_source(self, active: set[Resource], current: dict[str, float]) -> None:
         if self._dispatch_pending and self._task_id is None:
             self._recover_aif_dispatch(active)
-        unresolved = self._discover_tf(active)
-        costs: dict[str, float] = {}
-        if self._tf_costs:
-            costs["tfactory"] = sum(self._tf_costs.values())
-        pf_usage = self.pilot.get("pf_usage") or {}
-        if "cost_usd" in pf_usage:
-            costs["pfactory"] = pf_usage["cost_usd"]
-        design = self.pilot.get("design", {}).get("usage") or {}
-        if "cost_usd" in design:
-            costs["design"] = design["cost_usd"]
-        if self._task_id:
-            registry = self.cli.guard.registry
-            entry = registry.find("aifactory", "task", self._task_id)
-            if entry is not None:
-                active.add(("aifactory", "task", self._task_id))
-                if entry.get("unverified"):
-                    checked = self.read_resource("aifactory", "task", self._task_id)
-                    if (
-                        checked.get("id") == self._task_id
-                        and checked.get("repo_node_id") == entry["repo_node_id"]
-                    ):
-                        self._dispatch_pending = False
-                else:
-                    self._dispatch_pending = False
-            usage = self.services.usage(self._task_id)
-            if aif_usage_observed(usage):
-                costs["aifactory"] = usage["cost_usd"]
-            self.pilot.setdefault("aif_usage", {}).update(usage)
-        if self._correlation_key:
-            item = self.services.workitem(self._correlation_key)
-            if item and item.get("correlation_key") == self._correlation_key:
-                self.pilot["workitem_observed"] = item
-                expected_ids: dict[str, AbstractSet[str | None]] = {
-                    "pfactory": {self.pilot.get("session_id")},
-                    "aifactory": {self._task_id},
-                    "tfactory": self._registered_tf,
-                }
-                for service, ids in expected_ids.items():
-                    totals = self.observed_usage(item, service, ids)
-                    if "cost_usd" in totals:
-                        costs[service] = max(costs.get(service, 0), totals["cost_usd"])
-        return costs, self._dispatch_pending or self._tf_dispatch_pending or unresolved
+        registry = self.cli.guard.registry
+        identity = self._task_id
+        if identity is None:
+            return
+        project = self.projects.get("aifactory")
+        owner = registry.find("aifactory", "project", project) if project else None
+        entry = registry.find("aifactory", "task", identity)
+        if (
+            entry is None
+            or owner is None
+            or identity.partition(":")[0] != project
+            or entry["repo_node_id"] != owner["repo_node_id"]
+        ):
+            self._dispatch_pending = True
+            return
+        resource = ("aifactory", "task", identity)
+        if identity in self._terminal_aif:
+            active.discard(resource)
+        else:
+            active.add(resource)
+        if entry.get("unverified"):
+            self._dispatch_pending = True
+            detail = self.read_resource("aifactory", "task", identity)
+            if detail.get("id") != identity or detail.get("repo_node_id") != entry["repo_node_id"]:
+                return
+        self._dispatch_pending = False
+        source_key = f"aifactory:{identity}"
+        if source_key in self._terminal_usage:
+            return
+        try:
+            usage = self.services.usage(identity)
+        except (OSError, RuntimeError):
+            return
+        if (
+            isinstance(usage, dict)
+            and usage.get("task_id", identity) == identity
+            and usage.get("project_id", project) == project
+            and aif_usage_observed(usage)
+        ):
+            current[source_key] = usage["totalCostUsd"]
+            self.pilot["aif_usage"] = usage
+            if identity in self._terminal_aif:
+                self._terminal_usage.add(source_key)
+
+    def monitor(  # noqa: PLR0912, PLR0915
+        self, active: set[Resource], *, read_workitem: bool = True
+    ) -> PilotObservation:
+        current: dict[str, float] = {}
+        unresolved = False
+        for observe in (self._aif_source, self._discover_tf):
+            try:
+                unresolved = bool(observe(active, current)) or unresolved
+            except (OSError, RuntimeError):
+                unresolved = True
+
+        session_id = self.pilot.get("session_id")
+        resources: dict[str, set[str]] = {
+            "pfactory": {session_id} if isinstance(session_id, str) and session_id else set(),
+            "aifactory": {self._task_id} if self._task_id else set(),
+            "tfactory": self._registered_tf,
+        }
+        required = {
+            f"{service}:{identity}" for service, ids in resources.items() for identity in ids
+        }
+        design = self.pilot.get("design") or {}
+        if design.get("status") == "completed":
+            required.add("design")
+            if (cost := scoped_usage_cost(design.get("usage"))) is not None:
+                current["design"] = cost
+                self._terminal_usage.add("design")
+        pf_usage = self.pilot.get("pf_usage")
+        # The terminal PFactory accumulator reports zero for deterministic planning.
+        pf_cost = (
+            measured_cost(pf_usage)
+            if self.pilot.get("pf_terminal") is True
+            else scoped_usage_cost(pf_usage)
+        )
+        if pf_cost is not None:
+            for identity in resources["pfactory"]:
+                source_key = f"pfactory:{identity}"
+                current[source_key] = pf_cost
+                self._terminal_usage.add(source_key)
+        self._costs.observe(current)
+        relay: dict[str, float] = {}
+        item = None
+        read_error = None
+        status = "not_requested"
+        if read_workitem and self._task_id and not self._correlation_key:
+            status = "missing"
+        if read_workitem and self._correlation_key:
+            try:
+                item = self.services.workitem(self._correlation_key, paired=True)
+                status = "missing" if item is None else "available"
+                if item is not None:
+                    if item.get("correlation_key") != self._correlation_key:
+                        raise RuntimeError("cfactory observation correlation key mismatch")
+                    for service, ids in resources.items():
+                        if service == "aifactory" and self._dispatch_pending:
+                            continue
+                        project = self.projects.get(service)
+                        registry = self.cli.guard.registry
+                        owner = registry.find(service, "project", project) if project else None
+                        for identity in ids:
+                            usage = self.observed_usage(
+                                item,
+                                service,
+                                {identity},
+                                repo_node_id=(owner or {}).get("repo_node_id"),
+                            )
+                            if (amount := usage.get("cost_usd")) is not None:
+                                relay[f"{service}:{identity}"] = amount
+                    self.pilot["workitem_observed"] = item
+            except CFactoryReadUnavailableError:
+                status = "unavailable"
+            except RuntimeError as exc:
+                status, item, read_error = "error", None, exc
+        self._costs.observe(relay)
+        unresolved |= self._dispatch_pending or self._tf_dispatch_pending
+        unresolved |= bool(self._task_id and not self._correlation_key)
+        complete = required <= current.keys() | self._terminal_usage | relay.keys()
+        complete = complete and not unresolved
+        if read_workitem:
+            self.pilot["workitem_status"] = status
+        self.pilot["usage_incomplete"] = not complete
+        if self._costs.costs:
+            self.pilot["measured_subtotal_usd"] = self._costs.total
+        return PilotObservation(
+            self._costs.costs.copy(), unresolved, complete, status, item, read_error
+        )
 
     def observed_usage(
         self,
         item: dict[str, Any],
         service: str,
         ids: AbstractSet[str | None],
+        *,
+        repo_node_id: str | None = None,
     ) -> dict[str, Any]:
+        def scoped(row: dict[str, Any], identity: str) -> bool:
+            project = self.projects.get(service)
+            if project is None and service in {"aifactory", "tfactory"}:
+                project = identity.partition(":")[0]
+            sha = self._tf_sources.get(identity) if service == "tfactory" else None
+            return (
+                matches_task(row.get("task_id"), identity, service)
+                and (project is None or row.get("project_id") in (None, project))
+                and (repo_node_id is None or row.get("repo_node_id") in (None, repo_node_id))
+                and (sha is None or row.get("source_sha") in (None, sha))
+            )
+
         totals: dict[str, Any] = {}
         state = item.get(service) or {}
-        for identity in cast(AbstractSet[str], ids - {None}):
+        for identity in ids:
+            if identity is None:
+                continue
             snapshots = [
                 event.get("usage") or {}
                 for event in item.get("timeline", [])
                 if event.get("correlation_key") == self._correlation_key
                 and event.get("service") == service
-                and event.get("phase") not in {"worker", "worker_progress"}
-                and matches_task(event.get("task_id"), identity, service)
+                and event.get("phase") not in {"worker", "worker_progress", "progress"}
+                and event.get("worker") is None
+                and scoped(event, identity)
             ]
-            if matches_task(state.get("task_id"), identity, service):
+            if scoped(state, identity):
                 snapshots.append(state.get("usage") or {})
             for field in ("cost_usd", "total_tokens"):
                 amounts = [
                     value
                     for sample in snapshots
-                    if (type(value := sample.get(field)) is int or type(value) is float)
+                    if isinstance(sample, dict)
+                    and (type(value := sample.get(field)) is int or type(value) is float)
                     and 0 <= value < float("inf")
+                    and (field != "cost_usd" or scoped_usage_cost(sample) is not None)
                 ]
                 if amounts:
                     totals[field] = totals.get(field, 0) + max(amounts)
         return totals
 
-    def _discover_tf(self, active: set[Resource]) -> bool:  # noqa: PLR0912, PLR0915
+    def _discover_tf(  # noqa: PLR0912, PLR0915
+        self, active: set[Resource], current: dict[str, float]
+    ) -> bool:
         project = self.projects.get("tfactory")
         if not project or not (self._task_id or self._tf_dispatch_pending):
             return False
@@ -541,10 +683,15 @@ class LiveOperations:
             if not spec:
                 unknown = True
                 continue
-            if identity in self._terminal_tf:
+            source_key = f"tfactory:{identity}"
+            if source_key in self._terminal_usage:
                 continue
             expected = self._tf_sources.get(identity) or self._pending_tf.get(identity)
-            detail = self.read_resource("tfactory", "spec", identity)
+            try:
+                detail = self.read_resource("tfactory", "spec", identity)
+            except (OSError, RuntimeError):
+                unknown = True
+                continue
             if (
                 expected is None
                 and self._tf_dispatch_pending
@@ -591,6 +738,7 @@ class LiveOperations:
             if (
                 detail.get("id") != identity
                 or detail.get("project_id") != project
+                or detail.get("spec_id", spec) != spec
                 or detail.get("repo_node_id") != node
                 or not self._correlation_key
                 or summary.get("correlation_key") != self._correlation_key
@@ -625,18 +773,19 @@ class LiveOperations:
                 if handoff:
                     self.pilot["handoff_spec"] = identity
             resource = ("tfactory", "spec", identity)
-            status = detail.get("status_json") or {}
-            cost = (status.get("usage") or {}).get("cost_usd")
-            if (
-                isinstance(cost, int | float)
-                and not isinstance(cost, bool)
-                and 0 <= cost < float("inf")
-            ):
-                self._tf_costs[identity] = max(self._tf_costs.get(identity, 0), cost)
-            if status.get("status") in TF_TERMINAL:
+            status = detail.get("status_json")
+            status = status if isinstance(status, dict) else {}
+            state = status.get("status")
+            terminal = isinstance(state, str) and state in TF_TERMINAL
+            cost = scoped_usage_cost(status.get("usage"))
+            if cost is not None and (terminal or identity not in self._terminal_tf):
+                current[source_key] = cost
+            if terminal:
                 self._terminal_tf.add(identity)
                 active.discard(resource)
-            else:
+                if cost is not None:
+                    self._terminal_usage.add(source_key)
+            elif identity not in self._terminal_tf:
                 active.add(resource)
         return unknown or (self._build_finished and not self.pilot.get("handoff_spec"))
 
@@ -975,7 +1124,7 @@ def build(  # noqa: PLR0915
     state: dict[str, str] = {}
     pilot = cast(LiveOperations, operations)
 
-    def s1(_deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
+    def s1(_deadline: float, poll: Callable[..., object]) -> dict[str, Any]:
         poll()
         repo = guard.create_repo(
             repo_name,
@@ -1047,7 +1196,7 @@ def build(  # noqa: PLR0915
             "cards": 1,
         }
 
-    def s2(deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
+    def s2(deadline: float, poll: Callable[..., object]) -> dict[str, Any]:
         poll()
         if journey.arm and journey.project == "P5":
             rejected = pilot.pre_emit_stop(state["full_name"])
@@ -1086,7 +1235,8 @@ def build(  # noqa: PLR0915
             guard.registry.append(
                 "task", str(task_id), state["repo_node_id"], service="aifactory", unverified=True
             )
-            poll(str(task_id))
+            if not journey.arm:
+                poll(str(task_id))
         for service, kind, field in (
             ("pfactory", "session", "session_id"),
             ("aifactory", "task", "task_id"),
@@ -1099,17 +1249,22 @@ def build(  # noqa: PLR0915
                 ) -> dict[str, Any]:
                     return operations.read_resource(service, kind, identity)
 
-                guard.create_resource(
-                    kind,
-                    service,
-                    state["repo_node_id"],
-                    do_read,
-                )
+                resource = guard.create_resource(kind, service, state["repo_node_id"], do_read)
+                if journey.arm and service == "pfactory":
+                    operations.pilot["session_id"] = identity
+                    operations.pilot["pf_usage"] = resource.get("usage")
+                    operations.pilot["pf_terminal"] = resource.get("status") in {
+                        "emitted",
+                        "rejected",
+                        "discarded",
+                    }
+        if journey.arm and task_id:
+            poll(str(task_id))
         if result.get("correlation_key"):
             state["correlation_key"] = str(result["correlation_key"])
         return result
 
-    def s3(deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
+    def s3(deadline: float, poll: Callable[..., object]) -> dict[str, Any]:
         task_id = state["task_id"]
         while True:
             poll(task_id)
@@ -1123,7 +1278,7 @@ def build(  # noqa: PLR0915
                 raise TimeoutError("AIF task deadline reached")
             time.sleep(1)
 
-    def s4(deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
+    def s4(deadline: float, poll: Callable[..., object]) -> dict[str, Any]:
         while True:
             poll(state.get("task_id"))
             pr = operations.pull_request(state["full_name"], state["task_id"])
@@ -1144,7 +1299,7 @@ def build(  # noqa: PLR0915
             # Each pass costs several GitHub calls; 1 s exhausted the hourly limit (#3882).
             time.sleep(GITHUB_POLL_S)
 
-    def s5(deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
+    def s5(deadline: float, poll: Callable[..., object]) -> dict[str, Any]:
         poll(state.get("task_id"))
         pr = operations.pull_request(state["full_name"], state["task_id"])
         sha = str(pr["merge_commit_sha"])
@@ -1208,10 +1363,12 @@ def build(  # noqa: PLR0915
             "hidden_suite_reason": getattr(operations, "hidden_skip_reason", None),
         }
 
-    def x(deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
-        poll(state.get("task_id"))
+    def x(deadline: float, poll: Callable[..., object]) -> dict[str, Any]:
         if journey.project == "P1":
+            if not journey.arm:
+                poll(state.get("task_id"))
             return {**state, "deadline": deadline, **({"budget_poll": poll} if journey.arm else {})}
+        poll(state.get("task_id"))
         return {**operations.timeline(state["correlation_key"]), "task_id": state.get("task_id")}
 
     return {"S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "X": x}

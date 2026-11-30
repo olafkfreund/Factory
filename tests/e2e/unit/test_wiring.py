@@ -13,13 +13,13 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
 from scripts.e2e import github, run, services, stages
 from scripts.e2e.config import HOSTS
-from scripts.e2e.cost import Resource
+from scripts.e2e.cost import PilotObservation, Resource
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import Journey, validate
 from scripts.e2e.registry import Registry
@@ -110,18 +110,25 @@ def test_service_reads_key_at_each_call_without_printing_it(
     assert "secret-" not in captured.out + captured.err
 
 
+@pytest.mark.parametrize("paired", [False, True])
 @pytest.mark.parametrize(
     ("service", "method", "statuses"),
     [
         ("cfactory", "GET", [502, 503, 200]),
-        ("cfactory", "GET", [502, 503, 504]),
+        ("cfactory", "GET", [502] * 3),
+        ("cfactory", "GET", [503] * 3),
+        ("cfactory", "GET", [504] * 3),
+        ("cfactory", "GET", [0] * 3),
+        ("cfactory", "GET", [500] * 3),
         ("cfactory", "GET", [401]),
         ("cfactory", "GET", [404]),
         ("aifactory", "GET", [502]),
         ("cfactory", "POST", [502]),
     ],
 )
-def test_cfactory_retries_only_transient_reads(tmp_path, monkeypatch, service, method, statuses):
+def test_cfactory_retries_only_transient_reads(  # noqa: PLR0913
+    tmp_path, monkeypatch, service, method, statuses, paired
+):
     key = tmp_path / "key"
     key.write_text("test-token")
     sleeps: list[float] = []
@@ -131,6 +138,8 @@ def test_cfactory_retries_only_transient_reads(tmp_path, monkeypatch, service, m
     def open_request(request, **_kwargs):
         requests.append(request.get_method())
         code = next(codes)
+        if code == 0:
+            raise URLError("network unreachable")
         if code == 200:
             response = SimpleNamespace(status=200, read=lambda: b'{"items":[]}')
             return nullcontext(response)
@@ -144,16 +153,51 @@ def test_cfactory_retries_only_transient_reads(tmp_path, monkeypatch, service, m
         factory_http, "_no_redirect_opener", lambda _: SimpleNamespace(open=open_request)
     )
     client = services.Services({service: key})
-    if statuses[-1] == 200:
-        assert client._request(service, method, "/api/workitems") == {"items": []}
-    elif statuses[-1] == 404:
-        assert client._request(service, method, "/api/workitems") is None
+    status = statuses[-1]
+    path = "/api/workitems"
+    if status == 200:
+        assert client._request(service, method, path, paired=paired) == {"items": []}
+    elif status == 404:
+        assert client._request(service, method, path, paired=paired) is None
     else:
-        with pytest.raises(RuntimeError, match=f"{service} HTTP {statuses[-1]}"):
-            client._request(service, method, "/api/workitems")
+        error = (
+            services.CFactoryReadUnavailableError
+            if paired and (service, method) == ("cfactory", "GET") and status in {0, 502, 503, 504}
+            else RuntimeError
+        )
+        with pytest.raises(error, match=f"{service} HTTP {status}") as exc:
+            client._request(service, method, path, paired=paired)
+        assert type(exc.value) is error
     attempts = len(statuses)
     assert requests == [method] * attempts
     assert sleeps == list(range(1, attempts))
+
+
+@pytest.mark.parametrize(
+    ("payload", "error"),
+    [
+        (b"null", "unknown shape"),
+        (b"malformed", "unknown shape"),
+        (b"{", "unknown shape"),
+        (b'{"correlation_key":"wrong","timeline":[]}', "correlation key mismatch"),
+        (b'{"correlation_key":"key","timeline":[42]}', "unknown shape"),
+    ],
+)
+def test_paired_workitem_rejects_malformed_or_unscoped_http_response(
+    tmp_path, monkeypatch, payload, error
+):
+    key = tmp_path / "key"
+    key.write_text("test-token")
+    response = SimpleNamespace(status=200, read=lambda: payload)
+    monkeypatch.setattr(
+        services.HttpClient,
+        "_no_redirect_opener",
+        lambda _: SimpleNamespace(open=lambda *_args, **_kwargs: nullcontext(response)),
+    )
+    client = services.Services({"cfactory": key})
+    with pytest.raises(RuntimeError, match=error) as exc:
+        client.workitem("key", paired=True)
+    assert type(exc.value) is RuntimeError
 
 
 def test_unknown_mutation_route_never_sends_request(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1209,6 +1253,21 @@ def test_read_commit_requires_scoped_complete_response(
         ("writeback_source_tokens", [], [], ["post_merge"]),
         ("writeback_post_revision", ["post_merge"], ["post_merge"], []),
         *[
+            (
+                f"paired_{mode}:{read}",
+                ["pre_merge", "post_merge"]
+                if mode == "late" or (read == "work_item" and mode in {"exhaust", "absent"})
+                else [],
+                [],
+                [],
+            )
+            for read in ("work_item", "timeline", "anomalies", "token_totals")
+            for mode in ("recover", "exhaust", "late", "absent")
+        ],
+        ("paired_receipts:missing", ["post_merge"], [], []),
+        ("paired_receipts:foreign_key", ["pre_merge"], ["pre_merge"], []),
+        ("paired_receipts:total_cost", [], [], ["work_item"]),
+        *[
             (f"writeback_{case}", ["pre_merge"], ["pre_merge"], [])
             for case in (
                 "unreviewed",
@@ -1250,7 +1309,7 @@ def test_read_commit_requires_scoped_complete_response(
         ],
     ],
 )
-def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
+def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0912, PLR0915
     monkeypatch: pytest.MonkeyPatch,
     case: str,
     missing: list[str],
@@ -1259,6 +1318,10 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
 ) -> None:
     repo = "olafkfreund/e2e-20261124-P1-1"
     source, head, merge, base = (char * 40 for char in "abcd")
+    paired = case.startswith("paired_")
+    mode, _, read = case.removeprefix("paired_").partition(":") if paired else ("", "", "")
+    if paired:
+        case = read if mode == "receipts" else "both"
     writeback = case.startswith("writeback_")
     case = case.removeprefix("writeback_")
     scope: dict[str, Any] = {
@@ -1485,12 +1548,51 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
             "qaEvidence": {"bad_qa": [qa], "missing_qa": None}.get(case, qa),
         }
 
+    def read_with_outage(name, read_value):
+        nonlocal tick
+        if name == read:
+            if mode == "exhaust" or (mode == "recover" and tick == 0):
+                raise services.CFactoryReadUnavailableError("cfactory HTTP 503")
+            if mode == "absent":
+                return None
+            if mode == "late":
+                value = read_value()
+                tick = scope["deadline"]
+                return value
+        return read_value()
+
+    poll_times = []
+
+    def poll(*, check_deadline):
+        assert not check_deadline
+        poll_times.append(tick)
+        try:
+            snapshot = read_with_outage("work_item", lambda: workitem("pf-1"))
+        except services.CFactoryReadUnavailableError:
+            return PilotObservation({}, workitem_status="unavailable")
+        return PilotObservation(
+            {}, workitem_status="missing" if snapshot is None else "available", workitem=snapshot
+        )
+
+    pilot = None
+    if paired:
+        pilot = {
+            "workitem_observed": {
+                "correlation_key": "pf-1",
+                "timeline": [pre_receipt, post_receipt],
+            }
+        }
+        scope["budget_poll"] = poll
     client = SimpleNamespace(
         usage=task_usage,
         tf_runs=list_specs,
         read_resource=detail,
-        workitem=workitem,
-        tokens=token_totals,
+        workitem=(lambda _: pytest.fail("X read the work item twice")) if paired else workitem,
+        timeline=lambda key, **_kwargs: read_with_outage(
+            "timeline", lambda: {"correlation_key": key, "events": [pre_receipt, post_receipt]}
+        ),
+        anomalies=lambda **_kwargs: read_with_outage("anomalies", list),
+        tokens=lambda **_kwargs: read_with_outage("token_totals", token_totals),
     )
     registered: dict[str, dict[str, Any]] = {}
 
@@ -1518,7 +1620,33 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
         github_client,
         cast(Guard, guard),
         scope,
+        pilot=pilot,
     )
+    if paired:
+        assert len(calls) <= len(poll_times)
+        assert len(calls) == (
+            0
+            if read == "work_item" and mode in {"absent", "exhaust"}
+            else len(poll_times) - 1
+            if read == "work_item" and mode == "recover"
+            else len(poll_times)
+        )
+        assert observed["unavailable_reads"] == ([read] if mode == "exhaust" else [])
+        assert observed["missing_reads"] == ([read] if mode == "absent" else [])
+        assert observed["late_evidence"] is (mode == "late")
+        if mode in {"absent", "exhaust"}:
+            assert poll_times == [0, 1, 2]
+            message = "unavailable" if mode == "exhaust" else "evidence missing"
+            with pytest.raises(AssertionError, match=message):
+                validate("X", {}, "P1", observed)
+        elif mode == "late":
+            assert poll_times == [0]
+            assert "workitem_reconciled" not in pilot
+            with pytest.raises(AssertionError, match="evidence arrived after deadline"):
+                validate("X", {}, "P1", observed)
+        elif mode == "recover":
+            assert poll_times == [0, 1]
+            validate("X", {}, "P1", observed)
     assert observed["missing_receipts"] == missing
     assert observed["receipt_scope_errors"] == scope_errors
     assert len(commit_calls) == int(
@@ -1551,7 +1679,9 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
         "pre_merge" not in scope_errors and "distinct_specs" not in scope_errors
     )
     assert observed["usage_mismatches"] == mismatches
-    assert observed["cost_reconciled"] is (not (missing or mismatches or scope_errors))
+    assert observed["cost_reconciled"] is (
+        not (missing or mismatches or scope_errors or mode in {"absent", "exhaust", "late"})
+    )
     if case == "late":
         assert calls == [0, 1]
     if case in {"missing_pre", "missing", "after_deadline"}:
@@ -1562,7 +1692,7 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
     if writeback and case == "source_tokens":
         with pytest.raises(AssertionError, match="usage amounts differ"):
             validate("X", {}, "P1", {**observed, "cost_reconciled": True})
-    if case in {"both", "late"}:
+    if case in {"both", "late"} and mode not in {"absent", "exhaust", "late"}:
         validate(
             "X",
             {},
@@ -1588,6 +1718,30 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
             "receipt_cost_usd": 0,
         }
         assert observed["tf_receipts"]["post_merge"]["event_id"] == "post-event"
+
+
+def test_paired_x_reports_reads_skipped_at_deadline(monkeypatch):
+    times = iter((0, 0, 0, 0, 2))
+    monkeypatch.setattr(run.time, "monotonic", lambda: next(times, 2))
+    key = "pf-1"
+    item = {"correlation_key": key, "timeline": []}
+    scope = {
+        "deadline": 2,
+        "budget_poll": lambda **_: PilotObservation({}, workitem_status="available", workitem=item),
+    }
+    client = SimpleNamespace(
+        timeline=lambda *_args, **_kwargs: {
+            "correlation_key": key,
+            "events": [{"updated_at": "2026-11-30T00:00:00Z"}],
+        },
+        anomalies=lambda **_: pytest.fail("started anomaly read at the deadline"),
+        tokens=lambda **_: pytest.fail("started token read at the deadline"),
+    )
+    _, _, totals, diagnostics = run.paired_x_reads(client, scope, key, {}, [])
+    assert totals is None
+    assert diagnostics["missing_reads"] == ["anomalies", "token_totals"]
+    assert diagnostics["unavailable_reads"] == []
+    assert diagnostics["late_evidence"] is False
 
 
 def test_acceptance_pilot_dry_run_selects_four_cli_arms(tmp_path, monkeypatch, capsys):
@@ -1678,7 +1832,7 @@ def test_pilot_freezes_before_combined_submit(arm, early_stop, order, tmp_path, 
 
 
 def test_p5_requires_a_typed_confirmed_stop_and_skips_later_stages():
-    from scripts.e2e.cost import Budget  # noqa: PLC0415
+    from scripts.e2e.cost import Budget, StopUnconfirmedError  # noqa: PLC0415
 
     journey = Journey("P5", "cli", "Claude", 1, arm="pilot")
     s1 = {
@@ -1726,6 +1880,25 @@ def test_p5_requires_a_typed_confirmed_stop_and_skips_later_stages():
             row if stage == "S1" else {**row, "contradiction": finding, "no_merge": True}
         ),
     )
+    saw_stop = False
+
+    def read_stop(stage, row):
+        nonlocal saw_stop
+        saw_stop = stage == "S2"
+        return {**row, "contradiction": finding, "no_merge": True} if saw_stop else row
+
+    with pytest.raises(StopUnconfirmedError, match="P5 stop") as failure:
+        journey.run(
+            stages_by_name,
+            Budget(_fake_guard()),
+            "temporarily_unconfirmed",
+            readback=read_stop,
+            monitor=lambda _, *, read_workitem: PilotObservation(
+                {}, unresolved=saw_stop and read_workitem
+            ),
+        )
+    assert failure.value.e2e_stop_unconfirmed is True
+
     assert result["stop_stage"] == "S2" and result["expected_stop"]
     assert {result["stage_results"][stage]["status"] for stage in ("S3", "S4", "S5", "X")} == {
         "not_run",
@@ -1783,6 +1956,8 @@ def test_paired_monitor_scopes_a_handoff_first_seen_after_writeback(tmp_path, sa
     repo = "olafkfreund/e2e-20261130-P1-1"
     registered = []
     scope = {
+        ("aifactory", "project", "a"): {"repo_node_id": "R1"},
+        ("aifactory", "task", "a:build"): {"repo_node_id": "R1"},
         ("tfactory", "project", "t"): {"repo_node_id": "R1"},
         ("github", "repo", "R1"): {"full_name": repo},
     }
@@ -1811,7 +1986,7 @@ def test_paired_monitor_scopes_a_handoff_first_seen_after_writeback(tmp_path, sa
         tf_runs=lambda _: [{"spec_id": "build", "correlation_key": "key"}],
         read_resource=lambda *_: detail,
         usage=lambda _: {},
-        workitem=lambda _: {},
+        workitem=lambda _, **_kwargs: None,
     )
     git = SimpleNamespace(
         pull_requests=lambda _: [{"head": {"sha": head, "repo": {"full_name": repo}}}],
@@ -1827,13 +2002,180 @@ def test_paired_monitor_scopes_a_handoff_first_seen_after_writeback(tmp_path, sa
         cast(github.GitHub, git),
         tmp_path,
     )
-    ops.projects["tfactory"] = "t"
+    ops.projects.update(aifactory="a", tfactory="t")
     ops._task_id = "a:build"
     ops._correlation_key = "key"
     active: set[Resource] = set()
-    assert ops.monitor(active) == (({"tfactory": 1.25}, False) if safe_writeback else ({}, True))
-    assert not active
+    observed = ops.monitor(active)
+    assert observed.costs == ({"tfactory:t:build": 1.25} if safe_writeback else {})
+    assert observed.unresolved is not safe_writeback
+    assert active == {("aifactory", "task", "a:build")}
     assert registered == ([identity] if safe_writeback else [])
+
+
+@pytest.mark.parametrize("pf_cost", [0, 1])
+def test_paired_monitor_keeps_scoped_spend_through_outage_and_recovery(tmp_path, pf_cost):  # noqa: PLR0915
+    build = ("aifactory", "task", "a:build")
+    handoff = ("tfactory", "spec", "t:build")
+    verify = ("tfactory", "spec", "t:verify")
+    registry = {
+        ("aifactory", "project", "a"): {"repo_node_id": "R1"},
+        build: {"repo_node_id": "R1", "unverified": True},
+        ("tfactory", "project", "t"): {"repo_node_id": "R1"},
+        ("github", "repo", "R1"): {"full_name": "owner/repo"},
+    }
+    aif_detail = {"id": build[2], "repo_node_id": "R1"}
+    aif_usage = {"totalCostUsd": 0, "totalTokens": 0, "turns": 0}
+    tf_details = {}
+    tf_reads = []
+    statuses = {}
+    relay = None
+
+    def read_resource(service, kind, identity):
+        if (service, kind) == build[:2]:
+            return aif_detail
+        tf_reads.append(identity)
+        return tf_details[identity]
+
+    def tf_runs(_):
+        return [
+            {"spec_id": identity.split(":")[1], "correlation_key": "key", "project_id": "t"}
+            for identity in tf_details
+        ]
+
+    def workitem(key, *, paired):
+        assert (key, paired) == ("key", True)
+        if relay is None:
+            raise services.CFactoryReadUnavailableError("cfactory HTTP 502")
+        return relay
+
+    guard = SimpleNamespace(
+        registry=SimpleNamespace(find=lambda *key: registry.get(key)),
+        create_resource=lambda *_: None,
+    )
+    client = SimpleNamespace(
+        workitem=workitem,
+        read_resource=read_resource,
+        usage=lambda _: aif_usage,
+        tf_runs=tf_runs,
+    )
+    ops = stages.LiveOperations(
+        Journey("P1", "cli", "Claude", 1, arm="pilot"), guard, client, None, tmp_path
+    )
+    ops.projects.update(aifactory="a", tfactory="t")
+    ops._task_id, ops._correlation_key = build[2], "key"
+    ops.pilot.update(
+        session_id="p",
+        pf_usage={"cost_usd": pf_cost, "input_tokens": 0, "output_tokens": 0},
+        pf_terminal=True,
+        design={"status": "completed", "usage": {"cost_usd": 0, "total_tokens": 0}},
+    )
+    active = set()
+    first = ops.monitor(active)
+    assert first.workitem_status == "unavailable"
+    assert not first.unresolved and not first.usage_complete
+    assert first.costs == {"pfactory:p": pf_cost}
+    assert active == {build}
+
+    ops.pilot["design"]["usage"] = {"cost_usd": 1}
+    aif_usage["measured"] = True
+    assert ops.monitor(active).usage_complete
+    aif_usage.update(totalCostUsd=2, totalTokens=10)
+    assert ops.monitor(active).costs[f"aifactory:{build[2]}"] == 2
+    for invalid in (
+        {"totalCostUsd": float("inf")},
+        {"totalCostUsd": float("nan")},
+        {"totalCostUsd": -1},
+        {"totalCostUsd": True},
+        {"totalCostUsd": 3, "task_id": "a:other"},
+        {"totalCostUsd": 3, "totalTokens": -1},
+        {},
+    ):
+        aif_usage.clear()
+        aif_usage.update(invalid)
+        sample = ops.monitor(active)
+        assert not sample.unresolved and not sample.usage_complete
+        assert sample.costs[f"aifactory:{build[2]}"] == 2
+
+    aif_detail["repo_node_id"] = "other"
+    assert ops.monitor(active).unresolved
+    aif_detail["repo_node_id"] = "R1"
+    aif_usage.update(totalCostUsd=2, totalTokens=10)
+    ops._terminal_aif.add(build[2])
+    ops._build_finished = True
+    ops._build_head, ops._merge_sha = "a" * 40, "b" * 40
+    ops._pending_tf[verify[2]] = ops._merge_sha
+    ops._tf_dispatch_pending = True
+    for resource, sha, status, amount in (
+        (handoff, ops._build_head, "triaged", 2),
+        (verify, ops._merge_sha, "running", 7),
+    ):
+        statuses[resource[2]] = {"status": status, "usage": {"cost_usd": amount}}
+        tf_details[resource[2]] = {
+            "id": resource[2],
+            "project_id": "t",
+            "repo_node_id": "R1",
+            "source_sha": sha,
+            "status_json": statuses[resource[2]],
+        }
+
+    def receipt(task_id, cost, **scope):
+        return {
+            "service": "tfactory",
+            "task_id": task_id,
+            "correlation_key": "key",
+            "status": "triaged",
+            "usage": {"cost_usd": cost},
+            **scope,
+        }
+
+    relay = {
+        "correlation_key": "key",
+        "timeline": [
+            receipt("t:build", 5),
+            receipt("t:verify", 3),
+            receipt("verify", 99, project_id="other"),
+            receipt("t:verify", 100, phase="worker_progress"),
+            receipt("t:verify", 101, correlation_key="other"),
+            receipt("t:verify", 102, repo_node_id="other"),
+            receipt("t:verify", 103, source_sha="c" * 40),
+        ],
+    }
+    sample = ops.monitor(active)
+    assert sample.workitem_status == "available" and sample.usage_complete
+    assert sample.costs == {
+        "design": 1,
+        "pfactory:p": pf_cost,
+        "aifactory:a:build": 2,
+        "tfactory:t:build": 5,
+        "tfactory:t:verify": 7,
+    }
+    cached = relay
+    relay = None
+    del tf_details[handoff[2]]
+    aif_usage.clear()
+    tf_reads.clear()
+    statuses[verify[2]]["usage"] = {"cost_usd": 0, "total_tokens": 0}
+    outage = ops.monitor(active)
+    assert outage.workitem_status == "unavailable" and outage.workitem is None
+    assert not outage.unresolved and not outage.usage_complete
+    assert outage.costs == sample.costs
+    assert ops.pilot["workitem_observed"] is cached
+    assert active == {verify}
+    assert tf_reads == [verify[2]]
+
+    statuses[verify[2]]["usage"]["measured"] = True
+    assert ops.monitor(active).usage_complete
+    tf_details[verify[2]]["source_sha"] = "c" * 40
+    wrong_revision = ops.monitor(active)
+    assert wrong_revision.unresolved and not wrong_revision.usage_complete
+    tf_details[verify[2]]["source_sha"] = ops._merge_sha
+    relay = {"correlation_key": "key", "timeline": [receipt("t:verify", 8)]}
+    recovered = ops.monitor(active)
+    assert recovered.workitem is relay
+    assert recovered.usage_complete and not recovered.unresolved
+    assert recovered.costs["tfactory:t:verify"] == 8
+    assert ops.pilot["measured_subtotal_usd"] == 16 + pf_cost
 
 
 def test_pilot_report_ingests_actual_runner_metadata_and_missing_terminal(tmp_path):
@@ -1900,6 +2242,41 @@ def test_pilot_report_ingests_actual_runner_metadata_and_missing_terminal(tmp_pa
     }
     evidence = run.pilot_fields(ops, row, {}, 0.5, "card")
     assert evidence["pilot"]["usage"]["tfactory"]["status"] == "missing"
+
+
+def test_paired_report_keeps_measured_subtotal_and_safe_outage_diagnostics():
+    row = {
+        "project": "P1",
+        "status": "failed",
+        "pilot": {
+            "arm": "pilot",
+            "usage": {"aifactory": {"status": "known", "cost_usd": 1.0}},
+            "terminal_event": True,
+            "usage_incomplete": True,
+            "workitem_status": "unavailable",
+            "measured_subtotal_usd": 3.25,
+            "workitem_observed": {"credential": "ghp_secret"},
+        },
+        "stage_results": {
+            "X": {
+                "cost_reconciled": False,
+                "unavailable_reads": ["work_item", {"credential": "ghp_secret"}],
+                "missing_reads": ["token_totals", "ghp_secret"],
+                "late_evidence": False,
+                "raw_payload": {"secret": "Bearer secret"},
+            }
+        },
+    }
+    pair = run.pilot_summary([row])["pairs"]["P1"]
+    arm = pair["arms"]["pilot"]
+    assert arm["usage_incomplete"] is True and not arm["usage_complete"]
+    assert arm["workitem_status"] == "unavailable"
+    assert arm["measured_subtotal_usd"] == arm["observed_subtotal_usd"] == 3.25
+    assert not arm["within_ceiling_claimable"]
+    assert arm["unavailable_reads"] == ["work_item"]
+    assert arm["missing_reads"] == ["token_totals"]
+    assert pair["all_in_cost_comparison"] is None and not pair["within_ceiling_claimable"]
+    assert "secret" not in json.dumps(pair)
 
 
 def test_control_traceability_keeps_tfactory_criterion_ids():

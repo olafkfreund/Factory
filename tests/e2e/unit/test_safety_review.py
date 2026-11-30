@@ -12,7 +12,7 @@ from typing import Any, cast
 import pytest
 
 from scripts.e2e import cleanup, github, run, services, stages
-from scripts.e2e.cost import Budget
+from scripts.e2e.cost import TF_TERMINAL, Budget, PilotObservation, StopUnconfirmedError
 from scripts.e2e.evidence import safe_fields
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import Journey
@@ -443,11 +443,19 @@ def test_git_fetch_uses_basic_header_and_no_credential_helper(
     assert env["GIT_CONFIG_VALUE_1"] == "" and env["GIT_TERMINAL_PROMPT"] == "0"
 
 
-@pytest.mark.parametrize("trigger", ["cost", "deadline"])
-@pytest.mark.parametrize("unidentified", [False, True])
-def test_pilot_stop_checks_every_service_and_blocks_unknown_dispatch(trigger, unidentified):
-    from scripts.e2e.cost import StopUnconfirmedError  # noqa: PLC0415
-
+@pytest.mark.parametrize(
+    ("trigger", "outcome"),
+    [
+        *(
+            (trigger, outcome)
+            for trigger in ("cost", "deadline")
+            for outcome in ("confirmed", "unidentified", "stop_failed")
+        ),
+        ("identity", "unidentified"),
+        ("usage", "confirmed"),
+    ],
+)
+def test_pilot_s5_stop_checks_every_service_during_outage(monkeypatch, trigger, outcome):
     class GuardStub:
         def check(self, *args: str) -> None:
             assert args in {("aifactory", "task", "a:build"), ("tfactory", "spec", "t:verify")}
@@ -461,43 +469,69 @@ def test_pilot_stop_checks_every_service_and_blocks_unknown_dispatch(trigger, un
     seen = []
     now = 0.0
     committed = False
+    tripped = False
 
-    def monitor(active):
-        if committed:
-            active.add(("tfactory", "spec", "t:verify"))
-            return {"aifactory": 12.0, "tfactory": 3.0 if trigger == "cost" else 2.0}, unidentified
-        return {}, False
+    def monitor(active, *, read_workitem):
+        if not committed:
+            return PilotObservation({})
+        if seen:
+            assert not read_workitem
+        active.add(("tfactory", "spec", "t:verify"))
+        return PilotObservation(
+            {
+                "aifactory:a:build": 12.0,
+                "tfactory:t:verify": 3.0 if tripped and trigger == "cost" else 2.0,
+            },
+            unresolved=tripped and outcome == "unidentified",
+            usage_complete=not (tripped and trigger == "usage"),
+            workitem_status="unavailable" if read_workitem else "not_requested",
+        )
 
-    def first_stage(deadline, poll):
-        nonlocal committed, now
+    def verify_stage(deadline, poll):
+        nonlocal committed, tripped, now
         committed = True
+        poll("a:build")
+        assert not seen
+        tripped = True
         if trigger == "deadline":
             now = deadline
-        poll(("aifactory", "task", "a:build"))
+        poll("a:build")
         pytest.fail("continued past cap or deadline")
 
     def stop_tf(identity):
         seen.append(identity)
-        return {"confirmed_local_stop": True}
+        if outcome == "stop_failed":
+            raise RuntimeError("TFactory stop failed")
 
+    def tf_status(identity):
+        return {"status": "stopped" if identity in seen and outcome != "stop_failed" else "running"}
+
+    # Earlier stages are covered by the journey tests. Exercise the real S5 stage boundary.
+    monkeypatch.setattr("scripts.e2e.journey.validate", lambda *_: None)
+    pipeline = dict.fromkeys(("S1", "S2", "S3", "S4"), lambda *_: {})
+    pipeline["S5"] = verify_stage
+    pipeline["X"] = lambda *_: pytest.fail("ran X after unsafe S5")
     exc = (
         StopUnconfirmedError
-        if unidentified
-        else (ValueError if trigger == "cost" else TimeoutError)
+        if outcome != "confirmed"
+        else (TimeoutError if trigger == "deadline" else ValueError)
     )
-    with pytest.raises(exc):
+    with pytest.raises(exc) as err:
         journey.run(
-            {"S1": first_stage},
+            pipeline,
             budget,
             "pilot",
             readback=lambda _, row: row,
             now=lambda: now,
             monitor=monitor,
             remote=(seen.append, lambda _: {"status": "stopped"}),
-            tf_remote=(stop_tf, lambda _: {"status": "running"}),
+            tf_remote=(stop_tf, tf_status),
         )
     assert seen == ["a:build", "t:verify"]
-    assert ("pilot" in budget.blocked) is unidentified
+    assert err.value.e2e_stage == "S5"
+    assert err.value.e2e_cost_usd == (15 if trigger == "cost" else 14)
+    assert err.value.e2e_stop_unconfirmed is (outcome != "confirmed")
+    assert budget.reserved == (0 if outcome == "confirmed" and trigger != "usage" else 15)
 
 
 def test_tfactory_local_absence_cannot_confirm_detached_job_stop(monkeypatch):
@@ -508,6 +542,7 @@ def test_tfactory_local_absence_cannot_confirm_detached_job_stop(monkeypatch):
         client,
         "read_resource",
         lambda *_: {
+            "id": identity,
             "source_sha": sha,
             "repo_node_id": "repo",
             "task_id": identity,
@@ -526,3 +561,20 @@ def test_tfactory_local_absence_cannot_confirm_detached_job_stop(monkeypatch):
     assert client.tf_stop(identity, sha, "repo") is None
     assert client.tf_stop_status(identity, sha, "repo")["status"] == "evaluating"
     assert client.tf_stop_status(identity, "b" * 40, "repo") == {}
+
+    guard = SimpleNamespace(check=lambda *_: None, mutate=lambda *args: args[-1]())
+    budget = Budget(guard)
+    for stop in (
+        lambda target: client.tf_stop(target, sha, "repo"),
+        lambda _: {"confirmed_local_stop": True},
+    ):
+        with pytest.raises(StopUnconfirmedError, match="remote stop unconfirmed"):
+            budget.cap(
+                "detached",
+                ("tfactory", "spec", identity),
+                stop,
+                lambda target: client.tf_stop_status(target, sha, "repo"),
+                timeout=0,
+                terminal=TF_TERMINAL,
+            )
+    assert "detached" in budget.blocked
