@@ -12,6 +12,8 @@ reviewers:
   - agy # Review the plan across the TFactory generation and Factory runner boundary.
   - agy # Review the integrated diff against this plan, including reporting and caps.
 files:
+  - intent/2026-11-28-3882-independent-acceptance-pilot.md
+  - spec/2026-11-28-3882-independent-acceptance-pilot.md
   - plan/2026-11-28-3882-independent-acceptance-pilot.md
   - scripts/e2e/acceptance.py
   - scripts/e2e/cost.py
@@ -51,7 +53,7 @@ Compare the current and pilot CLI flows for P1 and P5 in one campaign window. Ke
 
 6. **Prepare and publish the opt-in baseline.** The #3882 evidence runs and their outcomes remain recorded. This amendment covers source publication and offline checks. It grants no new live campaign or deployment. Factory's approved intent and spec bytes were matched against approval commits `b6f89e6` and `d6d9586` before their approval metadata was backfilled. The historical approved plan is preserved at `8274177`. The existing implementation remains opt-in, and neither PR enables it for ordinary journeys or makes a release change.
 
-   Prepare the TFactory source PR against `dev` with only the existing designer and its tests. The local candidate at `1af7c9fd` carries the two original changes on `909bbd31`. Check the three paths with `git diff origin/dev --name-only` and run the TFactory commands under Tests. The TFactory repo requires explicit authorization to push. Land or otherwise make the designer source available through the approved TFactory contribution path before landing the Factory baseline. The CLI keeps accepting an explicitly pinned checkout.
+   Prepare the TFactory source PR against `dev` with only the existing designer and its tests. The local candidate at `1af7c9fd` carries the two original changes on `909bbd31`. Resolve the changed-file Ruff and mypy ratchet findings within the existing three TFactory paths, keeping the isolation and evidence behavior. Check the three paths with `git diff origin/dev...HEAD --name-only` and run the TFactory commands under Tests. The TFactory repo requires explicit authorization to push. Before landing the Factory baseline, confirm that the TFactory designer PR has merged into `dev` and that the source revision can be fetched. No TFactory release or deployment is required. The CLI keeps accepting an explicitly pinned checkout.
 
    Prepare the Factory PR against current `main`. Declare exactly the Factory files above and no new dependencies. Run the Factory E2E tests, the network-isolated four-arm dry run, Ruff, and the repository's changed-file lint and mypy ratchets against `origin/main`. Resolve any new findings in the listed files without changing the experimental design. Run this artifact's approval check and the exact PR scope check. Link the intent, spec and plan and report the observed pilot limits in the PR. Keep umbrella issue #3882 open for the remaining matrix. Publish #3968 as a separate PR only after this Factory baseline lands and the #3968 verification passes again on that base.
 
@@ -63,8 +65,19 @@ Compare the current and pilot CLI flows for P1 and P5 in one campaign window. Ke
 - Live: after preflight, run `python -m scripts.e2e.run --slice acceptance-pilot --live --cap-usd 60 --campaign <campaign>` with the pinned TFactory design checkout and backend interpreter configured at preflight and the campaign's existing scoped access. Keep the evidence in the campaign directory and use the existing registry-only sweeper.
 
 - Publication checks in Factory: `python3 scripts/ratchet_lint.py --base origin/main --package scripts,tests`, `python3 scripts/ratchet_lint.py --tool mypy --base origin/main --package scripts,tests`, and `python3 -I scripts/check_artifact_approvals.py --slug 2026-11-28-3882-independent-acceptance-pilot`. Use the workflow's pinned tool versions for the PR gate. Compare the Factory PR paths to the declared scope.
-- Publication checks in TFactory: confirm the diff from `origin/dev` includes only `apps/backend/agents/acceptance_design.py`, `apps/backend/core/client.py` and `tests/test_acceptance_design.py`. The designer and generation-session tests and Ruff checks cover those paths.
-- The publication amendment runs the existing dry path with networking disabled. Leave the historical live invocation above for reproducibility.
+- Publication checks in TFactory: confirm the diff from `origin/dev` includes only `apps/backend/agents/acceptance_design.py`, `apps/backend/core/client.py` and `tests/test_acceptance_design.py`. Run the designer and generation-session tests, Ruff, and `python3 scripts/ratchet_lint.py --base origin/dev --package apps/backend --package apps/web-server --package scripts` with the pinned TFactory toolchain. That ratchet covers the two backend modules. Run Ruff and pytest on the test file.
+- Run `unshare --user --map-root-user --net python3 -m scripts.e2e.run --slice acceptance-pilot --dry-run --cap-usd 60 --campaign 3882-publication-offline --evidence-root /tmp/factory-3882-publication-dry`. It must select four CLI arms without network access. The historical live command above remains evidence of how the pilot was run.
+
+Rehearse GitHub's Factory artifact gate from the publication worktree using the current base's implementation. Confirm that `scripts/artifact_gate.py`, `scripts/artifact_scope.py` and `scripts/check_artifact_approvals.py` match `origin/main`, then run:
+
+```bash
+env BASE_SHA="$(git rev-parse origin/main)" HEAD_SHA="$(git rev-parse HEAD)" \
+  HEAD_DIR="$PWD" HEAD_REF=feat/3882-pilot-publication PR_AUTHOR=olafkfreund \
+  PR_BODY='Plan plan/2026-11-28-3882-independent-acceptance-pilot.md' \
+  python3 -I scripts/artifact_gate.py
+```
+
+While this plan is draft, the gate should report zero scope findings and refuse only the draft status. The publishable candidate must pass.
 
 ## Rollback
 
@@ -91,6 +104,10 @@ The agy review used Gemini 4 Neon Medium and the approved spec, draft plan, and 
 The P1 control passed S1–S5 and X. The P1 pilot stopped before candidate dispatch because the Claude provider rejected the configured TFactory profile. PFactory blocked P5's contradictory signatures before emission. The harness initially missed the deployed red-team finding format and stopped dispatching, so the P5 pilot did not run. The follow-up recognizes the corroborated PFactory finding and reports fixed designer error classifications without forwarding raw provider diagnostics. The original campaign record remains intact.
 
 The native-login campaign produced five failed P1 reference tests, all exercising module invocation. The generated source from that campaign was not retained. A local reproduction confirmed that a sandboxed Python subprocess launched from a scratch directory could not import the reference package. The independent runner now exposes the read-only fixture root to child Python after the parent has initialized. A bubblewrap regression checks the starter failure and reference pass from scratch. This verifies the runner fix independently of the original five outcomes.
+
+## Publication amendment review
+
+Antigravity ran the draft review with Gemini 4 Neon Medium. It asked for the exact Factory file list, a merge-base comparison for TFactory, concrete offline dry-run and PR gate commands, and a verifiable designer merge prerequisite. The plan now specifies all four. The reviewer did not execute commands. The manager observed 356 passing Factory tests and 25 passing TFactory tests, plus a Factory dry run with four CLI arms. The local Factory approval gate accepted the declared scope and refused the draft plan. The changed-file quality checks still need work in both repositories before publication.
 
 ## Deviations
 
