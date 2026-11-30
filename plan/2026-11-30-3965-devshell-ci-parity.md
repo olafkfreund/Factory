@@ -68,3 +68,18 @@ then time `direnv exec . true` (target under 0.5 s). Remove the scratch
 
 Revert the squash commit; nix-direnv rebuilds the old shell on the next
 load.
+
+## Deviations
+
+- Step 1, Python 3.12 instead of 3.11. In the locked nixpkgs,
+  `python311.withPackages` fails to evaluate: `httpx` (needed directly and by
+  `mcp`) requires `sphinx-9.1.0 not supported for interpreter python3.11`.
+  3.12 is the nearest version that builds; it is the spec's rejected
+  alternative, now taken for this reason. The `flake.nix` comment says so.
+  The Tests smoke check therefore asserts `(3, 12)`, not `(3, 11)`; the
+  tool-path and import checks are unchanged. The interpreter still differs
+  from CI's 3.11; the shell matches CI's packages, not its runtime.
+- Step 1, `nodejs_22` instead of `nodejs_20`. nixpkgs refuses to evaluate
+  `nodejs-20.20.2` because it is marked insecure (end of life). 22 is the
+  nearest supported LTS; `npx jscpd@4` and `check_jscpd_budget.py` pass on
+  it (31 clones, budget 31).

@@ -56,14 +56,22 @@
         system:
         let
           pkgs = import nixpkgs { inherit system; };
-          # Python with the libraries the scripts use (stdlib covers json/urllib;
-          # pyyaml is needed to validate workflow/compose YAML, requests for HTTP).
-          pythonEnv = pkgs.python3.withPackages (
+          # The packages the CI hub-test and ruff + mypy ratchet jobs install
+          # (contracts.yml, code-quality.yml; Factory#3965). CI runs Python
+          # 3.11, but this nixpkgs cannot evaluate httpx for 3.11 (sphinx 9.1
+          # refuses it), so 3.12, the nearest that does.
+          pythonEnv = pkgs.python312.withPackages (
             ps: with ps; [
               pyyaml
               requests
               mcp
               pytest
+              pytest-asyncio
+              pydantic
+              jsonschema
+              httpx
+              mypy
+              types-pyyaml
             ]
           );
         in
@@ -77,11 +85,10 @@
               pkgs.gh # GitHub CLI
               pkgs.git
               pkgs.curl
+              pkgs.nodejs_22 # npx jscpd@4 (CI pins Node 20, which nixpkgs marks insecure)
+              pkgs.gitleaks # pre-commit hook
+              pkgs.pre-commit
             ];
-
-            shellHook = ''
-              echo "Factory dev shell — python3(+pyyaml,requests), jq, yq, ruff, gh"
-            '';
           };
         }
       );
