@@ -1,0 +1,254 @@
+import json
+import shutil
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from scripts.e2e import acceptance
+from scripts.e2e.journey import Journey
+from scripts.e2e.stages import FIXTURES, LiveOperations
+
+BASE = "a" * 40
+MERGE = "b" * 40
+NODE = "test_independent.py::test_frequency"
+SPEC = "## Verification\n\n- Count the words.\n- Preserve formatting.\n"
+SOURCE = (
+    "from wordfreq.cli import count_words\n\n"
+    "def test_frequency():\n"
+    "    assert count_words('DOG dog') == [('dog', 2)]\n"
+)
+
+
+@pytest.fixture
+def request_data():
+    return {"base_sha": BASE, "spec_text": SPEC, "files": {"wordfreq/cli.py": "base"}}
+
+
+@pytest.fixture
+def reply():
+    return {
+        "base_sha": BASE,
+        "criteria": [
+            {"ac_id": "AC-1", "text": "Count the words.", "test_ids": [NODE]},
+            {
+                "ac_id": "AC-2",
+                "text": "Preserve formatting.",
+                "test_ids": [],
+                "reason": "uncovered",
+            },
+        ],
+        "files": {"test_independent.py": SOURCE},
+        "contradictions": [],
+        "provider": "claude",
+        "model": "claude-sonnet-4-6",
+        "elapsed_seconds": 0.2,
+        "usage": {"input_tokens": 10, "output_tokens": 5, "cost_usd": 0.01},
+    }
+
+
+def test_fake_designer_subprocess_protocol(tmp_path, monkeypatch, request_data, reply):
+    module = tmp_path / "apps/backend/agents/acceptance_design.py"
+    module.parent.mkdir(parents=True)
+    module.write_text(
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "assert Path.cwd().name == 'backend'\n"
+        f"assert json.load(sys.stdin) == {request_data!r}\n"
+        f"print(json.dumps({reply!r}))\n"
+    )
+    monkeypatch.setattr(acceptance, "clean_revision", lambda _: BASE)
+    adapter = acceptance.Design(tmp_path, Path(sys.executable), BASE)
+    assert adapter.invoke(request_data, 5) == reply
+    monkeypatch.setattr(acceptance, "clean_revision", lambda _: MERGE)
+    with pytest.raises(ValueError, match="revision changed"):
+        adapter.invoke(request_data, 5)
+
+
+def test_designer_diagnostics_exclude_child_output(tmp_path, monkeypatch, request_data):
+    module = tmp_path / "apps/backend/agents/acceptance_design.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("import sys\nsys.exit('do not echo provider details')\n")
+    monkeypatch.setattr(acceptance, "clean_revision", lambda _: BASE)
+    adapter = acceptance.Design(tmp_path, Path(sys.executable), BASE)
+    with pytest.raises(RuntimeError, match=r"^acceptance designer exited unsuccessfully$"):
+        adapter.invoke(request_data, 5)
+
+
+def test_acceptance_rejects_unsafe_layout_or_missing_criterion(request_data, reply):
+    reply["files"]["../test_other.py"] = SOURCE
+    with pytest.raises(ValueError, match="test files"):
+        acceptance.validate_design(reply, request_data)
+    del reply["files"]["../test_other.py"]
+    del reply["criteria"][1]["reason"]
+    with pytest.raises(ValueError, match="no reason"):
+        acceptance.validate_design(reply, request_data)
+    reply["contradictions"] = [{"ac_ids": ["AC-1", "AC-2"], "reason": "contradiction"}]
+    assert len(acceptance.validate_design(reply, request_data)["criteria"]) == 2
+    reply["criteria"].reverse()
+    with pytest.raises(ValueError, match="criterion ID"):
+        acceptance.validate_design(reply, request_data)
+
+
+@pytest.mark.parametrize(
+    ("key", "substitute", "message"),
+    [
+        ("tested_sha", BASE, "mismatch: merge_sha"),
+        ("bundle_digest", "0" * 64, "mismatch: bundle_digest"),
+        ("spec_digest", None, "missing acceptance binding: spec_digest"),
+    ],
+)
+def test_runner_binding_rejects_stale_changed_or_missing_evidence(reply, key, substitute, message):
+    design = {
+        "spec_digest": acceptance.digest(SPEC.encode()),
+        "base_sha": BASE,
+        "bundle_digest": acceptance.suite_digest({"test_independent.py": SOURCE.encode()}),
+    }
+    dispatch = {**design, "merge_sha": MERGE}
+    runner = {**design, "tested_sha": MERGE, "outcomes": {NODE: "passed"}}
+    runner[key] = substitute
+    with pytest.raises(ValueError, match=message):
+        acceptance.verify_outcome(design, dispatch, runner, reply["criteria"])
+
+
+def test_skipped_and_uncovered_never_verify(reply):
+    design = {"spec_digest": "a" * 64, "base_sha": BASE, "bundle_digest": "b" * 64}
+    dispatch = {**design, "merge_sha": MERGE}
+    runner = {**design, "tested_sha": MERGE, "outcomes": {NODE: "skipped"}}
+    verification = acceptance.verify_outcome(design, dispatch, runner, reply["criteria"])
+    trace = verification["traceability"]
+    assert verification["outcome_reasons"][NODE]
+    assert [row["status"] for row in trace] == ["skipped", "not_run"]
+    assert all(row["reason"] and row["val_level"] == "VAL-0" for row in trace)
+    runner["outcomes"] = {}
+    with pytest.raises(ValueError, match="outcomes are incomplete"):
+        acceptance.verify_outcome(design, dispatch, runner, reply["criteria"])
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "reports"),
+    [
+        (2, {}),
+        (1, {NODE: {"setup": "failed", "teardown": "passed"}}),
+        (0, {}),
+    ],
+)
+def test_infrastructure_failure_is_not_an_expected_assertion(exit_code, reports):
+    with pytest.raises(ValueError, match="acceptance"):
+        acceptance.runner_outcomes(json.dumps({"status": exit_code, "reports": reports}), [NODE])
+
+
+def test_p1_controls_and_candidate_use_separate_readonly_runs(tmp_path, monkeypatch, reply):
+    operations = LiveOperations(
+        Journey("P1", "cli", "Claude", 1, arm="pilot"),
+        None,
+        None,
+        SimpleNamespace(fetch_commit=lambda *_: None),
+        tmp_path / "checkout",
+    )
+    operations.pilot["fixture"] = {"artifact_digests": {"spec": acceptance.digest(SPEC.encode())}}
+    operations._design_inputs = {}
+    operations.designer = SimpleNamespace(invoke=lambda *_: reply)
+    deadline = time.monotonic() + 10
+    operations.design(deadline)
+    operations.bind_merge(MERGE)
+
+    def snapshot(_workspace, sha, path):
+        shutil.copytree(FIXTURES / "P1" / "starter", path)
+        (path / "spec").mkdir()
+        (path / "spec" / "approved.md").write_text(SPEC)
+        return sha
+
+    monkeypatch.setattr(acceptance, "snapshot", snapshot)
+    monkeypatch.setattr(acceptance, "git", lambda *_: BASE.encode())
+    monkeypatch.setattr(operations, "_sandbox_tools", lambda: ("bwrap", "python3"))
+    invocations = []
+
+    def sandbox(_bwrap, _python, work, suite, script, ids, *, readonly, timeout, output):  # noqa: PLR0913
+        assert readonly and timeout > 0 and script == acceptance.PYTEST_RUNNER and ids == [NODE]
+        assert suite == operations._bundle and suite != work and not (work / ".git").exists()
+        assert (suite / "test_independent.py").read_text() == SOURCE
+        invocations.append(work.name)
+        if work.name == "reference":
+            assert "not implemented yet" not in (work / "wordfreq" / "cli.py").read_text()
+        status = "assertion_failed" if work.name == "starter" else "passed"
+        output.write(
+            json.dumps(
+                {
+                    "status": int(status != "passed"),
+                    "reports": {NODE: {"setup": "passed", "call": status, "teardown": "passed"}},
+                }
+            ).encode()
+        )
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(operations, "_sandbox", sandbox)
+    operations.run_acceptance("olafkfreund/synthetic", MERGE, deadline)
+    assert invocations == ["starter", "reference", "candidate"]
+    assert operations.pilot["verification"]["tested_sha"] == MERGE
+    assert operations.pilot["verification"]["traceability"][0]["status"] == "passed"
+    assert SOURCE not in str(operations.pilot)
+    bundle = operations._bundle / "test_independent.py"
+    bundle.chmod(0o600)
+    bundle.write_text(SOURCE + "\n")
+    with pytest.raises(ValueError, match="bundle_digest"):
+        operations.run_acceptance("olafkfreund/synthetic", MERGE, deadline)
+    assert operations.pilot["verification"]["status"] == "invalid"
+
+
+def test_sandboxed_pytest_reports_real_starter_and_reference(tmp_path):
+    if not shutil.which("bwrap") or not Path("/nix/store").is_dir():
+        pytest.skip("requires bubblewrap and Nix store Python")
+    operations = LiveOperations(
+        Journey("P1", "cli", "Claude", 1, arm="pilot"),
+        None,
+        None,
+        None,
+        tmp_path / "checkout",
+    )
+    operations._bundle.mkdir()
+    (operations._bundle / "test_independent.py").write_text(SOURCE)
+    cli_node = "test_cli.py::test_cli_from_scratch"
+    (operations._bundle / "test_cli.py").write_text(
+        "import subprocess, sys\n"
+        "def test_cli_from_scratch(tmp_path):\n"
+        "    result = subprocess.run(\n"
+        "        [sys.executable, '-m', 'wordfreq', '--json'], cwd=tmp_path,\n"
+        "        input='dog DOG', capture_output=True, text=True, check=False,\n"
+        "    )\n"
+        "    assert result.returncode == 0, result.stderr\n"
+        '    assert result.stdout == \'[{"word": "dog", "count": 2}]\\n\'\n'
+    )
+    nodes = [NODE, cli_node]
+    work = tmp_path / "fixture"
+    shutil.copytree(FIXTURES / "P1" / "starter", work)
+    assert operations._acceptance_tests(work, nodes, time.monotonic() + 10) == {
+        NODE: "assertion_failed",
+        cli_node: "assertion_failed",
+    }
+    shutil.copytree(FIXTURES / "P1" / "reference", work, dirs_exist_ok=True)
+    assert operations._acceptance_tests(work, nodes, time.monotonic() + 10) == {
+        NODE: "passed",
+        cli_node: "passed",
+    }
+
+
+def test_designer_failure_keeps_only_fixed_classification(tmp_path, monkeypatch, request_data):
+    module = tmp_path / "apps/backend/agents/acceptance_design.py"
+    module.parent.mkdir(parents=True)
+    module.write_text(
+        "import sys\n"
+        "print('private provider diagnostics', file=sys.stderr)\n"
+        "print('acceptance design: provider authentication_failed', file=sys.stderr)\n"
+        "raise SystemExit(1)\n"
+    )
+    monkeypatch.setattr(acceptance, "clean_revision", lambda _: BASE)
+    adapter = acceptance.Design(tmp_path, Path(sys.executable), BASE)
+
+    with pytest.raises(
+        RuntimeError,
+        match=r"^acceptance designer exited unsuccessfully: provider authentication_failed$",
+    ):
+        adapter.invoke(request_data, 5)

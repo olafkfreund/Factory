@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.e2e.config import HOSTS, LIMITS
-from scripts.e2e.cost import Budget
+from scripts.e2e.cost import TF_TERMINAL, Budget, CumulativeUsage, Resource, StopUnconfirmedError
 from scripts.e2e.evidence import safe_fields
 from scripts.e2e.probes import PROBES, verify
 
@@ -23,6 +23,7 @@ class Journey:
     model: str
     repeat: int
     ablation: bool = False
+    arm: str | None = None
 
     def run(  # noqa: PLR0912, PLR0913, PLR0915
         self,
@@ -34,21 +35,70 @@ class Journey:
         usage: Callable[[str], dict[str, Any]] | None = None,
         now: Callable[[], float] = time.monotonic,
         remote: tuple[Callable[[str], object], Callable[[str], dict[str, Any]]] | None = None,
+        monitor: Callable[[set[Resource]], tuple[dict[str, float], bool]] | None = None,
+        tf_remote: tuple[Callable[[str], object], Callable[[str], dict[str, Any]]] | None = None,
     ) -> dict[str, Any]:
         if (
             self.project not in LIMITS
             or self.surface not in {"cli", "mcp", "ui"}
             or self.repeat < 1
+            or (
+                self.arm is not None
+                and (
+                    self.arm not in {"current", "pilot"}
+                    or self.project not in {"P1", "P5"}
+                    or self.surface != "cli"
+                    or self.repeat != 1
+                )
+            )
         ):
             raise ValueError("invalid journey")
         allocation = min(LIMITS[self.project].usd, budget.cap_usd - budget.spent)
         budget.reserve(lane, allocation)
-        deadline = now() + LIMITS[self.project].minutes * 60
+        started = now()
+        deadline = started + LIMITS[self.project].minutes * 60
         results: dict[str, dict[str, Any]] = {}
         current_task: tuple[str, str, str] | None = None
         spent = 0.0
+        resources: set[Resource] = set()
+        cumulative = CumulativeUsage()
+        stopped = False
 
-        def poll(
+        def stop_all() -> None:
+            nonlocal stopped, spent
+            stopped = True
+            attempted: set[Resource] = set()
+            failed = False
+            while True:
+                unresolved = False
+                if monitor is not None:
+                    try:
+                        costs, unresolved = monitor(resources)
+                        cumulative.observe(costs)
+                        spent = cumulative.total
+                    except Exception:  # noqa: BLE001 - still stop the resources already identified
+                        unresolved = True
+                remaining = resources - attempted
+                if not remaining:
+                    break
+                for resource in sorted(remaining):
+                    attempted.add(resource)
+                    callbacks = tf_remote if resource[0] == "tfactory" else remote
+                    if callbacks is None:
+                        failed = True
+                        continue
+                    try:
+                        if resource[0] == "tfactory":
+                            budget.cap(lane, resource, *callbacks, terminal=TF_TERMINAL)
+                        else:
+                            budget.cap(lane, resource, *callbacks)
+                    except Exception:  # noqa: BLE001 - every resource needs a stop attempt
+                        failed = True
+            if failed or unresolved:
+                budget.blocked.add(lane)
+                raise StopUnconfirmedError("pilot remote stop unconfirmed; dispatch blocked")
+
+        def poll(  # noqa: PLR0912
             task_id: tuple[str, str, str] | str | None = None, cost_usd: float | None = None
         ) -> None:
             nonlocal current_task, spent
@@ -56,24 +106,40 @@ class Journey:
                 current_task = (
                     task_id if isinstance(task_id, tuple) else ("aifactory", "task", task_id)
                 )
-            if usage is not None and current_task:
-                spent = max(spent, float(usage(current_task[2]).get("cost_usd") or 0))
-            if cost_usd is not None:
-                spent = max(spent, cost_usd)
+            if self.arm:
+                if task_id and current_task:
+                    resources.add(current_task)
+                if monitor is not None:
+                    observed_costs, _ = monitor(resources)
+                    cumulative.observe(observed_costs)
+                if cost_usd is not None:
+                    cumulative.observe({"design": cost_usd})
+                spent = cumulative.total
+            else:
+                if usage is not None and current_task:
+                    spent = max(spent, float(usage(current_task[2]).get("cost_usd") or 0))
+                if cost_usd is not None:
+                    spent = max(spent, cost_usd)
             timed_out = now() >= deadline
             capped = spent >= allocation
             if timed_out or capped:
-                if remote is None or current_task is None:
-                    budget.blocked.add(lane)
-                    raise TimeoutError("deadline or cap reached without a confirmable remote stop")
-                resource = current_task
-                current_task = None
-                budget.cap(lane, resource, *remote)
+                if self.arm:
+                    stop_all()
+                else:
+                    if remote is None or current_task is None:
+                        budget.blocked.add(lane)
+                        raise TimeoutError(
+                            "deadline or cap reached without a confirmable remote stop"
+                        )
+                    resource = current_task
+                    current_task = None
+                    budget.cap(lane, resource, *remote)
                 if timed_out:
                     raise TimeoutError("deadline reached; remote stop confirmed")
                 raise ValueError("journey cap reached; remote stop confirmed")
 
         completed = False
+        error: Exception | None = None
         current_stage: str | None = None
         try:
             for stage in STAGES:
@@ -84,20 +150,49 @@ class Journey:
                     current_task = tuple(result["dispatched"])
                 elif result.get("task_id"):
                     current_task = ("aifactory", "task", result["task_id"])
-                spent = max(
-                    spent,
-                    sum(float(row.get("cost_usd") or 0) for row in (*results.values(), result)),
-                )
-                poll()
+                if self.arm is None:
+                    spent = max(
+                        spent,
+                        sum(float(row.get("cost_usd") or 0) for row in (*results.values(), result)),
+                    )
+                poll(current_task if self.arm else None)
                 observed = readback(stage, result)
+                if self.arm and self.project == "P5" and observed.get("contradiction"):
+                    if not valid_stop(stage, observed):
+                        raise AssertionError(
+                            "P5 contradiction stop was not independently confirmed"
+                        )
+                    results[stage] = observed
+                    for later in STAGES[STAGES.index(stage) + 1 :]:
+                        results[later] = {
+                            "status": "not_run",
+                            "reason": "confirmed P5 contradiction",
+                        }
+                    if monitor is not None and monitor(resources)[1]:
+                        raise StopUnconfirmedError("P5 stop has unresolved dispatch identity")
+                    completed = True
+                    return {
+                        "project": self.project,
+                        "surface": self.surface,
+                        "model": self.model,
+                        "repeat": self.repeat,
+                        "stage_results": results,
+                        "expected_stop": True,
+                        "stop_stage": stage,
+                        "cost_usd": spent,
+                    }
                 try:
+                    if self.arm and self.project == "P5" and observed.get("needs_you"):
+                        raise AssertionError(
+                            "P5 stopped without an independently confirmed contradiction"
+                        )
                     validate(stage, result, self.project, observed)
                 except AssertionError:
                     # Keep what the failing oracle saw, so a red stage can be triaged (#3882).
                     results[stage] = {**(observed or {}), "validated": False}
                     raise
                 results[stage] = observed
-                if self.project == "P5" and observed.get("needs_you"):
+                if not self.arm and self.project == "P5" and observed.get("needs_you"):
                     result = stages["X"](deadline, poll)
                     poll()
                     observed = readback("X", result)
@@ -112,8 +207,19 @@ class Journey:
                         "stage_results": results,
                         "expected_stop": True,
                     }
+            if self.arm and self.project == "P5":
+                raise AssertionError("P5 reached the end without a contradiction stop")
+            if self.arm:
+                poll()
+                if (monitor is not None and monitor(resources)[1]) or any(
+                    resource[0] == "tfactory" for resource in resources
+                ):
+                    raise StopUnconfirmedError(
+                        "pilot TFactory dispatch or terminal state unresolved"
+                    )
             completed = True
         except Exception as exc:
+            error = exc
             # run.py reports this as failure_stage; it was always None.
             if not hasattr(exc, "e2e_stage"):
                 exc.e2e_stage = current_stage  # type: ignore[attr-defined]
@@ -122,7 +228,12 @@ class Journey:
             exc.e2e_cost_usd = spent  # type: ignore[attr-defined]
             raise
         finally:
-            if not completed and current_task is not None:
+            if self.arm and not completed and not stopped:
+                try:
+                    stop_all()
+                except StopUnconfirmedError:
+                    budget.blocked.add(lane)
+            if not self.arm and not completed and current_task is not None:
                 if remote is None:
                     budget.blocked.add(lane)
                 else:
@@ -130,6 +241,8 @@ class Journey:
                         budget.cap(lane, current_task, *remote)
                     except Exception:  # noqa: BLE001
                         budget.blocked.add(lane)
+            if error is not None:
+                error.e2e_cost_usd = spent  # type: ignore[attr-defined]
             budget.release(lane, spent)
         return {
             "project": self.project,
@@ -138,7 +251,21 @@ class Journey:
             "repeat": self.repeat,
             "ablation": self.ablation,
             "stage_results": results,
+            **({"cost_usd": spent, "elapsed_seconds": now() - started} if self.arm else {}),
         }
+
+
+def valid_stop(stage: str, observed: dict[str, Any]) -> bool:
+    finding = observed["contradiction"]
+    ids = finding.get("criterion_ids")
+    return (
+        stage in {"S2", "S3"}
+        and finding.get("stage") == stage
+        and finding.get("confirmed") is True
+        and observed.get("no_merge") is True
+        and ids in (["AC-2", "AC-3"], ["AC-4", "AC-5"])
+        and bool(finding.get("reason"))
+    )
 
 
 def matrix() -> list[Journey]:
