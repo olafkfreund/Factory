@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 8bb2d0a9d2dd6c4b
+spec_digest: 61e1345dc2314a5c
 issue: 3882
 spec: spec/2026-11-28-3882-independent-acceptance-pilot.md
 coders:
