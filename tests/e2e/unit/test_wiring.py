@@ -842,7 +842,15 @@ def s5_readback(
             "run",
             lambda _self, *_args, readback, **_kwargs: {
                 "stage_results": {
-                    "S5": readback("S5", {"spec_id": "project:spec", "merge_sha": revision})
+                    "S5": readback(
+                        "S5",
+                        {
+                            "spec_id": "project:spec",
+                            "merge_sha": revision,
+                            "hidden_suite_sha": revision,
+                            "hidden_green": True,
+                        },
+                    )
                 }
             },
         )
@@ -893,6 +901,7 @@ def test_p1_s5_reads_mixed_verdict_at_local_merge_blob(s5_readback, s5_report, s
     assert observed["verdict_sha"] == observed["merge_sha"] == s5_workspace[1]
     assert observed["signals"] == 5 and observed["source_suite_verified"] is True
     assert "verdicts" not in observed
+    validate("S5", {}, "P1", observed)
 
     # A matching hash of the modified checkout must still fail.
     path = s5_workspace[0] / "tests/test_wordfreq.py"
@@ -984,7 +993,9 @@ def test_p1_s5_rejects_invalid_suite_fields(s5_readback, s5_report, field, value
     assert observed["signals"] == 5 and observed["source_suite_verified"] is False
 
 
-@pytest.mark.parametrize("field", ["executed", "returncode", "failed", "blob_sha256"])
+@pytest.mark.parametrize(
+    "field", ["executed", "returncode", "failed", "blob_sha256", "junit", "path", "source_sha"]
+)
 def test_p1_s5_rejects_missing_suite_fields(s5_readback, s5_report, field):
     del s5_report["verdicts"][-1]["source_suite"][field]
     assert s5_readback(s5_report)["source_suite_verified"] is False
