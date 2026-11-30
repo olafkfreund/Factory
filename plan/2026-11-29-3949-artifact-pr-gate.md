@@ -181,3 +181,9 @@ Revert the squash commit. Nothing is required yet.
   `main` after one day instead of a week, in the #3950 block-mode PR (both
   edit G18). Evidence then: 11 runs, 9 pass, 2 failures, both the #3959
   false positive fixed by #3960; no wrong verdict since.
+  Consequences accepted with it (diff review): fork PRs, which the head
+  checkout refuses, can no longer merge until fork handling is decided;
+  the owner is the only contributor, so none are expected. GitHub credits
+  the check to the PR head commit (#3966: check run on head `e77dcfc`), so
+  the required context matches. Rollback: drop the context from the
+  Factory row and rerun `apply_branch_protection.sh --apply --repo Factory`.

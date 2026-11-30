@@ -156,6 +156,9 @@ Plans that declared `files:` keep an inert list.
   scope:
   `test_scope_sees_both_sides_of_a_workflow_rename_despite_head_attributes`
   relied on the report default; it now sets report mode itself.
+  `tests/test_branch_protection_intent.py` pins Factory `main`'s contexts and
+  gains the gate.
   files:
   - scripts/apply_branch_protection.sh
   - plan/2026-11-29-3949-artifact-pr-gate.md
+  - tests/test_branch_protection_intent.py
