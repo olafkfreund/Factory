@@ -12,8 +12,9 @@ The safe-``pull_request_target`` rules, all mandatory:
 * PR-controlled strings arrive through environment variables only.
 
 An implementation PR also gets a scope section: files and dependency changes
-the plan does not declare (``artifact_scope.py``, #3950). While ``SCOPE_MODE``
-is ``"report"`` neither its findings nor its failure to run changes the verdict.
+the plan does not declare (``artifact_scope.py``, #3950). With ``SCOPE_MODE``
+``"block"`` a finding fails the PR and a scope-collection error exits 2; a plan
+without ``files:`` is still "not checked".
 
 WHAT IT CANNOT DO. It does not prove who approved a plan (agents act as the
 owner, #611), or that a change within the declared scope is what the plan meant.
@@ -47,8 +48,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import artifact_scope
 import check_artifact_approvals as approvals
 
-# "report" lists scope findings; "block" fails the PR on them (after the soak, #3950).
-SCOPE_MODE = "report"
+# "report" lists scope findings; "block" fails the PR on them (#3950: block since 2026-11-30).
+SCOPE_MODE = "block"
 _SLUG = r"\d{4}-\d{2}-\d{2}-\d+-[a-z0-9-]+"
 _ARTIFACT = re.compile(rf"(?:intent|spec|plan)/({_SLUG})\.md", re.ASCII)
 _PLAN_LINK = re.compile(rf"(?<![A-Za-z0-9_-])plan/({_SLUG})\.md", re.ASCII)

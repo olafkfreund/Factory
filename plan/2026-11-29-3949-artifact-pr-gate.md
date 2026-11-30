@@ -177,3 +177,7 @@ Revert the squash commit. Nothing is required yet.
   branch's issue now selects its plans; with more than one, the PR body
   must link exactly one of them. The "no plan" message no longer tells
   the author to add a plan when one exists.
+- Owner decision 2026-11-30: the gate became a required check on Factory
+  `main` after one day instead of a week, in the #3950 block-mode PR (both
+  edit G18). Evidence then: 11 runs, 9 pass, 2 failures, both the #3959
+  false positive fixed by #3960; no wrong verdict since.

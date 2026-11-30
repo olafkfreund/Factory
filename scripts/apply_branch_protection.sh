@@ -220,6 +220,12 @@ CODEQL_CTXS='"Analyze (actions)","Analyze (javascript-typescript)","Analyze (pyt
 CODEQL_CTXS_LC='"analyze (actions)","analyze (javascript-typescript)","analyze (python)"'
 SINKS_CTX="security sinks (whole repo)"
 
+# Factory only: the base-branch artifact gate (Factory#3949, #3950). It runs
+# under pull_request_target, so the job behind this name comes from main and a
+# PR cannot replace it; a plain pull_request job could be edited by the PR it
+# judges, which is why requiring it waited for that trigger.
+ARTIFACT_GATE_CTX="artifact gate (base-branch rules)"
+
 
 repo_config() {
   # Reset the per-branch overrides FIRST. These are globals set by a case arm,
@@ -232,7 +238,7 @@ repo_config() {
   ENFORCE_ADMINS_MAIN=""
   case "$1" in
     CFactory)      CHECKS='["Backend pytest","Frontend typecheck + build","'"$VCORE_CTX"'","'"$COLLECTED_CTX"'","'"$FCOMMON_CTX"'","'"$FGITHUB_CTX"'","'"$SECRET_CTX"'",'"$CODEQL_CTXS"',"'"$SINKS_CTX"'","Gate 5 — banned constructs (blocking, Factory#786)","frontend lint + format + unit tests (blocking)","ruff check (apps/backend/cfactory + scripts, blocking)","ruff format --check (apps/backend/cfactory + scripts, blocking)","ruff + mypy ratchet (diff-scoped, blocking)","card models match the hub contract"]'; REVIEWS=0; CODE_OWNER=0; ENFORCE_ADMINS=0; ENFORCE_ADMINS_MAIN=1; VERIFY=0; BRANCHES="main dev"; DEFAULT_BRANCH="dev" ;;
-    Factory)       CHECKS='["ruff + mypy ratchet (diff-scoped, blocking)","ruff format --check (scripts + tests, blocking)","hub test suite + generated package self-test (pytest)","'"$SECRET_CTX_HUB"'",'"$CODEQL_CTXS"',"'"$SINKS_CTX"'","committed output matches inputs (--check, blocking)"]'; REVIEWS=0; CODE_OWNER=0; ENFORCE_ADMINS=0; ENFORCE_ADMINS_MAIN=1; VERIFY=0; BRANCHES="main"; DEFAULT_BRANCH="main" ;;
+    Factory)       CHECKS='["ruff + mypy ratchet (diff-scoped, blocking)","ruff format --check (scripts + tests, blocking)","hub test suite + generated package self-test (pytest)","'"$SECRET_CTX_HUB"'",'"$CODEQL_CTXS"',"'"$SINKS_CTX"'","committed output matches inputs (--check, blocking)","'"$ARTIFACT_GATE_CTX"'"]'; REVIEWS=0; CODE_OWNER=0; ENFORCE_ADMINS=0; ENFORCE_ADMINS_MAIN=1; VERIFY=0; BRANCHES="main"; DEFAULT_BRANCH="main" ;;
     # PFactory's dev carries `docker (P0 acceptance)` and main does not.
     # PFactory#586 shipped a container that could not start: the gate caught it
     # on the causing PR (red at 12:53Z and 13:01Z on that PR's own branch) and
