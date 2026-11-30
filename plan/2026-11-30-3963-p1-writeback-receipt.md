@@ -24,10 +24,10 @@ The post-merge receipt still has to name the exact merge SHA.
 1. **Read one immutable commit in the registered repository.** Add a narrow
    read beside `GitHub.is_ancestor` in `scripts/e2e/github.py:175`, using
    the existing authenticated GET client and the registered campaign repo.
-   Accept only a full 40-character lowercase hex SHA from S4. Use GitHub's
-   default JSON Get a commit response and require the response SHA to equal
-   the requested SHA. For changed files, require a nonempty list strictly
-   below the default 300-file pagination boundary. At or above the boundary
+   Accept only a full 40-character lowercase hex SHA from S4. Use the JSON
+   Get a commit response with explicit `per_page=100` and require the
+   response SHA to equal the requested SHA. For changed files, require a
+   nonempty list strictly below that page size. At or above the boundary
    refuse the proof rather than relying on a potentially partial page.
    Treat an unavailable commit or malformed response as missing proof.
    [GitHub Get a commit](https://docs.github.com/en/rest/commits/commits#get-a-commit)
