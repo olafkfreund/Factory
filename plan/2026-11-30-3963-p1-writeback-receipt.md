@@ -24,12 +24,14 @@ The post-merge receipt still has to name the exact merge SHA.
 1. **Read one immutable commit in the registered repository.** Add a narrow
    read beside `GitHub.is_ancestor` in `scripts/e2e/github.py:175`, using
    the existing authenticated GET client and the registered campaign repo.
-   Accept only a full 40-character lowercase hex SHA from S4. Use the JSON
+   Require the existing `olafkfreund/` owner guard and a full 40-character
+   lowercase hex SHA from S4 before the request. Use the JSON
    Get a commit response with explicit `per_page=100` and require the
    response SHA to equal the requested SHA. For changed files, require a
    nonempty list strictly below that page size. At or above the boundary
    refuse the proof rather than relying on a potentially partial page.
-   Treat an unavailable commit or malformed response as missing proof.
+   Treat an unavailable commit, including HTTP 404 or 422, or a malformed
+   response as missing proof. Fail closed on request errors.
    [GitHub Get a commit](https://docs.github.com/en/rest/commits/commits#get-a-commit)
 
    **Check** Extend the scoped GitHub tests in
@@ -38,27 +40,33 @@ The post-merge receipt still has to name the exact merge SHA.
 
 2. **Verify divergent heads at the pre-merge scope check.** In
    `scripts/e2e/run.py:165` and `:299`, carry scoped AIFactory
-   `qaEvidence` into X. Keep the current equal-head ancestry check.
+   `qaEvidence` from the usage read for the registered S3 task into X.
+   Validate the QA evidence object before accessing fields. Keep the current
+   equal-head ancestry check.
    For a divergent head, require `qaEvidence.status == "approved"` and
    `qaEvidence.reviewed_head` to equal the pre-merge TFactory source SHA.
    Check the source lies strictly after the recorded PR base in the
    registered repo. Only after the existing scoped spec checks, require a
-   terminal source record with `status_json.git_writer` reporting
+   successful terminal source record with `status_json.status == "triaged"`
+   and an object at `status_json.git_writer` reporting
    `ok is True`, `skipped is False`, `dry_run is False` and a
    `commit_sha` equal to the final PR head captured at S4. Compare the
-   GitHub commit's sole parent with the approved SHA.
+   GitHub commit's sole parent with the approved SHA. Check local evidence
+   before requesting the GitHub commit and complete all checks before
+   registering the pre-merge spec.
 
-   Require a nonempty, unique `committed_paths` list and exact equality
-   with the nonempty, unique GitHub changed paths. All GitHub rows must say
-   `status == "added"`. Paths must start with the exact `tests/` component,
-   be repository-relative POSIX paths with no empty or dot segments,
+   Require `committed_paths` and the GitHub filenames to be nonempty lists of
+   unique strings. Check set equality after validating both, since ordering
+   can differ. Each GitHub file row must be an object with
+   `status == "added"` and a string `filename`. Paths must start with the exact
+   `tests/` component and be repository-relative POSIX paths with no empty or dot segments,
    parent traversal, backslashes or NUL bytes, and end in a Python test
    filename matching `test_*.py` or `*_test.py`. A failed proof keeps
    `pre_merge` invalid, with no receipt accepted through the exception.
 
    Keep `reviewed_head` in the existing output as the final PR head.
-   Add the scoped QA revision as `qa_reviewed_sha` when it is a valid SHA,
-   and a boolean `writeback_verified` that is true only after the divergent
+   Add the scoped QA revision as `qa_reviewed_sha` when the QA status is
+   approved and the SHA is valid. Add a boolean `writeback_verified` that is true only after the divergent
    proof succeeds. Add both keys to the stage allowlist in
    `scripts/e2e/evidence.py:47`. Keep raw QA, commit and writeback payloads
    out of the run evidence. Preserve the normal merge, S5, post-merge SHA,
@@ -103,6 +111,14 @@ The post-merge receipt still has to name the exact merge SHA.
 
 Run the step checks and usual Factory PR checks. Keep #3939 open until the
 guarded P1 passes X automatically.
+
+## Plan review
+
+Agy flagged the GitHub owner and error handling, the terminal-status check,
+path types and order, and when to persist the approved revision. The steps
+above cover those findings. The manager confirmed that `observe_p1_x` is
+the sole caller of `p1_sources`, checked the allowlist and verified the six
+files, direct parent and usage totals against the captured campaign.
 
 ## Rollback
 
