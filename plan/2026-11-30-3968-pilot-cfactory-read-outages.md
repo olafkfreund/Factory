@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 21321736792c433a
+spec_digest: 8ab3db46c3e16fa5
 issue: 3968
 spec: spec/2026-11-30-3968-pilot-cfactory-read-outages.md
 coders:
