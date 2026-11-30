@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: f1fd4b95adf6522c
+spec_digest: c3091304b6981c21
 issue: 3963
 spec: spec/2026-11-30-3963-p1-writeback-receipt.md
 coders:
