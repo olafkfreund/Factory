@@ -473,7 +473,10 @@ def test_plan_without_files_is_not_checked(repo: Path, monkeypatch: pytest.Monke
     assert "scope not declared; not checked" in text
 
 
-def test_scope_sees_both_sides_of_a_workflow_rename_despite_head_attributes(repo: Path) -> None:
+def test_scope_sees_both_sides_of_a_workflow_rename_despite_head_attributes(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gate, "SCOPE_MODE", "report")  # detection, not the exit code
     old, new = ".github/workflows/[a].yml", ".github/workflows/b.yml"
     _write(repo, old, "steps:\n  - uses: actions/checkout@aaaa\n")
     _declare(repo, f"  - {old}\n  - {new}\n  - .gitattributes\n")

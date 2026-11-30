@@ -146,3 +146,19 @@ Plans that declared `files:` keep an inert list.
   `-->` on a line. No recorded digest changed.
 - Manager: `HUB_SHA` is matched on word boundaries so `$GITHUB_SHA` is not a
   pin change (worker found it in `fides-change-gate.yml`); test added.
+- Owner decision 2026-11-30 ("finish what is left. Approved continue"): the
+  flip to `"block"` happens after one day, not two weeks. Soak evidence at
+  the flip, judged on #3950: 11 gate runs; scope findings 0 (4 runs on plans
+  declaring `files:`, 2 runs "not declared"), so the false-positive rate is
+  0 of 0 judged and gives no evidence either way. Block mode only affects
+  plans that declare `files:`. The same PR makes the gate a required check
+  (#3949's follow-up), because both edit G18's row; that widens this plan's
+  scope:
+  `test_scope_sees_both_sides_of_a_workflow_rename_despite_head_attributes`
+  relied on the report default; it now sets report mode itself.
+  `tests/test_branch_protection_intent.py` pins Factory `main`'s contexts and
+  gains the gate.
+  files:
+  - scripts/apply_branch_protection.sh
+  - plan/2026-11-29-3949-artifact-pr-gate.md
+  - tests/test_branch_protection_intent.py

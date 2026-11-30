@@ -341,6 +341,7 @@ def test_check_contexts_are_per_repo() -> None:
             *_CODEQL,
             _SINKS,
             "committed output matches inputs (--check, blocking)",
+            "artifact gate (base-branch rules)",
         ]
     )
 
