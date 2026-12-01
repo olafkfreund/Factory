@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 49507a3a70a1a928
+spec_digest: b41c11d64f2a5f02
 issue: 3882
 spec: spec/2026-12-01-3882-pilot-runtime-receipts.md
 coders:
