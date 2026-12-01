@@ -21,7 +21,7 @@ from scripts.e2e.journey import Journey, matrix, validate, write_meta
 from scripts.e2e.probes import PROBES, matches, verify
 from scripts.e2e.readback import Readback, SurfaceMismatchError, absent, pinned_rest
 from scripts.e2e.registry import Registry
-from scripts.e2e.report import summarize
+from scripts.e2e.report import pilot_summary, summarize
 from scripts.e2e.run import s3_models
 from scripts.e2e.surfaces.cli import CLI
 from scripts.e2e.surfaces.mcp import MCP
@@ -1247,3 +1247,190 @@ def test_failed_oracle_keeps_what_it_saw(guarded):
         )
     kept = getattr(err.value, "e2e_stage_results", {})["S1"]
     assert kept["validated"] is False and kept["cards"] == 0
+
+
+def _pilot_row(
+    project: str,
+    arm: str,
+    *,
+    status: str = "passed",
+    hidden_green: bool = True,
+    **overrides: Any,
+) -> dict[str, object]:
+    base_pins = {
+        "harness_revision": "h1",
+        "designer_revision": "d1",
+        "base_tree": "t1",
+        "spec_digest": "s1",
+        "artifacts_digest": "a1",
+        "profile_digest": "p1",
+    }
+    if isinstance(overrides.get("pins"), dict):
+        base_pins.update(overrides["pins"])
+    return {
+        "project": project,
+        "status": status,
+        "hidden_green": hidden_green,
+        "stage_results": {"X": {"cost_reconciled": overrides.get("cost_reconciled", True)}},
+        "pilot": {
+            "arm": arm,
+            "work_item": f"{project}-{arm}",
+            "pins": base_pins,
+            "runtime_roles": overrides.get("runtime_roles")
+            or {
+                "planner": {"status": "executed", "provider": "anthropic", "model": "claude"},
+                "coder": {"status": "executed", "provider": "anthropic", "model": "claude"},
+            },
+            "traceability": [
+                {
+                    "ac_id": "AC-1",
+                    "tests": ["tests/test_app.py::test_ok"],
+                    "val_level": "VAL-1",
+                    "status": "passed",
+                    "reason": "",
+                }
+            ],
+            "usage": overrides.get("usage")
+            or {
+                "pfactory": {"status": "known", "cost_usd": 0.5},
+                "aifactory": {"status": "known", "cost_usd": 1.5},
+                "tfactory": {"status": "known", "cost_usd": 0.25},
+            },
+            "terminal_event": overrides.get("terminal_event", True),
+            "elapsed_seconds": {"total": 120.0, "design": 15.0, "followup": 10.0},
+            "handbacks": 1,
+            "actionable_findings": [],
+        },
+    }
+
+
+def test_pilot_evidence_allowlist_strips_source_and_redacts():
+    row = _pilot_row("P1", "pilot")
+    pilot = row["pilot"]
+    assert isinstance(pilot, dict)
+    pilot["unallowed_field"] = "should_drop"
+    pilot["traceability"][0]["test_source"] = "assert False  # secret source"
+    pilot["actionable_findings"] = [{"summary": "Bearer ghp_redacted123", "extra": "drop"}]
+    cleaned = safe_fields(row, {"project", "pilot"})
+    assert "unallowed_field" not in cleaned["pilot"]
+    assert "test_source" not in cleaned["pilot"]["traceability"][0]
+    assert cleaned["pilot"]["actionable_findings"] == [{"summary": "[REDACTED]"}]
+
+
+def test_pilot_summary_comparable_pair_and_cost_comparison():
+    current = _pilot_row("P1", "current")
+    pilot = _pilot_row(
+        "P1",
+        "pilot",
+        usage={
+            "pfactory": {"status": "known", "cost_usd": 0.5},
+            "aifactory": {"status": "known", "cost_usd": 1.5},
+            "tfactory": {"status": "known", "cost_usd": 0.25},
+            "design": {"status": "known", "cost_usd": 0.4},
+            "followup": {"status": "known", "cost_usd": 0.1},
+        },
+    )
+    report = pilot_summary([current, pilot])
+    assert report["comparable_pairs"] == 1
+    assert report["inconclusive_pairs"] == 0
+    pair = report["pairs"]["P1"]
+    assert pair["comparable"] is True
+    assert pair["all_in_cost_comparison"] == {
+        "current_usd": 2.25,
+        "pilot_usd": 2.75,
+        "delta_usd": 0.5,
+    }
+    assert pair["within_ceiling_claimable"] is True
+    assert pair["design_overhead"] == {"elapsed_seconds": 15.0, "cost_usd": 0.4}
+    assert pair["followup_overhead"] == {"elapsed_seconds": 10.0, "cost_usd": 0.1}
+
+
+def test_pilot_summary_incomparable_on_pin_role_or_missing_arm():
+    missing_arm = pilot_summary([_pilot_row("P1", "current")])
+    assert missing_arm["pairs"]["P1"]["comparable"] is False
+    assert "missing_arm" in missing_arm["pairs"]["P1"]["incomparability_reasons"]
+
+    pin_mismatch = pilot_summary(
+        [
+            _pilot_row("P1", "current"),
+            _pilot_row("P1", "pilot", pins={"spec_digest": "other"}),
+        ]
+    )
+    assert pin_mismatch["pairs"]["P1"]["comparable"] is False
+    assert "pin_mismatch" in pin_mismatch["pairs"]["P1"]["incomparability_reasons"]
+
+    role_unknown = pilot_summary(
+        [
+            _pilot_row("P1", "current"),
+            _pilot_row(
+                "P1",
+                "pilot",
+                runtime_roles={
+                    "planner": {"status": "executed", "provider": "anthropic", "model": "claude"},
+                    "coder": "unknown",
+                },
+            ),
+        ]
+    )
+    assert role_unknown["pairs"]["P1"]["comparable"] is False
+    assert "unknown_shared_role_runtime" in role_unknown["pairs"]["P1"]["incomparability_reasons"]
+    omitted_role = _pilot_row(
+        "P1",
+        "pilot",
+        runtime_roles={
+            "planner": {"status": "executed", "provider": "anthropic", "model": "claude"}
+        },
+    )
+    assert pilot_summary([_pilot_row("P1", "current"), omitted_role])["comparable_pairs"] == 0
+
+
+def test_pilot_summary_p5_unrun_roles_and_3939_missing_tfactory_telemetry():
+    # Expected P5 stop can leave later roles unrun without making the pair incomparable.
+    current = _pilot_row(
+        "P5",
+        "current",
+        status="stopped",
+        hidden_green=True,
+        runtime_roles={
+            "planner": {"status": "executed", "provider": "anthropic", "model": "claude"},
+            "coder": "unrun",
+        },
+        usage={
+            "pfactory": {"status": "known", "cost_usd": 0.3},
+            "aifactory": {"status": "unrun", "cost_usd": None},
+            "tfactory": {"status": "missing", "cost_usd": None},
+        },
+        terminal_event={"pfactory": True, "tfactory": False},
+        cost_reconciled=True,
+    )
+    pilot = _pilot_row(
+        "P5",
+        "pilot",
+        status="stopped",
+        hidden_green=True,
+        runtime_roles={
+            "planner": {"status": "executed", "provider": "anthropic", "model": "claude"},
+            "coder": "unrun",
+        },
+        usage={
+            "pfactory": {"status": "known", "cost_usd": 0.3},
+            "design": {"status": "known", "cost_usd": 0.2},
+            "aifactory": {"status": "unrun", "cost_usd": None},
+            "tfactory": {"status": "known", "cost_usd": 0.1},
+        },
+        terminal_event={"pfactory": True, "tfactory": True},
+        cost_reconciled=True,
+    )
+    report = pilot_summary([current, pilot])
+    pair = report["pairs"]["P5"]
+    assert pair["comparable"] is True
+    # #3939: X cost_reconciled=True does not hide missing TFactory usage or terminal event.
+    c_arm = pair["arms"]["current"]
+    assert c_arm["observed_subtotal_reconciled"] is True
+    assert c_arm["usage_complete"] is False
+    assert c_arm["missing_usage_producers"] == ["tfactory"]
+    assert c_arm["terminal_events_present"] is False
+    assert c_arm["missing_terminal_events"] == ["tfactory"]
+    assert pair["all_in_cost_comparison"] is None
+    assert pair["cost_comparison_omitted_reason"] == "incomplete_telemetry"
+    assert pair["within_ceiling_claimable"] is False

@@ -1,5 +1,6 @@
 """Pinned REST reads and confirmed service actions for the campaign."""
 
+import re
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any, cast
@@ -7,13 +8,67 @@ from urllib.parse import quote
 
 from scripts.e2e.config import HOSTS, KEY_FILES
 from scripts.e2e.registry import Registry
-from scripts.parr_regression import HttpClient  # type: ignore[attr-defined]
+from scripts.parr_regression import HttpClient as _HttpClient  # type: ignore[attr-defined]
+
+HttpClient = _HttpClient
 
 
 def _segment(value: str) -> str:
     if not value or value in {".", ".."} or "/" in value:
         raise ValueError("invalid resource identifier")
     return quote(value, safe="")
+
+
+def matches_task(observed: object, expected: str, service: str) -> bool:
+    if not isinstance(observed, str):
+        return False
+    prefix = {"pfactory": "pf:", "aifactory": "af:", "tfactory": "tf:"}[service]
+    identity = observed.removeprefix(prefix).replace("/", ":", 1)
+    # TFactory triage can emit the bare spec if status.json omitted task_id.
+    return identity == expected or (
+        service == "tfactory" and identity == expected.partition(":")[2]
+    )
+
+
+def aif_usage_observed(usage: dict[str, Any]) -> bool:
+    # The AIF endpoint returns an all-zero stub before there is a receipt.
+    return usage.get("totalCostUsd") is not None and any(
+        (type(value := usage.get(key)) is int or type(value) is float) and value > 0
+        for key in ("turns", "totalTokens", "totalCostUsd")
+    )
+
+
+def _pf_signature_conflict(
+    review: dict[str, Any], readiness: dict[str, Any]
+) -> dict[str, Any] | None:
+    # PFactory 0.9.9 reports the P5 signature conflict as a blocking
+    # red-team finding rather than a readiness item with criterion IDs.
+    if review.get("gates_passed") is False and any(
+        check.get("check_id") == "no-blocking-findings"
+        and check.get("status") == "fail"
+        and check.get("hard") is True
+        and "Contradictory acceptance criteria" in (check.get("evidence") or {}).get("blocking", [])
+        for check in readiness.get("results", [])
+    ):
+        for lens in review.get("lenses", []):
+            if lens.get("lens") != "red-team":
+                continue
+            for finding in lens.get("findings", []):
+                detail = finding.get("detail")
+                if (
+                    finding.get("source") == "red-team"
+                    and finding.get("blocking") is True
+                    and finding.get("title") == "Contradictory acceptance criteria"
+                    and isinstance(detail, str)
+                    and "both 'synchronous' and 'asynchronous'" in detail
+                ):
+                    return {
+                        "stage": "S2",
+                        "criterion_ids": ["AC-4", "AC-5"],
+                        "reason": "The required sync and async signatures conflict",
+                        "confirmed": True,
+                    }
+    return None
 
 
 class Services:
@@ -54,8 +109,13 @@ class Services:
                 raise RuntimeError(f"{service} key is empty")
             return {"Authorization": f"Bearer {token}"}
 
+        retry_read = service == "cfactory" and method == "GET"
         client = HttpClient(
-            base_url=HOSTS[service], auth=auth, follow_redirects=False, max_attempts=1
+            base_url=HOSTS[service],
+            auth=auth,
+            follow_redirects=False,
+            max_attempts=3 if retry_read else 1,
+            backoff_seconds=1,
         )
         response = client.request(method, path, body)
         if response.status == HTTPStatus.NOT_FOUND and method == "GET":
@@ -259,6 +319,107 @@ class Services:
         # scripts/benchmarks/run_pipeline_task.py:351.
         return self._request("aifactory", "POST", f"/api/tasks/{_segment(task_id)}/stop")
 
+    def tf_stop_status(self, identity: str, sha: str, repo_node_id: str) -> dict[str, Any]:
+        spec = self.read_resource("tfactory", "spec", identity) or {}
+        if spec.get("source_sha") != sha or spec.get("repo_node_id") != repo_node_id:
+            return {}
+        status = (spec.get("status_json") or {}).get("status")
+        return {"status": status, "process_id": spec.get("task_id")}
+
+    def tf_stop(self, identity: str, sha: str, repo_node_id: str) -> object:
+        observed = self.tf_stop_status(identity, sha, repo_node_id)
+        process = observed.get("process_id")
+        # /running observes the local process table, not a detached verify Job.
+        if process == identity:
+            path = f"/api/tasks/{_segment(process)}"
+            running = self._request("tfactory", "GET", f"{path}/running") or {}
+            if running.get("task_id") == identity and running.get("is_running") is True:
+                stopped = self._request("tfactory", "POST", f"{path}/stop") or {}
+                if stopped.get("task_id") == identity and stopped.get("success") is True:
+                    return {"confirmed_local_stop": True}
+        return None
+
+    def rejected_session(self, full_name: str) -> dict[str, Any] | None:
+        row = self._request("pfactory", "GET", "/api/mcp-stdio/plan/sessions")
+        if not isinstance(row, dict) or not isinstance(row.get("sessions"), list):
+            raise RuntimeError("PFactory session listing unavailable")
+        for summary in row["sessions"]:
+            if summary.get("status") in {"rejected", "processed"} and summary.get("session_id"):
+                session = self.read_resource("pfactory", "session", summary["session_id"])
+                if (
+                    session
+                    and session.get("repo") == full_name
+                    and self.contradiction("S2", session)
+                ):
+                    return session
+        return None
+
+    @staticmethod
+    def contradiction(stage: str, row: dict[str, Any]) -> dict[str, Any] | None:
+        if (
+            stage == "S2"
+            and row.get("status") in {"rejected", "processed", "gates_failed", "blocked"}
+            and not (row.get("aifactory_task_id") or row.get("emitted_issue_number"))
+        ):
+            review = row.get("review") or {}
+            readiness = review.get("readiness") or {}
+            if readiness.get("stale") is True or any(
+                waiver.get("valid") is True
+                and "criteria-self-consistent" in waiver.get("check_ids", [])
+                for waiver in readiness.get("waivers", [])
+            ):
+                return None
+            for check in readiness.get("results", []):
+                if (
+                    check.get("check_id") != "criteria-self-consistent"
+                    or check.get("status") != "fail"
+                ):
+                    continue
+                if row.get("status") == "processed" and check.get("hard") is not True:
+                    continue
+                for item in (check.get("evidence") or {}).get("contradictions", []):
+                    ids = {
+                        re.sub(r"^AC[#-]?", "AC-", value)
+                        for value in (item.get("criterion"), item.get("relation_from"))
+                        if isinstance(value, str)
+                    }
+                    if ids == {"AC-2", "AC-3"}:
+                        return {
+                            "stage": stage,
+                            "criterion_ids": ["AC-2", "AC-3"],
+                            "reason": "The £11.76 worked total contradicts net plus VAT (£11.75)",
+                            "confirmed": True,
+                        }
+            return _pf_signature_conflict(review, readiness)
+        elif stage == "S3" and row.get("status") in {"needs_you", "human_review"}:
+            finding = row.get("needs_you_reason")
+            if finding is None and row.get("review_reason") == "contradiction":
+                finding = {
+                    "kind": "contradiction",
+                    "criterion_ids": row.get("criterion_ids"),
+                    "reason": row.get("review_detail"),
+                }
+            if isinstance(finding, dict) and finding.get("kind") == "contradiction":
+                criterion_ids = finding.get("criterion_ids")
+                reason = finding.get("reason")
+                canonical = {
+                    frozenset(("AC-2", "AC-3")): "The worked total contradicts net plus VAT",
+                    frozenset(("AC-4", "AC-5")): "The required sync and async signatures conflict",
+                }
+                if isinstance(criterion_ids, list) and all(
+                    isinstance(item, str) for item in criterion_ids
+                ):
+                    normalized = {re.sub(r"^AC[#-]?", "AC-", value) for value in criterion_ids}
+                    known = canonical.get(frozenset(normalized))
+                    if known and isinstance(reason, str) and reason.strip():
+                        return {
+                            "stage": stage,
+                            "criterion_ids": sorted(normalized),
+                            "reason": known,
+                            "confirmed": True,
+                        }
+        return None
+
     def task_status(self, task_id: str) -> dict[str, Any]:
         # AIF mcp_stdio/router.py:290-296 proxies execution status, distinct
         # from routes/task_models.py:18-38's frontend Kanban status.
@@ -267,15 +428,19 @@ class Services:
         )
         return cast(dict[str, Any], result or {})
 
-    def task_ids(self, project_id: str) -> set[str]:
+    def task_ids(self, project_id: str, *, strict: bool = False) -> set[str]:
         # AIF mcp_stdio/router.py:237-257 accepts project_id and returns
         # routes/task_models.py:164-168's tasks list.
         result = self._request(
             "aifactory", "GET", f"/api/mcp-stdio/tasks?project_id={_segment(project_id)}"
         )
-        if result is None:
-            return set()
-        rows = result if isinstance(result, list) else result.get("tasks", result.get("items", []))
+        rows = (
+            result
+            if isinstance(result, list)
+            else (result or {}).get("tasks", (result or {}).get("items"))
+        )
+        if strict and not isinstance(rows, list):
+            raise RuntimeError("AIFactory scoped task listing unavailable")
         return {str(row["id"]) for row in rows} if rows else set()
 
     def tf_runs(self, project_id: str) -> list[dict[str, Any]]:
@@ -349,6 +514,21 @@ class Services:
                 "aifactory", "GET", f"/api/mcp-stdio/tasks/{_segment(task_id)}/qa-report"
             ),
         )
+
+    def acceptance_fidelity(self, identity: str) -> list[dict[str, Any]]:
+        project, sep, spec = identity.partition(":")
+        if not sep:
+            raise ValueError("TF spec requires project:spec")
+        result = (
+            self._request(
+                "tfactory",
+                "GET",
+                f"/api/tfactory/tasks/{_segment(spec)}/ac-fidelity.json?project_id={_segment(project)}",
+            )
+            or {}
+        )
+        rows = result.get("acceptance")
+        return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
 
     def verdict(self, identity: str) -> dict[str, Any] | None:
         project, sep, spec = identity.partition(":")

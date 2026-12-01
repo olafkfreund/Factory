@@ -9,19 +9,81 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Set as AbstractSet
+from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
+from urllib.error import HTTPError
+from urllib.parse import quote
 
-from scripts.e2e.github import GitHub
+from scripts.e2e import acceptance
+from scripts.e2e.cost import TF_TERMINAL, Resource
+from scripts.e2e.github import GitHub, is_commit_sha
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import Journey
 from scripts.e2e.probes import verify
-from scripts.e2e.services import Services
+from scripts.e2e.services import Services, aif_usage_observed, matches_task
 from scripts.e2e.surfaces.cli import CLI, CLI_ROOT
 from scripts.e2e.surfaces.mcp import invoke
 
 Stage = Callable[[float, Callable[..., None]], dict[str, Any]]
+FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "e2e" / "fixtures"
+
+
+def _p1_test_paths(paths: object) -> set[str] | None:
+    if not isinstance(paths, list) or not paths:
+        return None
+    valid = set()
+    for path in paths:
+        if (
+            not isinstance(path, str)
+            or not path.startswith("tests/")
+            or "\\" in path
+            or "\0" in path
+            or {"", ".", ".."}.intersection(path.split("/"))
+            or path in valid
+        ):
+            return None
+        filename = path.rsplit("/", 1)[-1]
+        if not (fnmatchcase(filename, "test_*.py") or fnmatchcase(filename, "*_test.py")):
+            return None
+        valid.add(path)
+    return valid
+
+
+def p1_writeback_matches(
+    github: GitHub, full_name: str, source: str, head: str, status: object
+) -> bool:
+    if not isinstance(status, dict) or status.get("status") != "triaged":
+        return False
+    writer = status.get("git_writer")
+    if not (
+        isinstance(writer, dict)
+        and writer.get("ok") is True
+        and writer.get("skipped") is False
+        and writer.get("dry_run") is False
+        and writer.get("commit_sha") == head
+    ):
+        return False
+    paths = _p1_test_paths(writer.get("committed_paths"))
+    if paths is None:
+        return False
+
+    commit = github.read_commit(full_name, head)
+    if commit is None:
+        return False
+    parents = commit.get("parents")
+    if not (
+        isinstance(parents, list)
+        and len(parents) == 1
+        and isinstance(parents[0], dict)
+        and parents[0].get("sha") == source
+    ):
+        return False
+    files = commit["files"]
+    return all(isinstance(row, dict) and row.get("status") == "added" for row in files) and (
+        _p1_test_paths([row.get("filename") for row in files]) == paths
+    )
 
 
 class LiveOperations:
@@ -41,6 +103,24 @@ class LiveOperations:
         self.projects: dict[str, str] = {}
         self.probes: dict[str, dict[str, Any]] = {}
         self.hidden_skip_reason: str | None = None
+        self.designer: acceptance.Design | None = None
+        self.fixture_pairs: dict[str, Any] = {}
+        self.pilot: dict[str, Any] = {}
+        self._design: dict[str, Any] | None = None
+        self._bundle = workspace.parent / "acceptance-suite"
+        self._merge_sha: str | None = None
+        self._tf_sources: dict[str, str] = {}
+        self._tf_costs: dict[str, float] = {}
+        self._pending_tf: dict[str, str] = {}
+        self._handoff_expected = False
+        self._task_id: str | None = None
+        self._correlation_key: str | None = None
+        self._dispatch_pending = False
+        self._tf_dispatch_pending = False
+        self._registered_tf: set[str] = set()
+        self._terminal_tf: set[str] = set()
+        self._build_head: str | None = None
+        self._build_finished = False
 
     def _surface(
         self,
@@ -61,7 +141,7 @@ class LiveOperations:
         return self.github.set_topics(full_name, topics)
 
     def push_starter(self, project: str, full_name: str) -> None:
-        fixture = Path(__file__).resolve().parents[2] / "tests" / "e2e" / "fixtures" / project
+        fixture = FIXTURES / project
         self.github.push_starter(fixture / "starter", fixture / "triple", full_name, self.workspace)
 
     def protect_main(self, full_name: str) -> object:
@@ -243,6 +323,12 @@ class LiveOperations:
         detail = self.services.read_resource("aifactory", "task", identity) or {}
         execution = self.services.task_status(identity)
         if not execution.get("is_running") and not execution.get("queued"):
+            if (
+                self.journey.arm
+                and self.journey.project == "P5"
+                and self.services.contradiction("S3", detail)
+            ):
+                return {**detail, "status": "needs_you"}
             if detail.get("status") in {"done", "human_review"}:
                 return {**detail, "status": "completed"}
             if detail.get("status") == "backlog":
@@ -297,83 +383,552 @@ class LiveOperations:
     def verdict(self, identity: str) -> dict[str, Any] | None:
         return self.services.verdict(identity)
 
-    def hidden(self, project: str, full_name: str, sha: str) -> bool:
+    def pilot_submit(self, project: str, full_name: str, surface: str) -> dict[str, Any]:
+        pinned = (self.pilot.get("fixture") or {}).get("base_sha")
+        if pinned and acceptance.clean_revision(self.workspace) != pinned:
+            raise RuntimeError("starter checkout changed before acceptance dispatch")
+        self._dispatch_pending = True
+        result = self.submit(project, full_name, surface)
+        task_id = result.get("task_id")
+        if task_id and str(task_id).partition(":")[0] != self.projects["aifactory"]:
+            raise RuntimeError("AIF dispatch returned a task outside the scoped project")
+        self._task_id = task_id or None
+        self._correlation_key = (
+            str(result["correlation_key"]) if task_id and result.get("correlation_key") else None
+        )
+        return result
+
+    def pilot_test(self, full_name: str, sha: str, surface: str, key: str | None) -> dict[str, Any]:
+        self._tf_dispatch_pending = True
+        result = self.test(full_name, sha, surface, key)
+        self._pending_tf[result["spec_id"]] = sha
+        self.pilot["post_merge_spec"] = result["spec_id"]
+        return result
+
+    def pre_emit_stop(self, full_name: str) -> dict[str, Any] | None:
+        session = self.services.rejected_session(full_name)
+        if session is None:
+            return None
+        self.pilot["design"] = {
+            "status": "not_run",
+            "reason": "PFactory contradiction already confirmed",
+        }
+        return {"session_id": session["id"], "outcome": "rejected"}
+
+    def _recover_aif_dispatch(self, active: set[Resource]) -> None:
+        # A lost CLI response can still leave the task visible in this fresh project.
+        project = self.projects.get("aifactory")
+        if not project:
+            return
+        guard = self.cli.guard
+        owned = guard.registry.find("aifactory", "project", project)
+        if owned is None:
+            return
+        ids = self.services.task_ids(project, strict=True)
+        recovered = set()
+        for identity in sorted(ids):
+            if identity.partition(":")[0] != project:
+                continue
+            resource = self.read_resource("aifactory", "task", identity)
+            if (
+                resource.get("id") == identity
+                and resource.get("repo_node_id") == owned["repo_node_id"]
+            ):
+
+                def read_task(resource: dict[str, Any] = resource) -> dict[str, Any]:
+                    return resource
+
+                guard.create_resource("task", "aifactory", owned["repo_node_id"], read_task)
+                active.add(("aifactory", "task", identity))
+                recovered.add(identity)
+        if len(recovered) == 1 and recovered == ids:
+            self._task_id = recovered.pop()
+            self._dispatch_pending = False
+
+    def monitor(self, active: set[Resource]) -> tuple[dict[str, float], bool]:  # noqa: PLR0912
+        if self._dispatch_pending and self._task_id is None:
+            self._recover_aif_dispatch(active)
+        unresolved = self._discover_tf(active)
+        costs: dict[str, float] = {}
+        if self._tf_costs:
+            costs["tfactory"] = sum(self._tf_costs.values())
+        pf_usage = self.pilot.get("pf_usage") or {}
+        if "cost_usd" in pf_usage:
+            costs["pfactory"] = pf_usage["cost_usd"]
+        design = self.pilot.get("design", {}).get("usage") or {}
+        if "cost_usd" in design:
+            costs["design"] = design["cost_usd"]
+        if self._task_id:
+            registry = self.cli.guard.registry
+            entry = registry.find("aifactory", "task", self._task_id)
+            if entry is not None:
+                active.add(("aifactory", "task", self._task_id))
+                if entry.get("unverified"):
+                    checked = self.read_resource("aifactory", "task", self._task_id)
+                    if (
+                        checked.get("id") == self._task_id
+                        and checked.get("repo_node_id") == entry["repo_node_id"]
+                    ):
+                        self._dispatch_pending = False
+                else:
+                    self._dispatch_pending = False
+            usage = self.services.usage(self._task_id)
+            if aif_usage_observed(usage):
+                costs["aifactory"] = usage["cost_usd"]
+            self.pilot.setdefault("aif_usage", {}).update(usage)
+        if self._correlation_key:
+            item = self.services.workitem(self._correlation_key)
+            if item and item.get("correlation_key") == self._correlation_key:
+                self.pilot["workitem_observed"] = item
+                expected_ids: dict[str, AbstractSet[str | None]] = {
+                    "pfactory": {self.pilot.get("session_id")},
+                    "aifactory": {self._task_id},
+                    "tfactory": self._registered_tf,
+                }
+                for service, ids in expected_ids.items():
+                    totals = self.observed_usage(item, service, ids)
+                    if "cost_usd" in totals:
+                        costs[service] = max(costs.get(service, 0), totals["cost_usd"])
+        return costs, self._dispatch_pending or self._tf_dispatch_pending or unresolved
+
+    def observed_usage(
+        self,
+        item: dict[str, Any],
+        service: str,
+        ids: AbstractSet[str | None],
+    ) -> dict[str, Any]:
+        totals: dict[str, Any] = {}
+        state = item.get(service) or {}
+        for identity in cast(AbstractSet[str], ids - {None}):
+            snapshots = [
+                event.get("usage") or {}
+                for event in item.get("timeline", [])
+                if event.get("correlation_key") == self._correlation_key
+                and event.get("service") == service
+                and event.get("phase") not in {"worker", "worker_progress"}
+                and matches_task(event.get("task_id"), identity, service)
+            ]
+            if matches_task(state.get("task_id"), identity, service):
+                snapshots.append(state.get("usage") or {})
+            for field in ("cost_usd", "total_tokens"):
+                amounts = [
+                    value
+                    for sample in snapshots
+                    if (type(value := sample.get(field)) is int or type(value) is float)
+                    and 0 <= value < float("inf")
+                ]
+                if amounts:
+                    totals[field] = totals.get(field, 0) + max(amounts)
+        return totals
+
+    def _discover_tf(self, active: set[Resource]) -> bool:  # noqa: PLR0912, PLR0915
+        project = self.projects.get("tfactory")
+        if not project or not (self._task_id or self._tf_dispatch_pending):
+            return False
+        guard = self.cli.guard
+        project_entry = guard.registry.find("tfactory", "project", project)
+        if project_entry is None:
+            return True
+        node = project_entry["repo_node_id"]
+        repo = guard.registry.find("github", "repo", node)
+        if repo is None:
+            return True
+        rows = self.services.tf_runs(project)
+        unknown = False
+        for summary in rows:
+            spec = str(summary.get("spec_id") or "")
+            identity = f"{project}:{spec}"
+            if not spec:
+                unknown = True
+                continue
+            if identity in self._terminal_tf:
+                continue
+            expected = self._tf_sources.get(identity) or self._pending_tf.get(identity)
+            detail = self.read_resource("tfactory", "spec", identity)
+            if (
+                expected is None
+                and self._tf_dispatch_pending
+                and not self._pending_tf
+                and self._merge_sha
+                and detail.get("source_sha") == self._merge_sha
+                and self._correlation_key
+                and summary.get("correlation_key") == self._correlation_key
+            ):
+                expected = self._merge_sha
+                self._pending_tf[identity] = expected
+                self.pilot["post_merge_spec"] = identity
+            handoff = expected is None
+            if handoff:
+                key = summary.get("correlation_key")
+                if (
+                    not self._correlation_key
+                    or key != self._correlation_key
+                    or not self._task_id
+                    or self._task_id.partition(":")[2] != spec
+                ):
+                    unknown = True
+                    continue
+                if self._build_head is None:
+                    pulls = self.github.pull_requests(repo["full_name"])
+                    if len(pulls) == 1:
+                        head = pulls[0].get("head") or {}
+                        if (head.get("repo") or {}).get("full_name") == repo["full_name"]:
+                            self._build_head = head.get("sha")
+                    elif not pulls:
+                        try:
+                            ref = self.github.request(
+                                "GET",
+                                f"/repos/{repo['full_name']}/git/ref/heads/aifactory/"
+                                f"{quote(spec, safe='')}",
+                            )
+                        except HTTPError as exc:
+                            if exc.code != 404:  # noqa: PLR2004 - GitHub branch may not exist yet.
+                                raise
+                        else:
+                            if ref.get("ref") == f"refs/heads/aifactory/{spec}":
+                                self._build_head = (ref.get("object") or {}).get("sha")
+                expected = self._build_head
+            if (
+                detail.get("id") != identity
+                or detail.get("project_id") != project
+                or detail.get("repo_node_id") != node
+                or not self._correlation_key
+                or summary.get("correlation_key") != self._correlation_key
+                or not is_commit_sha(expected)
+            ):
+                unknown = True
+                continue
+            source = detail.get("source_sha")
+            if source != expected:
+                if (
+                    not handoff
+                    or self.journey.project != "P1"
+                    or not is_commit_sha(source)
+                    or not p1_writeback_matches(
+                        self.github, repo["full_name"], source, expected, detail.get("status_json")
+                    )
+                ):
+                    unknown = True
+                    continue
+                expected = source
+            if identity not in self._registered_tf:
+
+                def read_spec(detail: dict[str, Any] = detail) -> dict[str, Any]:
+                    return detail
+
+                guard.create_resource("spec", "tfactory", node, read_spec)
+                self._registered_tf.add(identity)
+                self._tf_sources[identity] = expected
+                if identity in self._pending_tf:
+                    self._pending_tf.pop(identity)
+                    self._tf_dispatch_pending = bool(self._pending_tf)
+                if handoff:
+                    self.pilot["handoff_spec"] = identity
+            resource = ("tfactory", "spec", identity)
+            status = detail.get("status_json") or {}
+            cost = (status.get("usage") or {}).get("cost_usd")
+            if (
+                isinstance(cost, int | float)
+                and not isinstance(cost, bool)
+                and 0 <= cost < float("inf")
+            ):
+                self._tf_costs[identity] = max(self._tf_costs.get(identity, 0), cost)
+            if status.get("status") in TF_TERMINAL:
+                self._terminal_tf.add(identity)
+                active.discard(resource)
+            else:
+                active.add(resource)
+        return unknown or (self._build_finished and not self.pilot.get("handoff_spec"))
+
+    def tf_stop(self, identity: str) -> object:
+        sha, node = self._tf_scope(identity)
+        return self.services.tf_stop(identity, sha, node)
+
+    def tf_stop_status(self, identity: str) -> dict[str, Any]:
+        sha, node = self._tf_scope(identity)
+        return self.services.tf_stop_status(identity, sha, node)
+
+    def _tf_scope(self, identity: str) -> tuple[str, str]:
+        entry = self.cli.guard.registry.find("tfactory", "spec", identity)
+        if entry is None:
+            raise RuntimeError("TFactory stop target is not registered")
+        return self._tf_sources[identity], entry["repo_node_id"]
+
+    def pin_fixture(self) -> dict[str, Any]:
+        pins, inputs = acceptance.fixture_inputs(self.workspace)
+        paired = {key: value for key, value in pins.items() if key != "base_sha"}
+        if self.fixture_pairs.setdefault(self.journey.project, paired) != paired:
+            raise ValueError("paired acceptance fixture inputs differ")
+        self.pilot["fixture"] = pins
+        self._design_inputs = inputs
+        return pins
+
+    def design(self, deadline: float) -> None:
+        if self.designer is None:
+            raise RuntimeError("pinned TFactory designer unavailable")
+        self.pilot["design"] = {"status": "failed"}
+        started = time.monotonic()
+        try:
+            design = self.designer.invoke(self._design_inputs, max(0, deadline - started))
+        finally:
+            self.pilot["design"]["wall_seconds"] = time.monotonic() - started
+        sources = {name: source.encode() for name, source in design.pop("files").items()}
+        self._bundle.mkdir(mode=0o700)
+        for name, source in sources.items():
+            path = self._bundle / name
+            path.write_bytes(source)
+            path.chmod(0o400)
+        self._design = design
+        self.pilot["design"].update(
+            {
+                "status": "completed",
+                "base_sha": design["base_sha"],
+                "spec_digest": self.pilot["fixture"]["artifact_digests"]["spec"],
+                "bundle_digest": acceptance.suite_digest(sources),
+                "provider": design["provider"],
+                "model": design["model"],
+                "elapsed_seconds": design["elapsed_seconds"],
+                "usage": design["usage"],
+                "contradictions": [
+                    {"ac_ids": row["ac_ids"], "reason": row["reason"]}
+                    for row in design["contradictions"]
+                ],
+                "criteria": [
+                    {"ac_id": row["ac_id"], "tests": row["test_ids"], "reason": row.get("reason")}
+                    for row in design["criteria"]
+                ],
+            }
+        )
+
+    def bind_merge(self, sha: str) -> None:
+        if not acceptance.SHA.fullmatch(sha):
+            raise ValueError("invalid independent merge SHA")
+        self._merge_sha = sha
+        if self._design is not None:
+            frozen = self.pilot["design"]
+            self.pilot["dispatch"] = {
+                **{key: frozen[key] for key in ("spec_digest", "base_sha", "bundle_digest")},
+                "merge_sha": sha,
+            }
+
+    def run_acceptance(self, full_name: str, sha: str, deadline: float) -> None:
+        verification: dict[str, Any] = {"status": "not_run"}
+        self.pilot["verification"] = verification
+        if self._design is None:
+            verification["reason"] = "independent design unavailable"
+            return
+        if self._merge_sha != sha:
+            raise ValueError("acceptance merge SHA differs from S4 readback")
+        started = time.monotonic()
+        ids = sorted({node for row in self._design["criteria"] for node in row["test_ids"]})
+        dispatch = self.pilot["dispatch"]
+        project = self.journey.project
+        fixture = FIXTURES / project
+        try:
+            if acceptance.bundle_identity(self._bundle) != dispatch["bundle_digest"]:
+                raise ValueError("acceptance binding mismatch: bundle_digest")
+            with tempfile.TemporaryDirectory(prefix="factory-e2e-acceptance-") as isolated:
+                root = Path(isolated)
+                controls: dict[str, dict[str, str]] = {}
+                self.pilot["controls"] = controls
+                if project == "P1" and ids:
+                    for name in ("starter", "reference"):
+                        work = root / name
+                        acceptance.snapshot(self.workspace, dispatch["base_sha"], work)
+                        if name == "reference":
+                            shutil.copytree(fixture / "reference", work, dirs_exist_ok=True)
+                        outcomes = self._acceptance_tests(work, ids, deadline)
+                        controls[name] = outcomes
+                    if set(controls["starter"].values()) != {"assertion_failed"} or set(
+                        controls["reference"].values()
+                    ) != {"passed"}:
+                        raise ValueError("acceptance starter/reference controls failed")
+                self.github.fetch_commit(full_name, sha, self.workspace)
+                work = root / "candidate"
+                actual = acceptance.snapshot(self.workspace, sha, work)
+                spec = next((work / "spec").glob("*.md"))
+                runner: dict[str, Any] = {
+                    "tested_sha": actual,
+                    "spec_digest": acceptance.digest(spec.read_bytes()),
+                    "base_sha": acceptance.git(
+                        self.workspace, "rev-parse", "--verify", dispatch["base_sha"]
+                    )
+                    .decode()
+                    .strip(),
+                    "bundle_digest": acceptance.bundle_identity(self._bundle),
+                }
+                if runner["spec_digest"] != dispatch["spec_digest"]:
+                    raise ValueError("acceptance binding mismatch: spec_digest")
+                # Reject a changed bundle even if no test would have been run.
+                if runner["bundle_digest"] != dispatch["bundle_digest"]:
+                    raise ValueError("acceptance binding mismatch: bundle_digest")
+                runner["outcomes"] = self._acceptance_tests(work, ids, deadline) if ids else {}
+                verification.update(
+                    acceptance.verify_outcome(
+                        self.pilot["design"], dispatch, runner, self._design["criteria"]
+                    )
+                )
+                verification.update(
+                    runner,
+                    status="completed" if ids else "not_run",
+                    **({} if ids else {"reason": "bundle has no mapped tests"}),
+                )
+        except (ValueError, OSError, RuntimeError, subprocess.SubprocessError, StopIteration):
+            verification.update(
+                status="invalid", reason="acceptance controls or runner binding failed"
+            )
+            raise
+        finally:
+            verification["elapsed_seconds"] = time.monotonic() - started
+
+    def _acceptance_tests(self, work: Path, ids: list[str], deadline: float) -> dict[str, str]:
+        tools = self._sandbox_tools()
+        if tools is None:
+            raise RuntimeError("acceptance sandbox unavailable")
+        wait = deadline - time.monotonic()
+        if wait <= 0:
+            raise TimeoutError("acceptance verification deadline reached")
+        with tempfile.TemporaryFile() as output:
+            result = self._sandbox(
+                *tools,
+                work,
+                self._bundle,
+                acceptance.PYTEST_RUNNER,
+                ids,
+                readonly=True,
+                timeout=wait,
+                output=output,
+            )
+            output.seek(0)
+            try:
+                payload = output.read(acceptance.MAX_BYTES + 1).decode()
+            except UnicodeError:
+                raise ValueError("invalid acceptance runner output") from None
+        if result.returncode:
+            raise ValueError("isolated acceptance runner failed")
+        return acceptance.runner_outcomes(payload, ids)
+
+    def _sandbox_tools(self) -> tuple[str, str] | None:
         bwrap = shutil.which("bwrap")
-        if bwrap is None:
-            self.hidden_skip_reason = "bubblewrap unavailable"
+        python = shutil.which("python3")
+        if not bwrap or not python:
+            self.hidden_skip_reason = (
+                "bubblewrap unavailable" if not bwrap else "sandbox interpreter unavailable"
+            )
+            return None
+        return bwrap, python
+
+    def hidden(
+        self, project: str, full_name: str, sha: str, *, timeout: float | None = None
+    ) -> bool:
+        tools = self._sandbox_tools()
+        if tools is None:
             return False
         self.github.fetch_commit(full_name, sha, self.workspace)
-        git = shutil.which("git")
-        if git is None:
-            raise RuntimeError("git unavailable")
-        subprocess.run(  # noqa: S603
-            [git, "checkout", "--detach", sha],
-            cwd=self.workspace,
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        suite = Path(__file__).resolve().parents[2] / "tests" / "e2e" / "hidden" / project
-        python = shutil.which("python3")
-        if python is None:
-            self.hidden_skip_reason = "sandbox interpreter unavailable"
-            return False
-        with tempfile.TemporaryDirectory(prefix="factory-e2e-hidden-") as isolated:
-            hidden = Path(isolated) / "suite"
-            shutil.copytree(suite, hidden)
-            result = subprocess.run(  # noqa: S603
-                [
-                    bwrap,
-                    "--unshare-all",
-                    "--die-with-parent",
-                    "--clearenv",
-                    "--ro-bind",
-                    "/nix/store",
-                    "/nix/store",
-                    "--bind",
-                    str(self.workspace),
-                    "/work",
-                    "--ro-bind",
-                    str(hidden),
-                    "/suite",
-                    "--tmpfs",
-                    "/tmp",  # noqa: S108 - private sandbox tmpfs
-                    "--tmpfs",
-                    "/home",
-                    "--dir",
-                    "/home/sandbox",
-                    "--dev",
-                    "/dev",
-                    "--proc",
-                    "/proc",
-                    "--chdir",
-                    "/work",
-                    "--setenv",
-                    "HOME",
-                    "/home/sandbox",
-                    # The /nix/store glob below finds every pytest plugin in the store; an
-                    # unrelated one (pytest-homeassistant) crashed collection (#3882).
-                    "--setenv",
-                    "PYTEST_DISABLE_PLUGIN_AUTOLOAD",
-                    "1",
-                    Path(python).resolve().as_posix(),
-                    "-c",
-                    (
-                        "import glob, sys; "
-                        + "v = f'{sys.version_info.major}.{sys.version_info.minor}'; "
-                        + "sys.path.extend(glob.glob("
-                        + "f'/nix/store/*-python{v}-*/lib/python{v}/site-packages')); "
-                        + "import pytest; "
-                        "sys.exit(pytest.main(['/suite', '-q', '-p', 'no:cacheprovider']))"
-                    ),
-                ],
+        if not self.journey.arm:
+            git = shutil.which("git")
+            if git is None:
+                raise RuntimeError("git unavailable")
+            subprocess.run(  # noqa: S603
+                [git, "checkout", "--detach", sha],
                 cwd=self.workspace,
-                env={"PATH": "/nix/store", "PYTHONDONTWRITEBYTECODE": "1"},
-                check=False,
-                capture_output=True,
-                text=True,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        suite = FIXTURES.parent / "hidden" / project
+        with tempfile.TemporaryDirectory(prefix="factory-e2e-hidden-") as isolated:
+            root = Path(isolated)
+            hidden = root / "suite"
+            shutil.copytree(suite, hidden)
+            work = self.workspace
+            script = "sys.exit(pytest.main(['/suite', '-q', '-p', 'no:cacheprovider']))"
+            if self.journey.arm:
+                work = root / "candidate"
+                acceptance.snapshot(self.workspace, sha, work)
+                script = (
+                    "sys.path.insert(0, '/work'); "
+                    "sys.exit(pytest.main(['/suite', '-q', '-c', '/dev/null', '--noconftest', "
+                    "'-p', 'no:cacheprovider']))"
+                )
+            result = self._sandbox(
+                *tools,
+                work,
+                hidden,
+                script,
+                readonly=bool(self.journey.arm),
+                timeout=timeout,
             )
         return result.returncode == 0
+
+    @staticmethod
+    def _sandbox(  # noqa: PLR0913
+        bwrap: str,
+        python: str,
+        work: Path,
+        suite: Path,
+        script: str,
+        args: list[str] | None = None,
+        *,
+        readonly: bool = False,
+        timeout: float | None = None,
+        output: Any = None,
+    ) -> subprocess.CompletedProcess[Any]:
+        return subprocess.run(  # noqa: S603
+            [
+                bwrap,
+                "--unshare-all",
+                "--die-with-parent",
+                "--clearenv",
+                "--ro-bind",
+                "/nix/store",
+                "/nix/store",
+                "--ro-bind" if readonly else "--bind",
+                str(work),
+                "/work",
+                "--ro-bind",
+                str(suite),
+                "/suite",
+                "--tmpfs",
+                "/tmp",  # noqa: S108 - private sandbox tmpfs
+                "--tmpfs",
+                "/home",
+                "--dir",
+                "/home/sandbox",
+                "--dev",
+                "/dev",
+                "--proc",
+                "/proc",
+                "--chdir",
+                "/work",
+                "--setenv",
+                "HOME",
+                "/home/sandbox",
+                "--setenv",
+                "PYTEST_DISABLE_PLUGIN_AUTOLOAD",
+                "1",
+                "--setenv",
+                "PYTHONDONTWRITEBYTECODE",
+                "1",
+                Path(python).resolve().as_posix(),
+                *(["-P"] if readonly else []),
+                "-c",
+                (
+                    "import glob, sys; "
+                    "v = f'{sys.version_info.major}.{sys.version_info.minor}'; "
+                    "sys.path.extend(glob.glob("
+                    "f'/nix/store/*-python{v}-*/lib/python{v}/site-packages')); "
+                    "import pytest; " + script
+                ),
+                *(args or []),
+            ],
+            cwd=work,
+            env={"PATH": "/nix/store", "PYTHONDONTWRITEBYTECODE": "1"},
+            check=False,
+            stdout=output if output is not None else subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+        )
 
     def timeline(self, card_key: str) -> dict[str, Any]:
         return self.services.timeline(card_key) or {}
@@ -418,6 +973,7 @@ def build(  # noqa: PLR0915
     if journey.project not in {"P1", "P5"} or journey.surface not in {"cli", "mcp"}:
         raise ValueError("step 2b supports only P1/P5 on CLI or MCP")
     state: dict[str, str] = {}
+    pilot = cast(LiveOperations, operations)
 
     def s1(_deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
         poll()
@@ -479,6 +1035,8 @@ def build(  # noqa: PLR0915
             lambda: operations.create_card(repo["full_name"], repo_name, issue["number"]),
         )
         state["card_key"] = str(card["key"])
+        if journey.arm:
+            pilot.pin_fixture()
         return {
             "registered": True,
             "branch_protection": not (isinstance(protection, dict) and "unavailable" in protection),
@@ -489,14 +1047,28 @@ def build(  # noqa: PLR0915
             "cards": 1,
         }
 
-    def s2(_deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
+    def s2(deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
         poll()
+        if journey.arm and journey.project == "P5":
+            rejected = pilot.pre_emit_stop(state["full_name"])
+            if rejected is not None:
+                guard.create_resource(
+                    "session",
+                    "pfactory",
+                    state["repo_node_id"],
+                    lambda: operations.read_resource("pfactory", "session", rejected["session_id"]),
+                )
+                return rejected
+        if journey.arm == "pilot":
+            pilot.design(deadline)
+            poll()
+        submit = pilot.pilot_submit if journey.arm else operations.submit
         # The submit handler ingests and emits; the PF project is the registered parent.
         result = guard.mutate(
             "pfactory",
             "project",
             state["pfactory_project"],
-            lambda: operations.submit(journey.project, state["full_name"], journey.surface),
+            lambda: submit(journey.project, state["full_name"], journey.surface),
         )
         if not isinstance(result, dict):
             raise RuntimeError("submit returned no structured result")
@@ -543,6 +1115,8 @@ def build(  # noqa: PLR0915
             poll(task_id)
             task = operations.task(task_id)
             if task.get("status") in {"completed", "failed", "cancelled", "stopped", "needs_you"}:
+                if journey.arm and task.get("status") == "completed":
+                    pilot._build_finished = True
                 return {**task, "task_id": task_id}
             if time.monotonic() >= deadline:
                 poll(task_id)
@@ -574,29 +1148,31 @@ def build(  # noqa: PLR0915
         poll(state.get("task_id"))
         pr = operations.pull_request(state["full_name"], state["task_id"])
         sha = str(pr["merge_commit_sha"])
+        if journey.arm and sha != pilot._merge_sha:
+            raise ValueError("TF dispatch SHA differs from independent merge SHA")
+        test = pilot.pilot_test if journey.arm else operations.test
         result = guard.mutate(
             "tfactory",
             "project",
             state["tfactory_project"],
-            lambda: operations.test(
-                state["full_name"], sha, journey.surface, state.get("correlation_key")
-            ),
+            lambda: test(state["full_name"], sha, journey.surface, state.get("correlation_key")),
         )
         if not isinstance(result, dict):
             raise RuntimeError("test returned no structured result")
         spec_id = str(result.get("spec_id") or "")
         if not spec_id:
             raise RuntimeError("test returned no TF spec ID")
-        guard.create_resource(
-            "spec",
-            "tfactory",
-            state["repo_node_id"],
-            lambda: operations.read_resource("tfactory", "spec", spec_id),
-        )
+        if not journey.arm:
+            guard.create_resource(
+                "spec",
+                "tfactory",
+                state["repo_node_id"],
+                lambda: operations.read_resource("tfactory", "spec", spec_id),
+            )
         while True:
             poll(state.get("task_id"))
             verdict = operations.verdict(spec_id)
-            if verdict is not None:
+            if verdict is not None and (not journey.arm or spec_id in pilot._registered_tf):
                 break
             if time.monotonic() >= deadline:
                 raise TimeoutError("TF verdict deadline reached")
@@ -605,12 +1181,27 @@ def build(  # noqa: PLR0915
             raise AssertionError("TF verdict is not for merge SHA")
         state["post_merge_spec"] = spec_id
         state["merge_sha"] = sha
+        hidden = (
+            pilot.hidden(
+                journey.project,
+                state["full_name"],
+                sha,
+                timeout=max(0.01, deadline - time.monotonic()),
+            )
+            if journey.arm
+            else operations.hidden(journey.project, state["full_name"], sha)
+        )
+        if journey.arm:
+            pilot.pilot["hidden_green"] = hidden
+            poll()
+        if journey.arm == "pilot":
+            pilot.run_acceptance(state["full_name"], sha, deadline)
         return {
             **result,
             **verdict,
             "merge_sha": sha,
             "hidden_suite_sha": sha,
-            "hidden_green": operations.hidden(journey.project, state["full_name"], sha),
+            "hidden_green": hidden,
             "hidden_suite_status": "skipped"
             if getattr(operations, "hidden_skip_reason", None)
             else "ran",
@@ -620,7 +1211,7 @@ def build(  # noqa: PLR0915
     def x(deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
         poll(state.get("task_id"))
         if journey.project == "P1":
-            return {**state, "deadline": deadline}
+            return {**state, "deadline": deadline, **({"budget_poll": poll} if journey.arm else {})}
         return {**operations.timeline(state["correlation_key"]), "task_id": state.get("task_id")}
 
     return {"S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "X": x}

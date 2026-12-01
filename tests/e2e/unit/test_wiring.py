@@ -7,7 +7,9 @@ import shutil
 import socket
 import subprocess
 from collections.abc import Callable
+from contextlib import nullcontext
 from email.message import Message
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -17,9 +19,11 @@ import pytest
 
 from scripts.e2e import github, run, services, stages
 from scripts.e2e.config import HOSTS
+from scripts.e2e.cost import Resource
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import Journey, validate
 from scripts.e2e.registry import Registry
+from scripts.e2e.report import pilot_summary
 from scripts.e2e.surfaces import mcp
 
 
@@ -104,6 +108,52 @@ def test_service_reads_key_at_each_call_without_printing_it(
     assert seen == ["Bearer secret-one"] * 2 + ["Bearer secret-two"] * 2
     captured = capsys.readouterr()
     assert "secret-" not in captured.out + captured.err
+
+
+@pytest.mark.parametrize(
+    ("service", "method", "statuses"),
+    [
+        ("cfactory", "GET", [502, 503, 200]),
+        ("cfactory", "GET", [502, 503, 504]),
+        ("cfactory", "GET", [401]),
+        ("cfactory", "GET", [404]),
+        ("aifactory", "GET", [502]),
+        ("cfactory", "POST", [502]),
+    ],
+)
+def test_cfactory_retries_only_transient_reads(tmp_path, monkeypatch, service, method, statuses):
+    key = tmp_path / "key"
+    key.write_text("test-token")
+    sleeps: list[float] = []
+    requests = []
+    codes = iter(statuses)
+
+    def open_request(request, **_kwargs):
+        requests.append(request.get_method())
+        code = next(codes)
+        if code == 200:
+            response = SimpleNamespace(status=200, read=lambda: b'{"items":[]}')
+            return nullcontext(response)
+        raise HTTPError(request.full_url, code, "upstream read", Message(), BytesIO())
+
+    factory_http = services.HttpClient
+    monkeypatch.setattr(
+        services, "HttpClient", lambda **kw: factory_http(**kw, _sleep=sleeps.append)
+    )
+    monkeypatch.setattr(
+        factory_http, "_no_redirect_opener", lambda _: SimpleNamespace(open=open_request)
+    )
+    client = services.Services({service: key})
+    if statuses[-1] == 200:
+        assert client._request(service, method, "/api/workitems") == {"items": []}
+    elif statuses[-1] == 404:
+        assert client._request(service, method, "/api/workitems") is None
+    else:
+        with pytest.raises(RuntimeError, match=f"{service} HTTP {statuses[-1]}"):
+            client._request(service, method, "/api/workitems")
+    attempts = len(statuses)
+    assert requests == [method] * attempts
+    assert sleeps == list(range(1, attempts))
 
 
 def test_unknown_mutation_route_never_sends_request(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1538,3 +1588,366 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0915
             "receipt_cost_usd": 0,
         }
         assert observed["tf_receipts"]["post_merge"]["event_id"] == "post-event"
+
+
+def test_acceptance_pilot_dry_run_selects_four_cli_arms(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(socket.socket, "connect", lambda *_: pytest.fail("network call"))
+    assert (
+        run.main(
+            [
+                "--slice",
+                "acceptance-pilot",
+                "--dry-run",
+                "--evidence-root",
+                str(tmp_path),
+            ]
+        )
+        == 0
+    )
+    output = capsys.readouterr().out
+    assert output.count(": S1") == 4 and "$60" in output
+    assert output.count("freeze independent acceptance design") == 2
+    rows = json.loads(next(tmp_path.glob("*/run.meta.json")).read_text())["journeys"]
+    assert [(row["project"], row["surface"], row["pilot"]["arm"]) for row in rows] == [
+        ("P1", "cli", "current"),
+        ("P1", "cli", "pilot"),
+        ("P5", "cli", "current"),
+        ("P5", "cli", "pilot"),
+    ]
+
+
+def test_live_acceptance_requires_designer_before_preflight(monkeypatch, capsys):
+    monkeypatch.setattr(run, "run_live", lambda *_: pytest.fail("preflight"))
+    with pytest.raises(SystemExit):
+        run.main(["--slice", "acceptance-pilot", "--live"])
+    assert "--designer-checkout and --designer-python" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("arm", "early_stop", "order"),
+    [
+        ("current", False, ["pin", "submit"]),
+        ("pilot", False, ["pin", "design", "submit"]),
+        ("pilot", True, ["pin"]),
+    ],
+)
+def test_pilot_freezes_before_combined_submit(arm, early_stop, order, tmp_path, monkeypatch):
+    calls = []
+    journey = Journey("P5", "cli", "Claude", 1, arm=arm)
+    fake_github = SimpleNamespace(
+        create_repo=lambda name: {"node_id": "R1", "full_name": f"olafkfreund/{name}"},
+        set_topics=lambda *_: None,
+        push_starter=lambda *_: None,
+        protect_main=lambda *_: None,
+        create_issue=lambda *_: {"number": 1},
+    )
+    fake_services = SimpleNamespace(
+        read_resource=lambda _service, kind, identity: {
+            "key" if kind == "card" else "id": identity
+        },
+        enable_pr_endgame=lambda *_: None,
+        register_cf_repository=lambda *_: {"id": 7},
+        create_card=lambda *_: {"key": tmp_path.name},
+        rejected_session=lambda *_: {"id": "rejected"} if early_stop else None,
+    )
+    guard = _fake_guard()
+    ops = stages.LiveOperations(
+        journey,
+        guard,
+        cast(services.Services, fake_services),
+        cast(github.GitHub, fake_github),
+        tmp_path,
+    )
+    monkeypatch.setattr(ops, "onboard", lambda *_: {"id": "project"})
+    monkeypatch.setattr(ops, "pin_fixture", lambda: calls.append("pin"))
+    monkeypatch.setattr(ops, "design", lambda _: calls.append("design"))
+
+    def submit(*_args: object) -> dict[str, str]:
+        calls.append("submit")
+        return {"session_id": "s1", "correlation_key": "pf-s1"}
+
+    monkeypatch.setattr(ops, "submit", submit)
+    built = stages.build(journey, guard, ops, tmp_path.name)
+    built["S1"](999, lambda *_: None)
+    result = built["S2"](999, lambda *_: None)
+    assert calls == order
+    assert ops._correlation_key is None
+    if early_stop:
+        assert result == {"session_id": "rejected", "outcome": "rejected"}
+        assert ops.pilot["design"]["status"] == "not_run"
+
+
+def test_p5_requires_a_typed_confirmed_stop_and_skips_later_stages():
+    from scripts.e2e.cost import Budget  # noqa: PLC0415
+
+    journey = Journey("P5", "cli", "Claude", 1, arm="pilot")
+    s1 = {
+        "registered": True,
+        "branch_protection": True,
+        "cards": 1,
+        "projects": dict.fromkeys(("pfactory", "aifactory", "tfactory"), 1),
+    }
+    generic = {"needs_you": True, "review_findings": 4}
+    row: dict[str, Any] = {
+        "status": "rejected",
+        "review": {
+            "readiness": {
+                "results": [
+                    {
+                        "check_id": "criteria-self-consistent",
+                        "status": "fail",
+                        "evidence": {
+                            "contradictions": [{"criterion": "AC#3", "relation_from": "AC#2"}]
+                        },
+                    }
+                ]
+            }
+        },
+    }
+    finding = services.Services.contradiction("S2", row)
+    assert finding is not None
+    processed = {**row, "status": "processed"}
+    assert services.Services.contradiction("S2", processed) is None
+    row["review"]["readiness"]["results"][0]["hard"] = True
+    assert services.Services.contradiction("S2", processed) == finding
+    assert finding["criterion_ids"] == ["AC-2", "AC-3"]
+    stages_by_name: dict[str, stages.Stage] = {
+        "S1": lambda *_: s1,
+        "S2": lambda *_: generic,
+        "S3": lambda *_: pytest.fail("dispatched after P5 stop"),
+    }
+    with pytest.raises(AssertionError, match="without an independently confirmed contradiction"):
+        journey.run(stages_by_name, Budget(_fake_guard()), "rejected", readback=lambda _, row: row)
+    result = journey.run(
+        stages_by_name,
+        Budget(_fake_guard()),
+        "confirmed",
+        readback=lambda stage, row: (
+            row if stage == "S1" else {**row, "contradiction": finding, "no_merge": True}
+        ),
+    )
+    assert result["stop_stage"] == "S2" and result["expected_stop"]
+    assert {result["stage_results"][stage]["status"] for stage in ("S3", "S4", "S5", "X")} == {
+        "not_run",
+    }
+
+
+def test_pilot_cost_snapshots_deduplicate_events_and_producer_totals(tmp_path):
+    from scripts.e2e.cost import CumulativeUsage  # noqa: PLC0415
+
+    ops = stages.LiveOperations(
+        Journey("P1", "cli", "Claude", 1, arm="pilot"),
+        _fake_guard(),
+        cast(services.Services, None),
+        cast(github.GitHub, None),
+        tmp_path,
+    )
+    ops._correlation_key = "exact-key"
+
+    def event(
+        task: str, cost: float, *, key: str = "exact-key", phase: str = "test"
+    ) -> dict[str, Any]:
+        return {
+            "task_id": task,
+            "service": "tfactory",
+            "correlation_key": key,
+            "usage": {"cost_usd": cost},
+            "phase": phase,
+        }
+
+    item = {
+        "correlation_key": "exact-key",
+        "tfactory": {"task_id": "tf:t/verify", "usage": {"cost_usd": 2.0}},
+        "timeline": [
+            event("t:handoff", 0.5),
+            event("t:handoff", 1.0),
+            event("t:handoff", 1.0),
+            event("verify", 2.0),
+            event("other:verify", 90),
+            event("t:verify", 75, key="other"),
+            event("t:verify", 30, phase="worker"),
+        ],
+    }
+    costs = ops.observed_usage(item, "tfactory", {"t:handoff", "t:verify"})
+    assert costs == {"cost_usd": 3}
+    usage = CumulativeUsage()
+    usage.observe({"aifactory": 4, "tfactory": costs["cost_usd"]})
+    usage.observe({"aifactory": 6, "tfactory": 2, "design": 1})
+    assert usage.total == 10
+
+
+@pytest.mark.parametrize("safe_writeback", [True, False])
+def test_paired_monitor_scopes_a_handoff_first_seen_after_writeback(tmp_path, safe_writeback):
+    identity, source, head = "t:build", "a" * 40, "b" * 40
+    path = "tests/test_wordfreq.py"
+    repo = "olafkfreund/e2e-20261130-P1-1"
+    registered = []
+    scope = {
+        ("tfactory", "project", "t"): {"repo_node_id": "R1"},
+        ("github", "repo", "R1"): {"full_name": repo},
+    }
+    guard = SimpleNamespace(
+        registry=SimpleNamespace(find=lambda *key: scope.get(key)),
+        create_resource=lambda _kind, _service, _node, read: registered.append(read()["id"]),
+    )
+    detail = {
+        "id": identity,
+        "project_id": "t",
+        "repo_node_id": "R1",
+        "source_sha": source,
+        "status_json": {
+            "status": "triaged",
+            "usage": {"cost_usd": 1.25},
+            "git_writer": {
+                "ok": True,
+                "skipped": False,
+                "dry_run": False,
+                "commit_sha": head,
+                "committed_paths": [path],
+            },
+        },
+    }
+    client = SimpleNamespace(
+        tf_runs=lambda _: [{"spec_id": "build", "correlation_key": "key"}],
+        read_resource=lambda *_: detail,
+        usage=lambda _: {},
+        workitem=lambda _: {},
+    )
+    git = SimpleNamespace(
+        pull_requests=lambda _: [{"head": {"sha": head, "repo": {"full_name": repo}}}],
+        read_commit=lambda *_: {
+            "parents": [{"sha": source}],
+            "files": [{"filename": path, "status": "added" if safe_writeback else "modified"}],
+        },
+    )
+    ops = stages.LiveOperations(
+        Journey("P1", "cli", "Claude", 1, arm="current"),
+        cast(Guard, guard),
+        cast(services.Services, client),
+        cast(github.GitHub, git),
+        tmp_path,
+    )
+    ops.projects["tfactory"] = "t"
+    ops._task_id = "a:build"
+    ops._correlation_key = "key"
+    active: set[Resource] = set()
+    assert ops.monitor(active) == (({"tfactory": 1.25}, False) if safe_writeback else ({}, True))
+    assert not active
+    assert registered == ([identity] if safe_writeback else [])
+
+
+def test_pilot_report_ingests_actual_runner_metadata_and_missing_terminal(tmp_path):
+    ops = stages.LiveOperations(
+        Journey("P1", "cli", "Claude", 1, arm="pilot"),
+        _fake_guard(),
+        cast(services.Services, None),
+        cast(github.GitHub, None),
+        tmp_path,
+    )
+    ops._correlation_key = "exact-key"
+    ops._task_id = "a:build"
+    ops._registered_tf = {"t:verify"}
+    ops.pilot = {
+        "session_id": "p1",
+        "post_merge_spec": "t:verify",
+        "hidden_green": True,
+        "aif_usage": {"turns": 0, "totalTokens": 0, "totalCostUsd": 0},
+        "workitem_observed": {
+            "correlation_key": "exact-key",
+            "timeline": [
+                {
+                    "correlation_key": "exact-key",
+                    "service": "tfactory",
+                    "task_id": "t:verify",
+                    "status": "running",
+                },
+                {
+                    "correlation_key": "other",
+                    "service": "tfactory",
+                    "task_id": "t:verify",
+                    "status": "triaged",
+                },
+            ],
+        },
+        "verification": {
+            "traceability": [
+                {
+                    "ac_id": "AC-1",
+                    "tests": [],
+                    "status": "not_run",
+                    "val_level": "VAL-0",
+                    "reason": "uncovered",
+                }
+            ],
+        },
+    }
+    row: dict[str, Any] = {
+        "project": "P1",
+        "status": "passed",
+        "stage_results": {"X": {"cost_reconciled": True}},
+    }
+    row.update(run.pilot_fields(ops, row, {}, 0.5, "card"))
+    arm = pilot_summary([row])["pairs"]["P1"]["arms"]["pilot"]
+    assert arm["uncovered_criteria"] == ["AC-1"]
+    assert arm["observed_subtotal_reconciled"] is True
+    assert not arm["usage_complete"] and not arm["terminal_events_present"]
+    assert row["pilot"]["usage"]["aifactory"]["status"] == "missing"
+
+    duplicate = {"event_id": "same-event", "receipt_cost_usd": 0.5, "receipt_tokens": 20}
+    row["stage_results"]["X"] = {
+        "cost_reconciled": False,
+        "tf_receipts": {"pre_merge": duplicate, "post_merge": duplicate},
+    }
+    evidence = run.pilot_fields(ops, row, {}, 0.5, "card")
+    assert evidence["pilot"]["usage"]["tfactory"]["status"] == "missing"
+
+
+def test_control_traceability_keeps_tfactory_criterion_ids():
+    rows: list[dict[str, Any]] = [
+        {
+            "ac_id": "AC#2",
+            "text": "Formatting",
+            "status": "verified",
+            "tests": [{"test_id": "format"}],
+        },
+        {"ac_id": "AC#3", "text": "Exit codes", "status": "flagged_only", "tests": []},
+    ]
+    trace = run.normal_traceability(rows)
+
+    assert [(row["ac_id"], row["status"]) for row in trace] == [
+        ("AC#2", "passed"),
+        ("AC#3", "not_run"),
+    ]
+    assert trace[1]["reason"]
+
+
+def test_p5_pfactory_red_team_blocks_conflicting_signatures():
+    finding = {
+        "source": "red-team",
+        "blocking": True,
+        "title": "Contradictory acceptance criteria",
+        "detail": "The criteria assert both 'synchronous' and 'asynchronous'.",
+    }
+    row = {
+        "status": "processed",
+        "review": {
+            "gates_passed": False,
+            "lenses": [{"lens": "red-team", "findings": [finding]}],
+            "readiness": {
+                "results": [
+                    {
+                        "check_id": "no-blocking-findings",
+                        "status": "fail",
+                        "hard": True,
+                        "evidence": {"blocking": ["Contradictory acceptance criteria"]},
+                    }
+                ]
+            },
+        },
+    }
+
+    contradiction = services.Services.contradiction("S2", row)
+    assert contradiction is not None
+    assert contradiction["criterion_ids"] == ["AC-4", "AC-5"]
+    finding["blocking"] = False
+    assert services.Services.contradiction("S2", row) is None

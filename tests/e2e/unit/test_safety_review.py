@@ -441,3 +441,88 @@ def test_git_fetch_uses_basic_header_and_no_credential_helper(
     )
     assert env["GIT_CONFIG_KEY_1"] == "credential.helper"
     assert env["GIT_CONFIG_VALUE_1"] == "" and env["GIT_TERMINAL_PROMPT"] == "0"
+
+
+@pytest.mark.parametrize("trigger", ["cost", "deadline"])
+@pytest.mark.parametrize("unidentified", [False, True])
+def test_pilot_stop_checks_every_service_and_blocks_unknown_dispatch(trigger, unidentified):
+    from scripts.e2e.cost import StopUnconfirmedError  # noqa: PLC0415
+
+    class GuardStub:
+        def check(self, *args: str) -> None:
+            assert args in {("aifactory", "task", "a:build"), ("tfactory", "spec", "t:verify")}
+
+        def mutate(self, service, kind, identity, operation):
+            self.check(service, kind, identity)
+            return operation()
+
+    budget = Budget(cast(Guard, GuardStub()))
+    journey = Journey("P1", "cli", "Claude", 1, arm="pilot")
+    seen = []
+    now = 0.0
+    committed = False
+
+    def monitor(active):
+        if committed:
+            active.add(("tfactory", "spec", "t:verify"))
+            return {"aifactory": 12.0, "tfactory": 3.0 if trigger == "cost" else 2.0}, unidentified
+        return {}, False
+
+    def first_stage(deadline, poll):
+        nonlocal committed, now
+        committed = True
+        if trigger == "deadline":
+            now = deadline
+        poll(("aifactory", "task", "a:build"))
+        pytest.fail("continued past cap or deadline")
+
+    def stop_tf(identity):
+        seen.append(identity)
+        return {"confirmed_local_stop": True}
+
+    exc = (
+        StopUnconfirmedError
+        if unidentified
+        else (ValueError if trigger == "cost" else TimeoutError)
+    )
+    with pytest.raises(exc):
+        journey.run(
+            {"S1": first_stage},
+            budget,
+            "pilot",
+            readback=lambda _, row: row,
+            now=lambda: now,
+            monitor=monitor,
+            remote=(seen.append, lambda _: {"status": "stopped"}),
+            tf_remote=(stop_tf, lambda _: {"status": "running"}),
+        )
+    assert seen == ["a:build", "t:verify"]
+    assert ("pilot" in budget.blocked) is unidentified
+
+
+def test_tfactory_local_absence_cannot_confirm_detached_job_stop(monkeypatch):
+    client = services.Services({})
+    sha = "a" * 40
+    identity = "project:spec"
+    monkeypatch.setattr(
+        client,
+        "read_resource",
+        lambda *_: {
+            "source_sha": sha,
+            "repo_node_id": "repo",
+            "task_id": identity,
+            "status_json": {"status": "evaluating"},
+        },
+    )
+    monkeypatch.setattr(
+        client,
+        "_request",
+        lambda _, method, path: (
+            {"task_id": identity, "is_running": False}
+            if method == "GET" and path.endswith("/running")
+            else pytest.fail("attempted to stop absent local process")
+        ),
+    )
+    assert client.tf_stop(identity, sha, "repo") is None
+    assert client.tf_stop_status(identity, sha, "repo")["status"] == "evaluating"
+    assert client.tf_stop_status(identity, "b" * 40, "repo") == {}
