@@ -13,7 +13,15 @@ import pytest
 
 from scripts.e2e.cleanup import sweep, unregistered_repos
 from scripts.e2e.config import HOSTS
-from scripts.e2e.cost import Budget, StopUnconfirmedError, poll_usage, reconcile, registry_costs
+from scripts.e2e.cost import (
+    Budget,
+    PilotObservation,
+    StopUnconfirmedError,
+    poll_usage,
+    reconcile,
+    registry_costs,
+    scoped_usage_cost,
+)
 from scripts.e2e.evidence import redact, safe_fields
 from scripts.e2e.github import GitHub, NoRedirect
 from scripts.e2e.guard import Guard, GuardRefusalError
@@ -23,6 +31,7 @@ from scripts.e2e.readback import Readback, SurfaceMismatchError, absent, pinned_
 from scripts.e2e.registry import Registry
 from scripts.e2e.report import pilot_summary, summarize
 from scripts.e2e.run import s3_models
+from scripts.e2e.stages import Stage
 from scripts.e2e.surfaces.cli import CLI
 from scripts.e2e.surfaces.mcp import MCP
 
@@ -688,6 +697,8 @@ def test_budget_reservation_limits_and_blocked_lanes(guarded):
     budget.blocked.add("a")
     with pytest.raises(ValueError):
         budget.reserve("a", 1)
+    budget.release("a", 3)
+    assert budget.allocations["a"] == 3 and budget.reserved == 5
 
 
 def test_reconcile_findings():
@@ -700,9 +711,9 @@ def test_journey_run_happy_deadline_and_p5(guarded):
 
     def stages(
         p5: bool = False,
-    ) -> dict[str, Callable[[float, Callable[..., None]], dict[str, Any]]]:
-        def stage(name: str) -> Callable[[float, Callable[..., None]], dict[str, Any]]:
-            def run(_deadline: float, poll: Callable[..., None]) -> dict[str, Any]:
+    ) -> dict[str, Stage]:
+        def stage(name: str) -> Stage:
+            def run(_deadline: float, poll: Callable[..., object]) -> dict[str, Any]:
                 poll()
                 if name == "S2" and p5:
                     return {"needs_you": True, "review_findings": 1}
@@ -888,6 +899,73 @@ def test_stage_poll_caps_while_stage_runs(guarded):
             remote=(lambda _: called.append("stop"), lambda _: {"status": "stopped"}),
         )
     assert called == ["stop"]
+
+
+@pytest.mark.parametrize(
+    ("last_usage", "subtotal", "blocked"),
+    [
+        ({"cost_usd": 15}, 15, False),
+        ({"cost_usd": 0, "total_tokens": 0}, 2, True),
+        (None, 2, True),
+    ],
+)
+def test_paired_s3_checks_current_usage_during_work_item_outage(
+    guarded, last_usage, subtotal, blocked
+):
+    budget = Budget(guarded[1])
+    resource = ("aifactory", "task", "task-1")
+    stopped: list[str] = []
+    polled = []
+    usage = None
+    active_build = False
+
+    def monitor(active, *, read_workitem):
+        if not active_build:
+            return PilotObservation({})
+        active.add(resource)
+        cost = scoped_usage_cost(usage)
+        costs = {resource[2]: cost} if cost is not None else {}
+        return PilotObservation(
+            costs,
+            usage_complete=cost is not None,
+            workitem_status="unavailable" if read_workitem else "not_requested",
+        )
+
+    def build(_, poll):
+        nonlocal active_build, usage
+        active_build = True
+        for usage in ({"cost_usd": 0, "measured": True}, {"cost_usd": 2}, last_usage):
+            poll(resource)
+            polled.append(usage)
+        pytest.fail("polling continued without an enforceable allocation")
+
+    pipeline: dict[str, Stage] = {
+        "S1": lambda *_: {
+            "registered": True,
+            "branch_protection": True,
+            "projects": {"aifactory": 1, "pfactory": 1, "tfactory": 1},
+            "cards": 1,
+        },
+        "S2": lambda *_: {"ingested": True, "approved": True, "emitted": True, "from_plan": True},
+        "S3": build,
+        "S4": lambda *_: pytest.fail("dispatched after unsafe S3"),
+    }
+    message = "usage incomplete" if blocked else "cap reached; remote stop confirmed"
+    with pytest.raises(ValueError, match=message) as err:
+        Journey("P1", "cli", "Claude", 1, arm="pilot").run(
+            pipeline,
+            budget,
+            "lane",
+            readback=lambda _, row: row,
+            monitor=monitor,
+            remote=(stopped.append, lambda _: {"status": "stopped"}),
+        )
+    assert polled == [{"cost_usd": 0, "measured": True}, {"cost_usd": 2}]
+    assert stopped == ["task-1"]
+    assert vars(err.value)["e2e_cost_usd"] == subtotal
+    assert vars(err.value)["e2e_stop_unconfirmed"] is False
+    assert budget.reserved == (15 if blocked else 0)
+    assert budget.spent == (0 if blocked else subtotal)
 
 
 def test_orphan_repo_requires_created_at_and_topic(tmp_path):

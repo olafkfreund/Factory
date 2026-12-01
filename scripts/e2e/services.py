@@ -1,5 +1,6 @@
 """Pinned REST reads and confirmed service actions for the campaign."""
 
+import json
 import re
 from http import HTTPStatus
 from pathlib import Path
@@ -7,10 +8,15 @@ from typing import Any, cast
 from urllib.parse import quote
 
 from scripts.e2e.config import HOSTS, KEY_FILES
+from scripts.e2e.cost import scoped_usage_cost
 from scripts.e2e.registry import Registry
 from scripts.parr_regression import HttpClient as _HttpClient  # type: ignore[attr-defined]
 
 HttpClient = _HttpClient
+
+
+class CFactoryReadUnavailableError(RuntimeError):
+    """A paired CFactory read exhausted its bounded retries."""
 
 
 def _segment(value: str) -> str:
@@ -32,9 +38,16 @@ def matches_task(observed: object, expected: str, service: str) -> bool:
 
 def aif_usage_observed(usage: dict[str, Any]) -> bool:
     # The AIF endpoint returns an all-zero stub before there is a receipt.
-    return usage.get("totalCostUsd") is not None and any(
-        (type(value := usage.get(key)) is int or type(value) is float) and value > 0
-        for key in ("turns", "totalTokens", "totalCostUsd")
+    return (
+        scoped_usage_cost(
+            {
+                "cost_usd": usage.get("totalCostUsd"),
+                "total_tokens": usage.get("totalTokens"),
+                "turns": usage.get("turns"),
+                "measured": usage.get("measured"),
+            }
+        )
+        is not None
     )
 
 
@@ -97,7 +110,13 @@ class Services:
         )
 
     def _request(
-        self, service: str, method: str, path: str, body: dict[str, Any] | None = None
+        self,
+        service: str,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+        *,
+        paired: bool = False,
     ) -> Any:
         if service not in HOSTS or not path.startswith("/") or path.startswith("//"):
             raise ValueError("invalid service request")
@@ -117,11 +136,20 @@ class Services:
             max_attempts=3 if retry_read else 1,
             backoff_seconds=1,
         )
-        response = client.request(method, path, body)
+        try:
+            response = client.request(method, path, body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            if paired and retry_read:
+                raise RuntimeError("cfactory observation has an unknown shape") from None
+            raise
+        if paired and retry_read and response.status in {0, 502, 503, 504}:
+            raise CFactoryReadUnavailableError(f"cfactory HTTP {response.status}")
         if response.status == HTTPStatus.NOT_FOUND and method == "GET":
             return None
         if not HTTPStatus.OK <= response.status < HTTPStatus.MULTIPLE_CHOICES:
             raise RuntimeError(f"{service} HTTP {response.status}")
+        if paired and retry_read and response.json is None:
+            raise RuntimeError("cfactory observation has an unknown shape")
         return response.json
 
     def probe_request(
@@ -321,10 +349,17 @@ class Services:
 
     def tf_stop_status(self, identity: str, sha: str, repo_node_id: str) -> dict[str, Any]:
         spec = self.read_resource("tfactory", "spec", identity) or {}
-        if spec.get("source_sha") != sha or spec.get("repo_node_id") != repo_node_id:
+        if (
+            spec.get("id") != identity
+            or spec.get("spec_id", identity.partition(":")[2]) != identity.partition(":")[2]
+            or spec.get("source_sha") != sha
+            or spec.get("repo_node_id") != repo_node_id
+        ):
             return {}
-        status = (spec.get("status_json") or {}).get("status")
-        return {"status": status, "process_id": spec.get("task_id")}
+        status = spec.get("status_json")
+        if not isinstance(status, dict):
+            return {}
+        return {"status": status.get("status"), "process_id": spec.get("task_id")}
 
     def tf_stop(self, identity: str, sha: str, repo_node_id: str) -> object:
         observed = self.tf_stop_status(identity, sha, repo_node_id)
@@ -476,24 +511,55 @@ class Services:
             "cost_usd": result.get("totalCostUsd", 0),
         }
 
-    def timeline(self, card_key: str) -> dict[str, Any] | None:
-        # CF routes_workitems.py:160-168.
-        return cast(
-            dict[str, Any] | None,
-            self._request("cfactory", "GET", f"/api/workitems/{_segment(card_key)}/timeline"),
-        )
+    def _observation(self, path: str, paired: bool) -> Any:
+        if paired:
+            return self._request("cfactory", "GET", path, paired=True)
+        return self._request("cfactory", "GET", path)
 
-    def workitem(self, key: str) -> dict[str, Any] | None:
-        # CF routes_workitems.py:149-157 returns models.py:363-375's
-        # per-service usage slices.
-        return cast(
-            dict[str, Any] | None,
-            self._request("cfactory", "GET", f"/api/workitems/{_segment(key)}"),
-        )
+    def timeline(self, card_key: str, *, paired: bool = False) -> dict[str, Any] | None:
+        result = self._observation(f"/api/workitems/{_segment(card_key)}/timeline", paired)
+        if paired:
+            self._check_observation(result, card_key, "events")
+        return cast(dict[str, Any] | None, result)
 
-    def anomalies(self) -> list[dict[str, Any]]:
-        # CF routes_workitems.py:143-146.
-        response = self._request("cfactory", "GET", "/api/anomalies")
+    def workitem(self, key: str, *, paired: bool = False) -> dict[str, Any] | None:
+        result = self._observation(f"/api/workitems/{_segment(key)}", paired)
+        if paired:
+            self._check_observation(result, key, "timeline")
+            if result is not None and any(
+                result.get(service) is not None and not isinstance(result[service], dict)
+                for service in ("pfactory", "aifactory", "tfactory")
+            ):
+                raise RuntimeError("cfactory work item has an unknown shape")
+        return cast(dict[str, Any] | None, result)
+
+    @staticmethod
+    def _check_observation(result: object, key: str, field: str) -> None:
+        if result is None:
+            return
+        if not isinstance(result, dict) or not isinstance(result.get("correlation_key"), str):
+            raise RuntimeError("cfactory observation has an unknown shape")
+        if result.get("correlation_key") != key:
+            raise RuntimeError("cfactory observation correlation key mismatch")
+        Services._check_rows(result.get(field), field)
+
+    @staticmethod
+    def _check_rows(rows: object, field: str) -> None:
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise RuntimeError(f"cfactory {field} has an unknown shape")
+
+    def anomalies(self, *, paired: bool = False) -> list[dict[str, Any]] | None:
+        response = self._observation("/api/anomalies", paired)
+        if paired:
+            if response is None:
+                return None
+            rows = (
+                response.get("anomalies", response.get("items"))
+                if isinstance(response, dict)
+                else response
+            )
+            self._check_rows(rows, "anomalies")
+            return cast(list[dict[str, Any]], rows)
         if isinstance(response, list):
             return cast(list[dict[str, Any]], response)
         return cast(
@@ -501,10 +567,15 @@ class Services:
             response.get("anomalies", response.get("items", [])) if response else [],
         )
 
-    def tokens(self) -> dict[str, Any]:
+    def tokens(self, *, paired: bool = False) -> dict[str, Any]:
         # CF routes_workitems.py:83-85 and copilot/tools.py:128-176 expose
         # by_work_item, which can be filtered to the registered correlation key.
-        return cast(dict[str, Any], self._request("cfactory", "GET", "/api/tokens"))
+        result = self._observation("/api/tokens", paired)
+        if paired and result is not None:
+            self._check_rows(
+                result.get("by_work_item") if isinstance(result, dict) else None, "tokens"
+            )
+        return cast(dict[str, Any], result)
 
     def qa_report(self, task_id: str) -> dict[str, Any] | None:
         # AIF routes/tasks_views.py:31-92.
