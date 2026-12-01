@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: b41c11d64f2a5f02
+intent_digest: f45ee7a2a82792fe
 issue: 3882
 intent: intent/2026-12-01-3882-pilot-runtime-receipts.md
 ---
