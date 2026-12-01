@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from scripts.e2e.cost import measured_cost
+
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 BASE_FILE = re.compile(r"(?!\.)(?:[\w-]+/)*[\w-]+\.py", re.ASCII)
@@ -28,6 +30,25 @@ MAX_FILES = 32
 MAX_TESTS = 128
 MAX_REASON_CHARS = 1000
 MIN_CONTRADICTING_CRITERIA = 2
+DESIGNER_OAUTH_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
+DESIGNER_RUNTIME_ENV = {
+    "PATH",
+    "LANG",
+    "LANGUAGE",
+    "LC_ALL",
+    "LC_COLLATE",
+    "LC_CTYPE",
+    "LC_MESSAGES",
+    "LC_MONETARY",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NIX_SSL_CERT_FILE",
+    "REQUESTS_CA_BUNDLE",
+    "CURL_CA_BUNDLE",
+    "NODE_EXTRA_CA_CERTS",
+}
 
 
 def digest(content: bytes) -> str:
@@ -133,6 +154,18 @@ def criteria_in(spec: str) -> list[str]:
     return [line.strip() for line in re.findall(r"^- (.+)$", section, re.MULTILINE)]
 
 
+def preflight_inputs(max_budget_usd: float) -> dict[str, Any]:
+    fixture = {
+        "spec_text": "# Addition\n\n## Acceptance Criteria\n\n- add(2, 3) returns 5.\n",
+        "files": {"addition.py": "def add(a, b):\n    raise NotImplementedError\n"},
+    }
+    return {
+        **fixture,
+        "base_sha": digest(json.dumps(fixture, sort_keys=True).encode())[:40],
+        "max_budget_usd": max_budget_usd,
+    }
+
+
 def normalized_usage(value: object) -> dict[str, int | float] | None:
     if value is None:
         return None
@@ -167,6 +200,16 @@ def suite_digest(files: dict[str, bytes]) -> str:
     )
 
 
+class InvalidDesignBundleError(ValueError):
+    def __init__(self, cost_usd: float | None) -> None:
+        super().__init__("acceptance designer returned an invalid bundle")
+        self.cost_usd = cost_usd
+
+
+class DesignerLaunchError(RuntimeError):
+    """A fixed diagnostic safe to report from the designer launcher."""
+
+
 @dataclass(frozen=True)
 class Design:
     checkout: Path
@@ -174,6 +217,9 @@ class Design:
     revision: str
 
     def invoke(self, inputs: dict[str, Any], timeout: float) -> dict[str, Any]:
+        token = os.environ.get(DESIGNER_OAUTH_ENV, "")
+        if not token.strip():
+            raise DesignerLaunchError("acceptance designer requires CLAUDE_CODE_OAUTH_TOKEN")
         if clean_revision(self.checkout) != self.revision:
             raise ValueError("TFactory designer checkout revision changed")
         request = json.dumps(inputs, ensure_ascii=False).encode()
@@ -188,11 +234,8 @@ class Design:
                     stdout=output,
                     stderr=diagnostics,
                     start_new_session=True,
-                    env={
-                        k: v
-                        for k, v in os.environ.items()
-                        if k not in {"PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP"}
-                    },
+                    env={key: os.environ[key] for key in DESIGNER_RUNTIME_ENV if key in os.environ}
+                    | {DESIGNER_OAUTH_ENV: token},
                 ) as result:
                     try:
                         result.communicate(request, timeout=timeout)
@@ -201,7 +244,7 @@ class Design:
                             os.killpg(result.pid, signal.SIGKILL)
                         raise
             except (OSError, subprocess.TimeoutExpired):
-                raise RuntimeError("acceptance designer did not complete") from None
+                raise DesignerLaunchError("acceptance designer did not complete") from None
             if result.returncode:
                 diagnostics.seek(0)
                 error = re.search(
@@ -212,16 +255,19 @@ class Design:
                     re.MULTILINE,
                 )
                 reason = f": {error[1].decode()}" if error else ""
-                raise RuntimeError(f"acceptance designer exited unsuccessfully{reason}")
+                raise DesignerLaunchError(f"acceptance designer exited unsuccessfully{reason}")
             output.seek(0)
             payload = output.read(MAX_BYTES + 1)
         if len(payload) > MAX_BYTES:
             raise ValueError("acceptance designer output too large")
+        cost = None
         try:
             value = json.loads(payload, object_pairs_hook=_unique_keys)
+            if isinstance(value, dict):
+                cost = measured_cost(value.get("usage"))
             return validate_design(value, inputs)
         except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
-            raise ValueError("acceptance designer returned an invalid bundle") from None
+            raise InvalidDesignBundleError(cost) from None
 
 
 def _unique_keys(items: list[tuple[str, Any]]) -> dict[str, Any]:
