@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 9a9e63d87a156f67
+intent_digest: d6013ce54a53030a
 issue: 3882
 intent: intent/2026-12-01-3882-isolated-designer-auth.md
 ---
