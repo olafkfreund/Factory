@@ -6,6 +6,7 @@ import json
 import shutil
 import socket
 import subprocess
+import time
 from collections.abc import Callable
 from contextlib import nullcontext
 from email.message import Message
@@ -1548,7 +1549,7 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0912, PLR091
             "qaEvidence": {"bad_qa": [qa], "missing_qa": None}.get(case, qa),
         }
 
-    def read_with_outage(name, read_value):
+    def read_with_outage(name: str, read_value: Callable[[], Any]) -> Any:
         nonlocal tick
         if name == read:
             if mode == "exhaust" or (mode == "recover" and tick == 0):
@@ -1641,7 +1642,7 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0912, PLR091
                 validate("X", {}, "P1", observed)
         elif mode == "late":
             assert poll_times == [0]
-            assert "workitem_reconciled" not in pilot
+            assert pilot is not None and "workitem_reconciled" not in pilot
             with pytest.raises(AssertionError, match="evidence arrived after deadline"):
                 validate("X", {}, "P1", observed)
         elif mode == "recover":
@@ -1722,7 +1723,7 @@ def test_p1_x_reconciles_scoped_source_and_event_usage(  # noqa: PLR0912, PLR091
 
 def test_paired_x_reports_reads_skipped_at_deadline(monkeypatch):
     times = iter((0, 0, 0, 0, 2))
-    monkeypatch.setattr(run.time, "monotonic", lambda: next(times, 2))
+    monkeypatch.setattr(time, "monotonic", lambda: next(times, 2))
     key = "pf-1"
     item = {"correlation_key": key, "timeline": []}
     scope = {
@@ -1737,7 +1738,9 @@ def test_paired_x_reports_reads_skipped_at_deadline(monkeypatch):
         anomalies=lambda **_: pytest.fail("started anomaly read at the deadline"),
         tokens=lambda **_: pytest.fail("started token read at the deadline"),
     )
-    _, _, totals, diagnostics = run.paired_x_reads(client, scope, key, {}, [])
+    _, _, totals, diagnostics = run.paired_x_reads(
+        cast(services.Services, client), scope, key, {}, []
+    )
     assert totals is None
     assert diagnostics["missing_reads"] == ["anomalies", "token_totals"]
     assert diagnostics["unavailable_reads"] == []
@@ -1897,7 +1900,7 @@ def test_p5_requires_a_typed_confirmed_stop_and_skips_later_stages():
                 {}, unresolved=saw_stop and read_workitem
             ),
         )
-    assert failure.value.e2e_stop_unconfirmed is True
+    assert vars(failure.value)["e2e_stop_unconfirmed"] is True
 
     assert result["stop_stage"] == "S2" and result["expected_stop"]
     assert {result["stage_results"][stage]["status"] for stage in ("S3", "S4", "S5", "X")} == {
@@ -2025,10 +2028,10 @@ def test_paired_monitor_keeps_scoped_spend_through_outage_and_recovery(tmp_path,
         ("github", "repo", "R1"): {"full_name": "owner/repo"},
     }
     aif_detail = {"id": build[2], "repo_node_id": "R1"}
-    aif_usage = {"totalCostUsd": 0, "totalTokens": 0, "turns": 0}
-    tf_details = {}
+    aif_usage: dict[str, Any] = {"totalCostUsd": 0, "totalTokens": 0, "turns": 0}
+    tf_details: dict[str, dict[str, Any]] = {}
     tf_reads = []
-    statuses = {}
+    statuses: dict[str, dict[str, Any]] = {}
     relay = None
 
     def read_resource(service, kind, identity):
@@ -2060,7 +2063,11 @@ def test_paired_monitor_keeps_scoped_spend_through_outage_and_recovery(tmp_path,
         tf_runs=tf_runs,
     )
     ops = stages.LiveOperations(
-        Journey("P1", "cli", "Claude", 1, arm="pilot"), guard, client, None, tmp_path
+        Journey("P1", "cli", "Claude", 1, arm="pilot"),
+        cast(Guard, guard),
+        cast(services.Services, client),
+        cast(github.GitHub, None),
+        tmp_path,
     )
     ops.projects.update(aifactory="a", tfactory="t")
     ops._task_id, ops._correlation_key = build[2], "key"
@@ -2070,7 +2077,7 @@ def test_paired_monitor_keeps_scoped_spend_through_outage_and_recovery(tmp_path,
         pf_terminal=True,
         design={"status": "completed", "usage": {"cost_usd": 0, "total_tokens": 0}},
     )
-    active = set()
+    active: set[Resource] = set()
     first = ops.monitor(active)
     assert first.workitem_status == "unavailable"
     assert not first.unresolved and not first.usage_complete
@@ -2119,7 +2126,7 @@ def test_paired_monitor_keeps_scoped_spend_through_outage_and_recovery(tmp_path,
             "status_json": statuses[resource[2]],
         }
 
-    def receipt(task_id, cost, **scope):
+    def receipt(task_id: str, cost: float, **scope: str) -> dict[str, Any]:
         return {
             "service": "tfactory",
             "task_id": task_id,
@@ -2267,7 +2274,7 @@ def test_paired_report_keeps_measured_subtotal_and_safe_outage_diagnostics():
             }
         },
     }
-    pair = run.pilot_summary([row])["pairs"]["P1"]
+    pair = pilot_summary([row])["pairs"]["P1"]
     arm = pair["arms"]["pilot"]
     assert arm["usage_incomplete"] is True and not arm["usage_complete"]
     assert arm["workitem_status"] == "unavailable"

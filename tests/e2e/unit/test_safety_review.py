@@ -466,7 +466,7 @@ def test_pilot_s5_stop_checks_every_service_during_outage(monkeypatch, trigger, 
 
     budget = Budget(cast(Guard, GuardStub()))
     journey = Journey("P1", "cli", "Claude", 1, arm="pilot")
-    seen = []
+    seen: list[str] = []
     now = 0.0
     committed = False
     tripped = False
@@ -508,7 +508,7 @@ def test_pilot_s5_stop_checks_every_service_during_outage(monkeypatch, trigger, 
 
     # Earlier stages are covered by the journey tests. Exercise the real S5 stage boundary.
     monkeypatch.setattr("scripts.e2e.journey.validate", lambda *_: None)
-    pipeline = dict.fromkeys(("S1", "S2", "S3", "S4"), lambda *_: {})
+    pipeline: dict[str, stages.Stage] = dict.fromkeys(("S1", "S2", "S3", "S4"), lambda *_: {})
     pipeline["S5"] = verify_stage
     pipeline["X"] = lambda *_: pytest.fail("ran X after unsafe S5")
     exc = (
@@ -528,9 +528,9 @@ def test_pilot_s5_stop_checks_every_service_during_outage(monkeypatch, trigger, 
             tf_remote=(stop_tf, tf_status),
         )
     assert seen == ["a:build", "t:verify"]
-    assert err.value.e2e_stage == "S5"
-    assert err.value.e2e_cost_usd == (15 if trigger == "cost" else 14)
-    assert err.value.e2e_stop_unconfirmed is (outcome != "confirmed")
+    assert vars(err.value)["e2e_stage"] == "S5"
+    assert vars(err.value)["e2e_cost_usd"] == (15 if trigger == "cost" else 14)
+    assert vars(err.value)["e2e_stop_unconfirmed"] is (outcome != "confirmed")
     assert budget.reserved == (0 if outcome == "confirmed" and trigger != "usage" else 15)
 
 
@@ -563,7 +563,7 @@ def test_tfactory_local_absence_cannot_confirm_detached_job_stop(monkeypatch):
     assert client.tf_stop_status(identity, "b" * 40, "repo") == {}
 
     guard = SimpleNamespace(check=lambda *_: None, mutate=lambda *args: args[-1]())
-    budget = Budget(guard)
+    budget = Budget(cast(Guard, guard))
     for stop in (
         lambda target: client.tf_stop(target, sha, "repo"),
         lambda _: {"confirmed_local_stop": True},

@@ -1251,9 +1251,9 @@ def build(  # noqa: PLR0915
 
                 resource = guard.create_resource(kind, service, state["repo_node_id"], do_read)
                 if journey.arm and service == "pfactory":
-                    operations.pilot["session_id"] = identity
-                    operations.pilot["pf_usage"] = resource.get("usage")
-                    operations.pilot["pf_terminal"] = resource.get("status") in {
+                    pilot.pilot["session_id"] = identity
+                    pilot.pilot["pf_usage"] = resource.get("usage")
+                    pilot.pilot["pf_terminal"] = resource.get("status") in {
                         "emitted",
                         "rejected",
                         "discarded",
