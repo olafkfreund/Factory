@@ -24,7 +24,8 @@ SIGNAL_COUNT = 5
 
 
 class PilotMonitor(Protocol):
-    def __call__(self, active: set[Resource], *, read_workitem: bool) -> PilotObservation: ...
+    def __call__(self, active: set[Resource], *, read_workitem: bool) -> PilotObservation:
+        raise NotImplementedError
 
 
 @dataclass(frozen=True)
