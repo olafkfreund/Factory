@@ -17,7 +17,13 @@ from scripts.e2e import acceptance
 from scripts.e2e.cleanup import LiveDelete, sweep
 from scripts.e2e.config import CAMPAIGN_CAP_USD, HOSTS
 from scripts.e2e.cost import TF_TERMINAL, Budget, measured_cost
-from scripts.e2e.evidence import redact, safe_fields
+from scripts.e2e.evidence import (
+    RUNTIME_DIAGNOSTIC,
+    RUNTIME_SERVICE_ROLES,
+    redact,
+    runtime_entries,
+    safe_fields,
+)
 from scripts.e2e.github import GitHub, is_commit_sha
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import STAGES, Journey
@@ -31,6 +37,12 @@ from scripts.e2e.services import (
     matches_task,
 )
 from scripts.e2e.stages import LiveOperations, build, p1_writeback_matches
+
+PILOT_TERMINAL = {
+    "pfactory": {"emitted", "rejected", "discarded"},
+    "aifactory": {"completed", "done", "failed", "cancelled", "stopped", "needs_you"},
+    "tfactory": TF_TERMINAL,
+}
 
 SKIPPED_PROBES = {
     "c": {"status": "skipped", "reason": "tampered ingest is disabled in the live mvr slice"},
@@ -327,6 +339,9 @@ def observe_p1_x(  # noqa: PLR0912, PLR0915
     token_rows: list[dict[str, Any]] = []
     diagnostics: dict[str, Any] = {}
     if pilot is not None:
+        pilot["tf_runtime_readbacks"] = {
+            role: {"correlation_key": key, **detail} for role, detail in sources.items()
+        }
         workitem, receipts, totals, diagnostics = paired_x_reads(
             services, scope, key, sources, invalid
         )
@@ -605,6 +620,144 @@ def normal_traceability(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return result
 
 
+def scoped_runtime(
+    service: str,
+    scope: dict[str, str],
+    detail: dict[str, Any],
+    events: list[dict[str, Any]],
+    *,
+    verification: str | None = None,
+) -> dict[str, list[dict[str, str]]]:
+    roles = {role: verification or role for role in RUNTIME_SERVICE_ROLES[service]}
+    observations: dict[str, list[dict[str, str]]] = {role: [] for role in roles.values()}
+    identity, repo, key = (
+        scope.get(field) for field in ("task_id", "repo_node_id", "correlation_key")
+    )
+    if not identity or not repo or (not key and service != "pfactory"):
+        return observations
+    project, _, spec = identity.partition(":")
+    if service != "pfactory" and scope.get("project_id", project) != project:
+        return observations
+    project = scope.get("project_id", project)
+    sha = scope.get("source_sha")
+    is_tf = service == "tfactory"
+    if is_tf and (not key or not is_commit_sha(sha)):
+        return observations
+
+    # Task and session routes normalize "id" to the requested value. Check the producer echo.
+    echoed = detail.get("session_id") if service == "pfactory" else detail.get("task_id")
+    verified = (
+        detail.get("id") == identity
+        and detail.get("repo_node_id") == repo
+        and detail.get("project_id", None if is_tf else project) == project
+        and detail.get("correlation_key") == key
+        and (
+            detail.get("spec_id") == spec
+            and detail.get("source_sha") == sha
+            and matches_task(detail.get("task_id", identity), identity, service)
+            if is_tf
+            else matches_task(echoed, identity, service)
+        )
+    )
+    readbacks = [detail] if verified else []
+    status = detail.get("status_json")
+    if (
+        is_tf
+        and verified
+        and isinstance(status, dict)
+        and status.get("spec_id", spec) == spec
+        and matches_task(status.get("task_id", identity), identity, service)
+        and status.get("project_id", project) == project
+        and all(
+            status.get(field, scope[field]) == scope[field]
+            for field in ("repo_node_id", "correlation_key", "source_sha")
+        )
+    ):
+        readbacks.append(status)
+    relay = [
+        event
+        for event in events
+        if key
+        and event.get("correlation_key") == key
+        and event.get("service") == service
+        and isinstance(event.get("status"), str)
+        and event["status"] in PILOT_TERMINAL[service]
+        and matches_task(event.get("task_id"), identity, service)
+        and (event.get("repo_node_id") == repo or (event.get("repo_node_id") is None and verified))
+        and event.get("project_id", project) == project
+        and (not is_tf or (event.get("spec_id", spec) == spec and event.get("source_sha") == sha))
+        and event.get("phase") not in ("worker", "worker_progress", "progress")
+        and event.get("worker") is None
+    ]
+    for source, rows in (("readback", readbacks), ("relay", relay)):
+        for row in rows:
+            if "runtime" not in row:
+                continue
+            entries = runtime_entries(row["runtime"], service)
+            if entries is None:
+                entries = [(role, {"diagnostic": RUNTIME_DIAGNOSTIC}) for role in roles]
+            for role, observed in entries:
+                observations[roles[role]].append({**scope, "source": source, **observed})
+    return observations
+
+
+def pilot_runtime(
+    operations: LiveOperations, result: dict[str, Any], item: dict[str, Any]
+) -> dict[str, list[dict[str, str]]]:
+    data = operations.pilot
+    repo, key = data.get("runtime_repo"), operations._correlation_key
+    events = item.get("timeline", []) if key and item.get("correlation_key") == key else []
+    scope = {"repo_node_id": repo} if repo else {}
+    if key:
+        scope["correlation_key"] = key
+    runtime = {}
+    for service, identity, readback in (
+        ("pfactory", data.get("session_id"), "pf_runtime_readback"),
+        ("aifactory", operations._task_id, "aif_runtime_readback"),
+    ):
+        resource_scope = {**scope, "task_id": identity} if identity else scope.copy()
+        if project := operations.projects.get(service):
+            resource_scope["project_id"] = project
+        runtime.update(scoped_runtime(service, resource_scope, data.get(readback) or {}, events))
+    tf_readbacks = data.get("tf_runtime_readbacks") or {}
+    tf_ids = {
+        role: data.get(field) or (tf_readbacks.get(role) or {}).get("id")
+        for role, field in (("pre_merge", "handoff_spec"), ("post_merge", "post_merge_spec"))
+    }
+    for role, identity in tf_ids.items():
+        # P1 X validates the spec and source against the registered build and merge.
+        detail = tf_readbacks.get(role) or {}
+        resource_scope = scope.copy()
+        if project := operations.projects.get("tfactory"):
+            resource_scope["project_id"] = project
+        if identity and tf_ids["pre_merge"] != tf_ids["post_merge"]:
+            registered_sha = operations._tf_sources.get(identity)
+            reconciled_sha = (
+                detail.get("source_sha")
+                if detail.get("id") == identity and detail.get("correlation_key") == key
+                else None
+            )
+            if (sha := registered_sha or reconciled_sha) and reconciled_sha in (None, sha):
+                resource_scope.update(task_id=identity, source_sha=sha)
+        runtime.update(
+            scoped_runtime(
+                "tfactory", resource_scope, detail, events, verification=f"verification_{role}"
+            )
+        )
+    if result.get("expected_stop") and repo:
+        stop = result.get("stop_stage")
+        unrun_roles: list[str] = []
+        if stop == "S2":
+            unrun_roles.extend(RUNTIME_SERVICE_ROLES["aifactory"])
+        if stop in {"S2", "S3"}:
+            unrun_roles.append("verification_post_merge")
+            if not data.get("handoff_spec"):
+                unrun_roles.append("verification_pre_merge")
+        for role in unrun_roles:
+            runtime[role].append({**scope, "source": "confirmed_stop", "status": "unrun"})
+    return runtime
+
+
 def pilot_fields(  # noqa: PLR0912, PLR0915
     operations: LiveOperations,
     result: dict[str, Any],
@@ -626,18 +779,12 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
     item = data.get("workitem_reconciled") or data.get("workitem_observed") or {}
     observed = {}
     terminal: dict[str, bool | dict[str, str]] = {}
-    service_status = {
-        "pfactory": {"emitted", "rejected", "discarded"},
-        "aifactory": {"completed", "done", "failed", "cancelled", "stopped", "needs_you"},
-        "tfactory": TF_TERMINAL,
-    }
     expected_ids: dict[str, AbstractSet[str | None]] = {
         "pfactory": {data.get("session_id")},
         "aifactory": {operations._task_id},
         "tfactory": operations._registered_tf,
     }
-    role_models = {}
-    for service, statuses in service_status.items():
+    for service, statuses in PILOT_TERMINAL.items():
         events = [
             event
             for event in item.get("timeline", [])
@@ -700,42 +847,6 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
             "cost_usd": amount,
             "tokens": tokens,
         }
-        receipt = (events[-1].get("usage") or {}) if events else {}
-        if not receipt and service == "pfactory":
-            receipt = data.get("pf_usage") or {}
-        role_models[service] = (
-            {
-                "status": "executed",
-                "provider": receipt.get("provider"),
-                "model": receipt.get("model"),
-            }
-            if receipt.get("model")
-            else ("unrun" if unrun else "unknown")
-        )
-    qa = (aif.get("qaEvidence") or {}).get("reviewer") or {}
-    role_models["reviewer"] = (
-        {"status": "executed", "provider": qa.get("provider"), "model": canonical(qa["model"])}
-        if qa.get("model")
-        else ("unrun" if stop == "S2" else "unknown")
-    )
-    coder = (stages.get("S3") or {}).get("coder_model")
-    if not coder and stop == "S3":
-        reported = {
-            model
-            for phase in ("coding", "qa_fixer")
-            for model in (aif.get("phaseModels") or {}).get(phase, [])
-        }
-        coder = canonical(reported.pop()) if len(reported) == 1 else None
-    provider = None
-    if coder:
-        providers = aif.get("byProvider") or aif.get("by_provider") or {}
-        if len(providers) == 1:
-            provider = next(iter(providers))
-    role_models["coder"] = (
-        {"status": "executed", "provider": provider, "model": coder}
-        if coder
-        else ("unrun" if stop == "S2" else "unknown")
-    )
     design_usage = design.get("usage") or {}
     if operations.journey.arm == "pilot":
         cost = design_usage.get("cost_usd")
@@ -796,7 +907,7 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
             "merge_sha": dispatch.get("merge_sha"),
             "tested_sha": verification.get("tested_sha"),
         },
-        "runtime_roles": role_models,
+        "runtime_roles": pilot_runtime(operations, result, item),
         "usage": observed,
         "terminal_event": terminal,
         "elapsed_seconds": elapsed,
@@ -966,6 +1077,8 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                     for service, identity in operations.projects.items():
                         guard.check(service, "project", identity)
                     guard.check("cfactory", "card", name)
+                    if pilot:
+                        operations.pilot["runtime_repo"] = live_repo["node_id"]
                     return {
                         **surface,
                         "registered": bool(repo),
@@ -990,6 +1103,7 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                     findings = review.get("findings") or []
                     confirmed = {}
                     if pilot:
+                        operations.pilot["pf_runtime_readback"] = session
                         if session and surface.get("session_id") != operations.pilot.get(
                             "session_id"
                         ):
@@ -1034,6 +1148,8 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                     task = services.read_resource("aifactory", "task", task_id) or {}
                     if task.get("id") != task_id:
                         raise RuntimeError("AIF task read-back mismatch")
+                    if pilot:
+                        operations.pilot["aif_runtime_readback"] = task
                     if pilot and project == "P5" and surface.get("status") == "needs_you":
                         guard.check("aifactory", "task", task_id)
                         execution = services.task_status(task_id)

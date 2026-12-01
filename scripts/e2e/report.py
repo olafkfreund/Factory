@@ -104,18 +104,26 @@ def _num_or_none(value: object) -> float | None:
 
 def _normalize_role(entry: object) -> tuple[str, str | None, str | None]:
     if isinstance(entry, dict):
-        provider = entry.get("provider")
-        model = entry.get("model")
-        status = str(entry.get("status") or ("executed" if provider or model else "unknown"))
-        return status, str(provider) if provider else None, str(model) if model else None
-    if isinstance(entry, str):
-        if entry in {"unrun", "unknown"}:
-            return entry, None, None
-        if "/" in entry:
-            provider, model = entry.split("/", 1)
-            return "executed", provider or None, model or None
-        return "executed", None, entry or None
+        status, provider, model = (entry.get(key) for key in ("status", "provider", "model"))
+        if (
+            status == "executed"
+            and isinstance(provider, str)
+            and provider.strip()
+            and isinstance(model, str)
+            and model.strip()
+        ):
+            return "executed", provider, model
+        if status == "unrun" and provider is None and model is None:
+            return "unrun", None, None
+    if entry == "unrun":
+        return "unrun", None, None
     return "unknown", None, None
+
+
+def _role_identities(entry: object) -> set[tuple[str, str | None, str | None]]:
+    if isinstance(entry, list):
+        return {_normalize_role(row) for row in entry}
+    return {_normalize_role(entry)}
 
 
 def _summarize_usage(
@@ -231,9 +239,12 @@ def _summarize_arm(row: dict[str, Any]) -> dict[str, Any]:
         "accepted_build": bool(accepted_build),
         "hidden_green": hidden_green,
         "pins": pilot.get("pins") if isinstance(pilot.get("pins"), dict) else {},
-        "runtime_roles": (
-            pilot.get("runtime_roles") if isinstance(pilot.get("runtime_roles"), dict) else {}
-        ),
+        "runtime_roles": {
+            role: list({tuple(sorted(row.items())): row for row in rows}.values())
+            if isinstance(rows, list)
+            else rows
+            for role, rows in _as_dict(pilot.get("runtime_roles")).items()
+        },
         "traceability": traceability,
         "uncovered_criteria": uncovered,
         "actionable_findings": findings,
@@ -287,15 +298,13 @@ def _check_shared_roles(current_roles: dict[str, Any], pilot_roles: dict[str, An
     if not shared_roles:
         return ["unknown_shared_role_runtime"]
     for role in sorted(shared_roles):
-        c_status, c_prov, c_model = _normalize_role(current_roles.get(role))
-        p_status, p_prov, p_model = _normalize_role(pilot_roles.get(role))
-        if c_status == "unrun" and p_status == "unrun":
-            continue
-        if (c_status != "unrun" and not (c_status == "executed" and c_prov and c_model)) or (
-            p_status != "unrun" and not (p_status == "executed" and p_prov and p_model)
-        ):
+        current = _role_identities(current_roles.get(role))
+        pilot = _role_identities(pilot_roles.get(role))
+        if not current or not pilot or any(status == "unknown" for status, _, _ in current | pilot):
             reasons.append("unknown_shared_role_runtime")
-        elif "unrun" not in {c_status, p_status} and (c_prov, c_model) != (p_prov, p_model):
+        elif len(current) > 1 or len(pilot) > 1:
+            reasons.append("conflicting_shared_role_runtime")
+        elif current != pilot:
             reasons.append("shared_role_runtime_mismatch")
     return list(dict.fromkeys(reasons))
 
@@ -383,8 +392,8 @@ def pilot_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
           - ``work_item``: exact work-item / correlation key
           - ``pins``: dict with ``harness_revision``, ``designer_revision``, ``base_tree``,
             ``spec_digest``, ``artifacts_digest``, ``profile_digest``
-          - ``runtime_roles``: mapping of role -> ``{"status", "provider", "model"}`` or
-            ``"unknown"`` / ``"unrun"``
+          - ``runtime_roles``: role -> list of scoped runtime observations with a source
+            (readback, relay, or confirmed stop)
           - ``traceability``: list of RFC-0015 rows (``ac_id``, ``tests``,
             ``val_level``, ``status``, ``reason``)
           - ``usage``: mapping of producer -> ``{"status": "known"|"missing"|"unrun",
