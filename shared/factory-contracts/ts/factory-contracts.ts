@@ -25,6 +25,13 @@ export interface CorrelationBlock {
   [key: string]: unknown;
 }
 
+export type RuntimeEntry = {
+  role: "planning" | "plan_review" | "coding" | "code_review" | "verification";
+} & (
+  | { status: "executed"; provider: string; model: string }
+  | { status: "unrun"; provider?: never; model?: never }
+);
+
 export interface CompletionEvent {
   correlation_key: string;
   service: string;
@@ -33,6 +40,7 @@ export interface CompletionEvent {
   phase: string;
   updated_at: string;
   usage?: Usage | null;
+  runtime?: RuntimeEntry[];
   correlation?: CorrelationBlock | null;
   schema_version?: string | null;
   [key: string]: unknown;

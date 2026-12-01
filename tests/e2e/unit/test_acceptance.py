@@ -5,14 +5,17 @@ import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
 from scripts.e2e import acceptance
+from scripts.e2e.evidence import safe_fields
 from scripts.e2e.github import GitHub
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import Journey
+from scripts.e2e.report import REQUIRED_PINS, pilot_summary
+from scripts.e2e.run import scoped_runtime
 from scripts.e2e.services import Services
 from scripts.e2e.stages import FIXTURES, LiveOperations
 
@@ -320,3 +323,102 @@ def test_invalid_designer_bundle_keeps_observed_cost(tmp_path, monkeypatch, requ
     with pytest.raises(acceptance.InvalidDesignBundleError, match="invalid bundle") as failure:
         adapter.invoke(request_data, 5)
     assert failure.value.cost_usd == 0.01
+
+
+_RUNTIME_SCOPE = {"repo_node_id": "R1", "task_id": "a:build", "correlation_key": "key"}
+_EXECUTED = {
+    **_RUNTIME_SCOPE,
+    "source": "readback",
+    "status": "executed",
+    "provider": "p",
+    "model": "served",
+}
+_UNRUN = {**_RUNTIME_SCOPE, "source": "readback", "status": "unrun"}
+
+
+@pytest.mark.parametrize(
+    ("current", "pilot", "reason"),
+    [
+        ([_EXECUTED], [_EXECUTED, _EXECUTED, {**_EXECUTED, "source": "relay"}], None),
+        ([_UNRUN], [_UNRUN], None),
+        ([_EXECUTED], [_UNRUN], "shared_role_runtime_mismatch"),
+        ([_EXECUTED], [{**_EXECUTED, "model": "other"}], "shared_role_runtime_mismatch"),
+        ([_EXECUTED], [], "unknown_shared_role_runtime"),
+        (
+            {"status": "executed", "model": "served"},
+            {"status": "executed", "model": "served"},
+            "unknown_shared_role_runtime",
+        ),
+        ([_EXECUTED], [_EXECUTED, _UNRUN], "conflicting_shared_role_runtime"),
+        (
+            [_EXECUTED],
+            [_EXECUTED, {**_EXECUTED, "model": "fallback"}],
+            "conflicting_shared_role_runtime",
+        ),
+        (
+            [_EXECUTED],
+            [_EXECUTED, {**_EXECUTED, "source": "relay", "provider": "fallback"}],
+            "conflicting_shared_role_runtime",
+        ),
+    ],
+)
+def test_pair_runtime_comparison(current, pilot, reason):
+    def row(arm: str, roles: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "project": "P1",
+            "status": "passed",
+            "pilot": {
+                "arm": arm,
+                "pins": dict.fromkeys(REQUIRED_PINS, "pin"),
+                "runtime_roles": roles,
+            },
+        }
+
+    pair = pilot_summary(
+        [
+            row("current", {"coding": current}),
+            row("pilot", {"coding": pilot, "designer": [_EXECUTED]}),
+        ]
+    )["pairs"]["P1"]
+    assert pair["comparable"] is (reason is None)
+    assert pair["incomparability_reasons"] == ([reason] if reason else [])
+    if isinstance(pilot, list):
+        assert pair["arms"]["pilot"]["runtime_roles"]["coding"] == [
+            observation
+            for index, observation in enumerate(pilot)
+            if observation not in pilot[:index]
+        ]
+
+
+def test_malformed_runtime_cannot_be_saved_or_compared():
+    scope = _RUNTIME_SCOPE
+    runtime = [{"role": "coding", "status": "executed", "provider": "p", "model": "served"}]
+    detail = {**scope, "id": "a:build", "runtime": runtime}
+    relay = {
+        **scope,
+        "service": "aifactory",
+        "status": "done",
+        "runtime": [{**runtime[0], "model": "raw/malformed payload"}],
+    }
+    roles = scoped_runtime("aifactory", scope, detail, [relay])
+    metadata = safe_fields({"pilot": {"runtime_roles": roles}}, {"pilot"})
+    assert metadata["pilot"]["runtime_roles"]["coding"] == [
+        _EXECUTED,
+        {**scope, "source": "relay", "diagnostic": "malformed_runtime"},
+    ]
+    assert "raw/malformed payload" not in json.dumps(metadata)
+    records = [
+        {
+            "project": "P1",
+            "pilot": {
+                "arm": arm,
+                "pins": dict.fromkeys(REQUIRED_PINS, "pin"),
+                "runtime_roles": {"coding": observations},
+            },
+        }
+        for arm, observations in (
+            ("current", [_EXECUTED]),
+            ("pilot", metadata["pilot"]["runtime_roles"]["coding"]),
+        )
+    ]
+    assert pilot_summary(records)["pairs"]["P1"]["comparable"] is False

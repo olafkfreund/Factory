@@ -2549,3 +2549,148 @@ def test_p5_pfactory_red_team_blocks_conflicting_signatures():
     assert contradiction["criterion_ids"] == ["AC-4", "AC-5"]
     finding["blocking"] = False
     assert services.Services.contradiction("S2", row) is None
+
+
+def test_pfactory_runtime_requires_the_scoped_session_key_after_emission() -> None:
+    scope = {"task_id": "session-1", "repo_node_id": "R1", "correlation_key": "key"}
+    runtime = [{"role": "planning", "status": "executed", "provider": "p", "model": "served"}]
+    readback = {**scope, "id": "session-1", "session_id": "session-1", "runtime": runtime}
+    assert len(run.scoped_runtime("pfactory", scope, readback, [])["planning"]) == 1
+    del readback["correlation_key"]
+    assert run.scoped_runtime("pfactory", scope, readback, [])["planning"] == []
+
+
+@pytest.mark.parametrize("field", ["task_id", "repo_node_id", "correlation_key"])
+def test_aif_runtime_discards_wrong_scope_in_each_source(field: str) -> None:
+    scope = {"task_id": "a:build", "repo_node_id": "R1", "correlation_key": "key"}
+    runtime = [{"role": "coding", "status": "executed", "provider": "p", "model": "served"}]
+    readback = {**scope, "id": "a:build", "runtime": runtime}
+    relay = {**scope, "service": "aifactory", "status": "done", "runtime": runtime}
+    for source, detail, event in (
+        ("relay", {**readback, field: "wrong"}, relay),
+        ("readback", readback, {**relay, field: "wrong"}),
+    ):
+        rows = run.scoped_runtime("aifactory", scope, detail, [event])
+        assert rows["coding"] == [
+            {**scope, "source": source, "status": "executed", "provider": "p", "model": "served"}
+        ]
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["task_id", "spec_id", "source_sha", "correlation_key", "repo_node_id", "project_id"],
+)
+def test_tf_runtime_discards_wrong_scope_in_each_source(field: str) -> None:
+    scope = {
+        "task_id": "t:pre",
+        "repo_node_id": "R1",
+        "correlation_key": "key",
+        "source_sha": "a" * 40,
+    }
+    runtime = [{"role": "verification", "status": "executed", "provider": "p", "model": "served"}]
+    readback = {**scope, "id": "t:pre", "spec_id": "pre", "project_id": "t"}
+    relay = {**readback, "service": "tfactory", "status": "triaged", "runtime": runtime}
+    for source, detail, event in (
+        ("readback", {**readback, "status_json": {"runtime": runtime}}, {**relay, field: "wrong"}),
+        ("relay", {**readback, "status_json": {field: "wrong", "runtime": runtime}}, relay),
+    ):
+        rows = run.scoped_runtime(
+            "tfactory", scope, detail, [event], verification="verification_pre_merge"
+        )
+        assert rows["verification_pre_merge"] == [
+            {**scope, "source": source, "status": "executed", "provider": "p", "model": "served"}
+        ]
+    wrong_readback = {**readback, "runtime": runtime, field: "wrong"}
+    assert not run.scoped_runtime("tfactory", scope, wrong_readback, [])["verification"]
+
+
+def test_pilot_runtime_keeps_verification_scopes_and_multiple_relay_observations(
+    tmp_path: Path,
+) -> None:
+    ops = stages.LiveOperations(
+        Journey("P1", "cli", "Claude", 1, arm="pilot"),
+        _fake_guard(),
+        cast(services.Services, None),
+        cast(github.GitHub, None),
+        tmp_path,
+    )
+    ops._correlation_key = "key"
+    ops._tf_sources = {"t:pre": "a" * 40, "t:post": "b" * 40}
+    ops.pilot.update(runtime_repo="R1", handoff_spec="t:pre", post_merge_spec="t:post")
+    timeline = []
+    for spec, model in (("t:pre", "before"), ("t:post", "after"), ("t:pre", "fallback")):
+        timeline.append(
+            {
+                "service": "tfactory",
+                "task_id": spec,
+                "repo_node_id": "R1",
+                "correlation_key": "key",
+                "source_sha": ops._tf_sources[spec],
+                "status": "triaged",
+                "runtime": [
+                    {"role": "verification", "status": "executed", "provider": "p", "model": model}
+                ],
+            }
+        )
+    item = {"correlation_key": "key", "timeline": timeline}
+    ops.pilot["workitem_observed"] = item
+    row = run.pilot_fields(ops, {"status": "passed"}, {}, 0.5, "card")
+    roles = row["pilot"]["runtime_roles"]
+    assert [row["model"] for row in roles["verification_pre_merge"]] == ["before", "fallback"]
+    assert [row["model"] for row in roles["verification_post_merge"]] == ["after"]
+    assert not run.pilot_runtime(ops, {}, {**item, "correlation_key": "wrong"})[
+        "verification_pre_merge"
+    ]
+    ops.pilot["tf_runtime_readbacks"] = {
+        "pre_merge": {"id": "t:pre", "correlation_key": "key", "source_sha": "c" * 40}
+    }
+    roles = run.pilot_runtime(ops, {}, item)
+    assert not roles["verification_pre_merge"] and roles["verification_post_merge"]
+    ops.pilot["post_merge_spec"] = "t:pre"
+    roles = run.pilot_runtime(ops, {}, item)
+    assert not roles["verification_pre_merge"] and not roles["verification_post_merge"]
+
+
+def test_p5_uses_pre_emit_session_and_confirmed_stop_without_relay(tmp_path: Path) -> None:
+    ops = stages.LiveOperations(
+        Journey("P5", "cli", "Claude", 1, arm="pilot"),
+        _fake_guard(),
+        cast(services.Services, None),
+        cast(github.GitHub, None),
+        tmp_path,
+    )
+    session: dict[str, Any] = {
+        "id": "session",
+        "session_id": "session",
+        "repo_node_id": "R1",
+        "usage": {"provider": "legacy", "model": "legacy"},
+    }
+    ops.pilot.update(
+        runtime_repo="R1",
+        session_id="session",
+        pf_runtime_readback=session,
+        contradiction={"reason": "confirmed fixture contradiction"},
+    )
+    result = {"status": "passed", "stop_stage": "S2", "expected_stop": True}
+    assert run.pilot_runtime(ops, result, {})["planning"] == []
+    session["runtime"] = [
+        {"role": "planning", "status": "executed", "provider": "p", "model": "served"},
+        {"role": "plan_review", "status": "unrun"},
+    ]
+    roles = run.pilot_fields(ops, result, {}, 0.5, "card")["pilot"]["runtime_roles"]
+    assert roles["planning"] == [
+        {
+            "repo_node_id": "R1",
+            "task_id": "session",
+            "source": "readback",
+            "status": "executed",
+            "provider": "p",
+            "model": "served",
+        }
+    ]
+    assert roles["plan_review"][0]["status"] == "unrun"
+    assert roles["coding"] == [
+        {"repo_node_id": "R1", "source": "confirmed_stop", "status": "unrun"}
+    ]
+    session.update(id="wrong", session_id="wrong")
+    assert run.pilot_runtime(ops, result, {})["planning"] == []
