@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 305fc44fe91d203a
+spec_digest: 9a9e63d87a156f67
 issue: 3882
 spec: spec/2026-12-01-3882-isolated-designer-auth.md
 coders:
