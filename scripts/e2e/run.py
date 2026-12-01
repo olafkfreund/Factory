@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import os
 import sys
 import tempfile
 import time
@@ -964,6 +965,90 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
     }
 
 
+class DesignerPreflightError(RuntimeError):
+    """The preflight failed to admit the campaign."""
+
+
+def pinned_designer(
+    designer_checkout: Path | None, designer_python: Path | None
+) -> tuple[acceptance.Design, dict[str, str]]:
+    if designer_checkout is None or designer_python is None:
+        raise ValueError("pinned designer checkout and interpreter are required")
+    checkout = designer_checkout.resolve(strict=True)
+    # Keep the venv launcher path: resolving its symlink would bypass the backend environment.
+    interpreter = designer_python.absolute()
+    if not interpreter.is_file():
+        raise ValueError("pinned designer interpreter unavailable")
+    pins = {
+        "harness_revision": acceptance.clean_revision(Path(__file__).resolve().parents[2]),
+        "designer_revision": acceptance.clean_revision(checkout),
+    }
+    if not (checkout / "apps" / "backend" / "agents" / "acceptance_design.py").is_file():
+        raise ValueError("pinned TFactory checkout has no acceptance designer")
+    return acceptance.Design(checkout, interpreter, pins["designer_revision"]), pins
+
+
+def designer_preflight(
+    designer: acceptance.Design, pins: dict[str, str], budget: Budget, directory: Path
+) -> None:
+    lane = "designer-preflight"
+    directory.mkdir(parents=True, exist_ok=True)
+    receipt: dict[str, Any] = {
+        "harness_revision": pins["harness_revision"],
+        "designer_revision": pins["designer_revision"],
+        "status": "failed",
+    }
+    started = time.monotonic()
+    try:
+        limit = min(1.0, budget.cap_usd - budget.spent - budget.reserved)
+        try:
+            budget.reserve(lane, limit)
+        except ValueError:
+            raise DesignerPreflightError(
+                "campaign budget unavailable for designer preflight"
+            ) from None
+        try:
+            # Let the backend's 180-second SDK deadline fire before killing the child.
+            design = designer.invoke(acceptance.preflight_inputs(limit), timeout=200)
+        except acceptance.InvalidDesignBundleError as exc:
+            if exc.cost_usd is not None:
+                budget.release(lane, exc.cost_usd)
+                receipt["cost_usd"] = exc.cost_usd
+            raise DesignerPreflightError("designer preflight returned an invalid bundle") from None
+        except acceptance.DesignerLaunchError as exc:
+            raise DesignerPreflightError(str(exc)) from None
+        except Exception:  # noqa: BLE001 - exclude raw child and launcher diagnostics
+            raise DesignerPreflightError("acceptance designer preflight did not complete") from None
+
+        cost = measured_cost(design["usage"])
+        if cost is not None:
+            budget.release(lane, cost)
+            receipt["cost_usd"] = cost
+        token = os.environ.get(acceptance.DESIGNER_OAUTH_ENV, "").strip()
+        model = design["model"]
+        if (
+            design["provider"] != "claude"
+            or not model.startswith("claude-")
+            or (token and token in model)
+        ):
+            raise DesignerPreflightError("designer preflight has no valid served identity")
+        receipt.update(
+            provider=design["provider"], model=model, elapsed_seconds=design["elapsed_seconds"]
+        )
+        if cost is None:
+            raise DesignerPreflightError("designer preflight has no measured cost")
+        if cost > limit:
+            raise DesignerPreflightError("designer preflight exceeded its budget reservation")
+        if not design["files"]:
+            raise DesignerPreflightError("designer preflight returned an empty bundle")
+        receipt["status"] = "passed"
+    finally:
+        receipt.setdefault("elapsed_seconds", time.monotonic() - started)
+        (directory / "designer-preflight.json").write_text(
+            json.dumps(redact(receipt), sort_keys=True) + "\n", encoding="utf-8"
+        )
+
+
 def run_live(  # noqa: PLR0912, PLR0913, PLR0915
     runs: list[Journey],
     campaign: str,
@@ -976,30 +1061,22 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
     pilot = any(journey.arm for journey in runs)
     if not math.isfinite(cap_usd) or cap_usd <= 0:
         raise ValueError("campaign cap must be finite and positive")
-    pins = {}
+    pins: dict[str, str] = {}
     fixture_pairs: dict[str, Any] = {}
     designer = None
     if pilot:
         if runs != selected([], "acceptance-pilot") or cap_usd > CAMPAIGN_CAP_USD:
             raise ValueError("acceptance pilot requires its four journeys and at most $60")
-        if designer_checkout is None or designer_python is None:
-            raise ValueError("pinned designer checkout and interpreter are required")
-        checkout = designer_checkout.resolve(strict=True)
-        # Keep the venv launcher path: resolving its symlink would bypass the backend environment.
-        interpreter = designer_python.absolute()
-        if not interpreter.is_file():
-            raise ValueError("pinned designer interpreter unavailable")
-        pins = {
-            "harness_revision": acceptance.clean_revision(Path(__file__).resolve().parents[2]),
-            "designer_revision": acceptance.clean_revision(checkout),
-        }
-        if not (checkout / "apps" / "backend" / "agents" / "acceptance_design.py").is_file():
-            raise ValueError("pinned TFactory checkout has no acceptance designer")
-        designer = acceptance.Design(checkout, interpreter, pins["designer_revision"])
+        designer, pins = pinned_designer(designer_checkout, designer_python)
     registry = Registry(campaign, evidence_root)
     github = GitHub()
     services = Services(registry=registry)
     guard = Guard(registry, github.read_repo, services.read_resource)
+    budget = Budget(guard, cap_usd)
+    if designer is not None:
+        designer_preflight(designer, pins, budget, evidence_root / campaign)
+        if budget.spent + budget.reserved >= budget.cap_usd:
+            raise DesignerPreflightError("designer preflight left no journey allocation")
     for service, path in {
         "aifactory": "/api/mcp-stdio/projects",
         "pfactory": "/api/mcp-stdio/projects",
@@ -1008,7 +1085,6 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
     }.items():
         if services._request(service, "GET", path) is None:
             raise RuntimeError(f"{service} authentication preflight returned no data")
-    budget = Budget(guard, cap_usd)
     rows = []
     day = datetime.now(UTC).strftime("%Y%m%d")
     for journey in runs:
@@ -1371,6 +1447,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--live", action="store_true")
+    mode.add_argument("--designer-preflight", action="store_true")
     parser.add_argument("--cap-usd", type=float, default=CAMPAIGN_CAP_USD)
     parser.add_argument("--cap-test", action="store_true")
     parser.add_argument("--designer-checkout", type=Path)
@@ -1380,6 +1457,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     args = parser.parse_args(argv)
     if not math.isfinite(args.cap_usd) or args.cap_usd <= 0:
         parser.error("--cap-usd must be finite and positive")
+    if args.designer_preflight and (args.command or args.slice != "acceptance-pilot"):
+        parser.error("--designer-preflight requires --slice acceptance-pilot")
     if args.command == "sweep":
         registry = Registry(args.campaign, args.evidence_root)
         github = GitHub()
@@ -1401,27 +1480,38 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     if pilot:
         if args.cap_test or args.cap_usd > CAMPAIGN_CAP_USD:
             parser.error("acceptance pilot requires its four journeys and at most $60")
-        if args.live and not (args.designer_checkout and args.designer_python):
-            parser.error("live acceptance pilot requires --designer-checkout and --designer-python")
+        if (args.live or args.designer_preflight) and not (
+            args.designer_checkout and args.designer_python
+        ):
+            parser.error("acceptance designer requires --designer-checkout and --designer-python")
     if args.cap_test:
         if not args.live:
             parser.error("--cap-test requires --live")
         runs = [Journey("P1", "cli", "Claude", 1)]
-    if args.live:
-        live_rows = run_live(
-            runs,
-            args.campaign,
-            args.evidence_root,
-            0.01 if args.cap_test else args.cap_usd,
-            **(
-                {
-                    "designer_checkout": args.designer_checkout,
-                    "designer_python": args.designer_python,
-                }
-                if pilot
-                else {}
-            ),
-        )
+    if args.live or args.designer_preflight:
+        try:
+            if args.designer_preflight:
+                designer, pins = pinned_designer(args.designer_checkout, args.designer_python)
+                registry = Registry(args.campaign, args.evidence_root)
+                budget = Budget(Guard(registry, lambda _: None, lambda *_: None), args.cap_usd)
+                designer_preflight(designer, pins, budget, registry.path.parent)
+                return 0
+            live_rows = run_live(
+                runs,
+                args.campaign,
+                args.evidence_root,
+                0.01 if args.cap_test else args.cap_usd,
+                **(
+                    {
+                        "designer_checkout": args.designer_checkout,
+                        "designer_python": args.designer_python,
+                    }
+                    if pilot
+                    else {}
+                ),
+            )
+        except DesignerPreflightError as exc:
+            parser.exit(1, f"{exc}\n")
         path = args.evidence_root / args.campaign / "run.meta.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         evidence = [

@@ -6,6 +6,7 @@ import json
 import shutil
 import socket
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -18,9 +19,9 @@ from urllib.error import HTTPError, URLError
 
 import pytest
 
-from scripts.e2e import github, run, services, stages
+from scripts.e2e import acceptance, github, run, services, stages
 from scripts.e2e.config import HOSTS
-from scripts.e2e.cost import PilotObservation, Resource
+from scripts.e2e.cost import Budget, PilotObservation, Resource
 from scripts.e2e.guard import Guard
 from scripts.e2e.journey import Journey, validate
 from scripts.e2e.registry import Registry
@@ -1749,6 +1750,7 @@ def test_paired_x_reports_reads_skipped_at_deadline(monkeypatch):
 
 def test_acceptance_pilot_dry_run_selects_four_cli_arms(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(socket.socket, "connect", lambda *_: pytest.fail("network call"))
+    monkeypatch.setattr(acceptance.Design, "invoke", lambda *_: pytest.fail("designer call"))
     assert (
         run.main(
             [
@@ -1778,6 +1780,218 @@ def test_live_acceptance_requires_designer_before_preflight(monkeypatch, capsys)
     with pytest.raises(SystemExit):
         run.main(["--slice", "acceptance-pilot", "--live"])
     assert "--designer-checkout and --designer-python" in capsys.readouterr().err
+
+
+@pytest.fixture
+def designer_preflight_case(tmp_path, monkeypatch):
+    designer_file = tmp_path / "apps/backend/agents/acceptance_design.py"
+    designer_file.parent.mkdir(parents=True)
+    designer_file.touch()
+    harness_sha, designer_sha = "a" * 40, "b" * 40
+    monkeypatch.setattr(
+        acceptance, "clean_revision", lambda path: designer_sha if path == tmp_path else harness_sha
+    )
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "fake-oauth-secret")
+    budgets = []
+    calls = []
+    releases = []
+    result: dict[str, Any] = {"usage": {"cost_usd": 0.25}, "model": "claude-sonnet-4-6"}
+
+    def observe_budget(guard, cap):
+        budget = Budget(guard, cap)
+        budgets.append(budget)
+        return budget
+
+    release = Budget.release
+
+    def observe_release(budget, lane, cost):
+        releases.append(cost)
+        release(budget, lane, cost)
+
+    def invoke(_designer, inputs, timeout):
+        calls.append(inputs)
+        assert timeout > 0
+        assert inputs["max_budget_usd"] == budgets[0].reserved
+        if "error" in result:
+            raise result["error"]
+        (criterion,) = acceptance.criteria_in(inputs["spec_text"])
+        return acceptance.validate_design(
+            {
+                **result,
+                "base_sha": inputs["base_sha"],
+                "criteria": [
+                    {"ac_id": "AC-1", "text": criterion, "test_ids": ["test_add.py::test_add"]}
+                ],
+                "files": {
+                    "test_add.py": "def test_add():\n    import addition\n"
+                    "    assert addition.add(2, 3) == 5\n"
+                },
+                "contradictions": [],
+                "provider": "claude",
+                "elapsed_seconds": 0.5,
+            },
+            inputs,
+        )
+
+    monkeypatch.setattr(run, "Budget", observe_budget)
+    monkeypatch.setattr(Budget, "release", observe_release)
+    monkeypatch.setattr(acceptance.Design, "invoke", invoke)
+    monkeypatch.setattr(socket.socket, "connect", lambda *_: pytest.fail("network call"))
+    return SimpleNamespace(
+        budgets=budgets,
+        calls=calls,
+        releases=releases,
+        result=result,
+        checkout=tmp_path,
+        python=Path(sys.executable),
+        pins={"harness_revision": harness_sha, "designer_revision": designer_sha},
+        path=tmp_path / "campaign/designer-preflight.json",
+        flags=[
+            "--slice",
+            "acceptance-pilot",
+            "--designer-checkout",
+            str(tmp_path),
+            "--designer-python",
+            sys.executable,
+            "--campaign",
+            "campaign",
+            "--evidence-root",
+            str(tmp_path),
+        ],
+    )
+
+
+def test_designer_only_preflight_uses_no_remote_clients(designer_preflight_case, monkeypatch):
+    case = designer_preflight_case
+    for name in ("GitHub", "Services", "run_live", "build"):
+        monkeypatch.setattr(run, name, lambda *_, **__: pytest.fail("service use"))
+    assert run.main([*case.flags, "--designer-preflight", "--cap-usd", "0.25"]) == 0
+    assert [row["max_budget_usd"] for row in case.calls] == [0.25]
+    assert case.releases == [0.25] and case.budgets[0].spent == 0.25
+    fixture = {key: case.calls[0][key] for key in ("files", "spec_text")}
+    assert (
+        case.calls[0]["base_sha"]
+        == acceptance.digest(json.dumps(fixture, sort_keys=True).encode())[:40]
+    )
+    assert case.calls[0]["base_sha"] == acceptance.preflight_inputs(1)["base_sha"]
+    assert json.loads(case.path.read_text()) == {
+        "harness_revision": "a" * 40,
+        "designer_revision": "b" * 40,
+        "status": "passed",
+        "provider": "claude",
+        "model": "claude-sonnet-4-6",
+        "elapsed_seconds": 0.5,
+        "cost_usd": 0.25,
+    }
+    assert list(case.path.parent.iterdir()) == [case.path]
+
+
+@pytest.mark.parametrize("other_mode", ["--live", "--dry-run"])
+def test_designer_only_preflight_is_exclusive(designer_preflight_case, other_mode):
+    case = designer_preflight_case
+    with pytest.raises(SystemExit) as failure:
+        run.main([*case.flags, "--designer-preflight", other_mode])
+    assert failure.value.code == 2 and not case.calls
+
+
+@pytest.mark.parametrize(
+    ("updates", "cap", "cost", "served", "message"),
+    [
+        (
+            {"error": RuntimeError("raw diagnostics fake-oauth-secret")},
+            2,
+            None,
+            False,
+            "did not complete",
+        ),
+        (
+            {"error": acceptance.DesignerLaunchError("acceptance designer did not complete")},
+            2,
+            None,
+            False,
+            "acceptance designer did not complete",
+        ),
+        ({"error": acceptance.InvalidDesignBundleError(0.2)}, 2, 0.2, False, "invalid bundle"),
+        ({"usage": {}}, 2, None, True, "no measured cost"),
+        ({"usage": {"cost_usd": 1.25}}, 2, 1.25, True, "exceeded its budget"),
+        ({"model": "claude-fake-oauth-secret"}, 2, 0.25, False, "no valid served identity"),
+        ({}, 0.25, 0.25, True, "no journey allocation"),
+    ],
+)
+def test_failed_live_preflight_blocks_dispatch(  # noqa: PLR0913
+    designer_preflight_case, monkeypatch, capsys, updates, cap, cost, served, message
+):
+    case = designer_preflight_case
+    case.result.update(updates)
+    monkeypatch.setattr(github.GitHub, "read_repo", lambda *_: pytest.fail("repo read"))
+    monkeypatch.setattr(services.Services, "_request", lambda *_: pytest.fail("service request"))
+    monkeypatch.setattr(run, "build", lambda *_: pytest.fail("journey setup"))
+    with pytest.raises(SystemExit) as failure:
+        run.main([*case.flags, "--live", "--cap-usd", str(cap)])
+    assert failure.value.code == 1 and len(case.calls) == 1
+    err = capsys.readouterr().err
+    assert message in err and "raw diagnostics" not in err and "fake-oauth-secret" not in err
+    budget = case.budgets[0]
+    assert budget.reserved == (min(1, cap) if cost is None else 0)
+    assert budget.spent == (cost or 0)
+    assert case.releases == ([] if cost is None else [cost])
+    data = json.loads(case.path.read_text())
+    elapsed = data.pop("elapsed_seconds")
+    assert elapsed >= 0
+    if served:
+        assert elapsed == 0.5
+    assert data == {
+        "harness_revision": "a" * 40,
+        "designer_revision": "b" * 40,
+        "status": "passed" if cap == cost else "failed",
+        **({"cost_usd": cost} if cost is not None else {}),
+        **({"provider": "claude", "model": "claude-sonnet-4-6"} if served else {}),
+    }
+    assert list(case.path.parent.iterdir()) == [case.path]
+
+
+def test_preflight_refuses_exhausted_budget_before_invocation(designer_preflight_case):
+    case = designer_preflight_case
+    budget = Budget(_fake_guard(), 1)
+    budget.reserve("existing", 1)
+    designer = acceptance.Design(case.checkout, case.python, case.pins["designer_revision"])
+    with pytest.raises(run.DesignerPreflightError, match="budget unavailable"):
+        run.designer_preflight(designer, case.pins, budget, case.path.parent)
+    assert not case.calls and not case.releases and budget.reserved == 1
+
+
+def test_successful_live_preflight_debits_before_all_four_arms(
+    designer_preflight_case, monkeypatch
+):
+    case = designer_preflight_case
+    seen = []
+
+    def auth_read(*_):
+        assert case.releases == [0.25]
+        return {}
+
+    def run_arm(journey, built, budget, _name, **_):
+        assert isinstance(built[0], acceptance.Design) and built[1] is None
+        assert budget is case.budgets[0] and budget.spent == 0.25 and not budget.reserved
+        seen.append(journey)
+        return {}
+
+    monkeypatch.setattr(services.Services, "_request", auth_read)
+    monkeypatch.setattr(run, "build", lambda _, __, ops, ___: [ops.designer, ops._design])
+
+    monkeypatch.setattr(Journey, "run", run_arm)
+    monkeypatch.setattr(run, "pilot_fields", lambda *_: {})
+    runs = run.selected([], "acceptance-pilot")
+    rows = run.run_live(
+        runs,
+        "campaign",
+        case.checkout,
+        2,
+        designer_checkout=case.checkout,
+        designer_python=case.python,
+    )
+    assert seen == runs and len(case.calls) == 1
+    assert [row["status"] for row in rows] == ["passed"] * 4
 
 
 @pytest.mark.parametrize(

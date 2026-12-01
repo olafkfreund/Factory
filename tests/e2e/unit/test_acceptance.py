@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -56,13 +57,44 @@ def reply():
     }
 
 
+@pytest.fixture
+def fake_oauth(monkeypatch):
+    fake_oauth_value = "fake-designer-oauth"
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", fake_oauth_value)
+    return fake_oauth_value
+
+
 def test_fake_designer_subprocess_protocol(tmp_path, monkeypatch, request_data, reply):
     module = tmp_path / "apps/backend/agents/acceptance_design.py"
     module.parent.mkdir(parents=True)
+    request_data["max_budget_usd"] = 0.25
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "fake-designer-oauth")
+    monkeypatch.setenv("LANG", "C.UTF-8")
+    monkeypatch.setenv("LC_TIME", "C")
+    monkeypatch.setenv("SSL_CERT_FILE", "/fake/ca.pem")
+    blocked = {
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_BASE_URL",
+        "HTTPS_PROXY",
+        "HOME",
+        "XDG_CONFIG_HOME",
+        "CLAUDE_CONFIG_DIR",
+        "AWS_PROFILE",
+        "NODE_OPTIONS",
+        "PYTHONPATH",
+        "LC_UNRELATED",
+    }
+    for key in blocked:
+        monkeypatch.setenv(key, "excluded")
     module.write_text(
-        "import json, sys\n"
+        "import json, os, sys\n"
         "from pathlib import Path\n"
         "assert Path.cwd().name == 'backend'\n"
+        "assert os.environ['CLAUDE_CODE_OAUTH_TOKEN'] == 'fake-designer-oauth'\n"
+        "assert os.environ['LANG'] == 'C.UTF-8' and os.environ['LC_TIME'] == 'C'\n"
+        "assert os.environ['PATH'] and os.environ['SSL_CERT_FILE'] == '/fake/ca.pem'\n"
+        f"assert not set({sorted(blocked)!r}).intersection(os.environ)\n"
         f"assert json.load(sys.stdin) == {request_data!r}\n"
         f"print(json.dumps({reply!r}))\n"
     )
@@ -74,6 +106,22 @@ def test_fake_designer_subprocess_protocol(tmp_path, monkeypatch, request_data, 
         adapter.invoke(request_data, 5)
 
 
+@pytest.mark.parametrize("token", [None, "", " \t\n"])
+def test_designer_refuses_missing_oauth_before_launch(tmp_path, monkeypatch, request_data, token):
+    if token is None:
+        monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", token)
+    monkeypatch.setattr(subprocess, "Popen", lambda *_, **__: pytest.fail("launch"))
+    adapter = acceptance.Design(tmp_path, Path(sys.executable), BASE)
+    with pytest.raises(
+        acceptance.DesignerLaunchError,
+        match=r"^acceptance designer requires CLAUDE_CODE_OAUTH_TOKEN$",
+    ):
+        adapter.invoke(request_data, 5)
+
+
+@pytest.mark.usefixtures("fake_oauth")
 def test_designer_diagnostics_exclude_child_output(tmp_path, monkeypatch, request_data):
     module = tmp_path / "apps/backend/agents/acceptance_design.py"
     module.parent.mkdir(parents=True)
@@ -242,12 +290,15 @@ def test_sandboxed_pytest_reports_real_starter_and_reference(tmp_path):
     }
 
 
-def test_designer_failure_keeps_only_fixed_classification(tmp_path, monkeypatch, request_data):
+def test_designer_failure_keeps_only_fixed_classification(
+    tmp_path, monkeypatch, request_data, fake_oauth
+):
     module = tmp_path / "apps/backend/agents/acceptance_design.py"
     module.parent.mkdir(parents=True)
     module.write_text(
         "import sys\n"
         "print('private provider diagnostics', file=sys.stderr)\n"
+        f"print({fake_oauth!r}, file=sys.stderr)\n"
         "print('acceptance design: provider authentication_failed', file=sys.stderr)\n"
         "raise SystemExit(1)\n"
     )
@@ -259,6 +310,19 @@ def test_designer_failure_keeps_only_fixed_classification(tmp_path, monkeypatch,
         match=r"^acceptance designer exited unsuccessfully: provider authentication_failed$",
     ):
         adapter.invoke(request_data, 5)
+
+
+@pytest.mark.usefixtures("fake_oauth")
+def test_invalid_designer_bundle_keeps_observed_cost(tmp_path, monkeypatch, request_data, reply):
+    module = tmp_path / "apps/backend/agents/acceptance_design.py"
+    module.parent.mkdir(parents=True)
+    reply["criteria"] = []
+    module.write_text(f"import json\nprint(json.dumps({reply!r}))\n")
+    monkeypatch.setattr(acceptance, "clean_revision", lambda _: BASE)
+    adapter = acceptance.Design(tmp_path, Path(sys.executable), BASE)
+    with pytest.raises(acceptance.InvalidDesignBundleError, match="invalid bundle") as failure:
+        adapter.invoke(request_data, 5)
+    assert failure.value.cost_usd == 0.01
 
 
 _RUNTIME_SCOPE = {"repo_node_id": "R1", "task_id": "a:build", "correlation_key": "key"}
