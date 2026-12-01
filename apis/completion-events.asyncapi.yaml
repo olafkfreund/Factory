@@ -116,6 +116,12 @@ components:
           description: ISO-8601 UTC timestamp of the terminal transition.
         usage:
           $ref: '#/components/schemas/Usage'
+        runtime:
+          type: array
+          maxItems: 32
+          description: Observed provider and served model by execution role.
+          items:
+            $ref: '#/components/schemas/RuntimeEntry'
         correlation:
           $ref: '#/components/schemas/CorrelationBlock'
         injection_scan:
@@ -123,6 +129,35 @@ components:
         schema_version:
           type: string
           description: Absent implies v1. Present only when a breaking change ships.
+    RuntimeEntry:
+      type: object
+      additionalProperties: false
+      required: [role, status]
+      properties:
+        role:
+          type: string
+          enum: [planning, plan_review, coding, code_review, verification]
+        status:
+          type: string
+          enum: [executed, unrun]
+        provider:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,32}(?![\s\S])'
+        model:
+          type: string
+          pattern: '^[A-Za-z0-9_.:-]{1,128}(?![\s\S])'
+      oneOf:
+        - properties:
+            status:
+              const: executed
+          required: [provider, model]
+        - properties:
+            status:
+              const: unrun
+          not:
+            anyOf:
+              - required: [provider]
+              - required: [model]
     Usage:
       type: object
       description: Optional, additive (v1.1) — per-stage LLM token/cost.

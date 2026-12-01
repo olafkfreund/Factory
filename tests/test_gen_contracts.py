@@ -82,6 +82,66 @@ def test_completion_event_accepts_examples_and_preserves_unknown() -> None:
     assert ev.model_dump()["future_field"] == "ignored-but-kept"
 
 
+_COMPLETION = {
+    "correlation_key": "142",
+    "service": "aifactory",
+    "task_id": "proj:001",
+    "status": "done",
+    "phase": "act",
+    "updated_at": "2026-06-05T12:00:00Z",
+}
+_CODING = {"role": "coding", "status": "executed", "provider": "AWS_1", "model": "a.b:2-x"}
+
+
+@pytest.fixture
+def completion_schema():
+    yaml = pytest.importorskip("yaml")
+    jsonschema = pytest.importorskip("jsonschema")
+    path = _REPO_ROOT / "apis" / "completion-events.asyncapi.yaml"
+    components = yaml.safe_load(path.read_text(encoding="utf-8"))["components"]
+    return jsonschema.Draft7Validator(
+        {"$ref": "#/components/schemas/CompletionEvent", "components": components}
+    )
+
+
+def test_runtime_is_optional_and_preserves_repeated_and_distinct_pairs(completion_schema):
+    runtime = [_CODING, _CODING, {**_CODING, "provider": "fallback"}]
+    runtime.append({"role": "code_review", "status": "unrun"})
+    for payload in (_COMPLETION, {**_COMPLETION, "runtime": runtime}):
+        completion_schema.validate(payload)
+        event = fc.CompletionEvent.model_validate(payload)
+        assert event.model_dump(exclude_unset=True) == payload
+        assert fc.CompletionEvent.model_validate(event.model_dump()) == event
+
+
+@pytest.mark.parametrize(
+    "runtime",
+    [
+        None,
+        _CODING,
+        [_CODING] * 33,
+        [{**_CODING, "role": "designer"}],
+        [{**_CODING, "status": "unknown"}],
+        [{key: value for key, value in _CODING.items() if key != "provider"}],
+        [{**_CODING, "provider": "a" * 33}],
+        [{**_CODING, "provider": "hé"}],
+        [{**_CODING, "provider": "space here"}],
+        [{**_CODING, "model": "a" * 129}],
+        [{**_CODING, "model": "trailing\n"}],
+        [{**_CODING, "model": "path/model"}],
+        [{**_CODING, "diagnostics": "raw payload"}],
+        [{"role": "coding", "status": "unrun", "provider": None}],
+        [{"role": "coding", "status": "unrun", "model": None}],
+    ],
+)
+def test_runtime_rejects_invalid_entries(completion_schema, runtime):
+    pydantic = pytest.importorskip("pydantic")
+    payload = {**_COMPLETION, "runtime": runtime}
+    assert not completion_schema.is_valid(payload)
+    with pytest.raises(pydantic.ValidationError):
+        fc.CompletionEvent.model_validate(payload)
+
+
 def test_usage_rollup_sums_fieldwise() -> None:
     """add_usage / rollup_usage sum tokens + cost and carry the first model."""
     total = fc.rollup_usage(

@@ -89,6 +89,17 @@ PIN_FIELDS = {
     "tested_sha",
 }
 RUNTIME_ROLE_FIELDS = {"status", "provider", "model"}
+RUNTIME_SERVICE_ROLES = {
+    "pfactory": ("planning", "plan_review"),
+    "aifactory": ("coding", "code_review"),
+    "tfactory": ("verification",),
+}
+RUNTIME_DIAGNOSTIC = "malformed_runtime"
+_PROVIDER = re.compile(r"[A-Za-z0-9_-]{1,32}")
+_MODEL = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
+_SCOPE_ID = re.compile(r"[A-Za-z0-9_./:#=-]{1,256}")
+_RUNTIME_SCOPE = {"repo_node_id", "project_id", "task_id", "correlation_key", "source_sha"}
+_RUNTIME_SOURCES = ("readback", "relay", "confirmed_stop")
 TRACEABILITY_FIELDS = {"ac_id", "ac_text", "tests", "val_level", "status", "reason"}
 USAGE_PRODUCER_FIELDS = {
     "status",
@@ -153,6 +164,89 @@ def _safe_mapping(
     return out
 
 
+def _runtime_identity(row: dict[str, Any]) -> dict[str, str] | None:
+    if row == {"status": "unrun"}:
+        return {"status": "unrun"}
+    if row.keys() != RUNTIME_ROLE_FIELDS or row["status"] != "executed":
+        return None
+    provider, model = row["provider"], row["model"]
+    if (
+        isinstance(provider, str)
+        and _PROVIDER.fullmatch(provider)
+        and isinstance(model, str)
+        and _MODEL.fullmatch(model)
+        and not (SECRET.search(provider) or SECRET.search(model))
+    ):
+        return {"status": "executed", "provider": provider, "model": model}
+    return None
+
+
+def runtime_entries(value: object, service: str) -> list[tuple[str, dict[str, str]]] | None:
+    """Validate a producer's complete runtime list before retaining any of it."""
+    if not isinstance(value, list) or len(value) > 32:  # noqa: PLR2004 - wire limit
+        return None
+    entries = []
+    for row in value:
+        if not isinstance(row, dict) or row.get("role") not in RUNTIME_SERVICE_ROLES[service]:
+            return None
+        identity = _runtime_identity({key: item for key, item in row.items() if key != "role"})
+        if identity is None:
+            return None
+        entries.append((row["role"], identity))
+    return entries
+
+
+def _safe_runtime_roles(value: object) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        return {}
+    roles: dict[str, Any] = {}
+    for role, rows in value.items():
+        if not isinstance(role, str) or not _PROVIDER.fullmatch(role) or SECRET.search(role):
+            continue
+        if not isinstance(rows, list):
+            # Historical report rows used one identity per role.
+            if rows in ("unknown", "unrun"):
+                roles[role] = rows
+            elif isinstance(rows, dict):
+                roles[role] = _runtime_identity(rows) or {"diagnostic": RUNTIME_DIAGNOSTIC}
+            elif isinstance(rows, str) and "/" in rows:
+                provider, model = rows.split("/", 1)
+                roles[role] = _runtime_identity(
+                    {"status": "executed", "provider": provider, "model": model}
+                ) or {"diagnostic": RUNTIME_DIAGNOSTIC}
+            continue
+        cleaned = []
+        for row in rows:
+            if not isinstance(row, dict) or row.get("source") not in _RUNTIME_SOURCES:
+                cleaned.append({"diagnostic": RUNTIME_DIAGNOSTIC})
+                continue
+            scope = {
+                field: item
+                for field in _RUNTIME_SCOPE
+                if isinstance(item := row.get(field), str)
+                and _SCOPE_ID.fullmatch(item)
+                and not SECRET.search(item)
+            }
+            identity = _runtime_identity({k: row[k] for k in RUNTIME_ROLE_FIELDS if k in row})
+            stopped = row["source"] == "confirmed_stop"
+            required = {"repo_node_id"} if stopped else {"repo_node_id", "task_id"}
+            if not stopped and role.startswith("verification_"):
+                required.update(("correlation_key", "source_sha"))
+            if row["source"] == "relay":
+                required.add("correlation_key")
+            if (
+                "diagnostic" in row
+                or identity is None
+                or scope.keys() != (row.keys() & _RUNTIME_SCOPE)
+                or not required <= scope.keys()
+                or (stopped and identity["status"] != "unrun")
+            ):
+                identity = {"diagnostic": RUNTIME_DIAGNOSTIC}
+            cleaned.append({**scope, "source": row["source"], **identity})
+        roles[role] = cleaned
+    return roles
+
+
 def _safe_pilot(pilot: dict[str, Any]) -> dict[str, Any]:
     """Filter pilot metadata to allowlisted fields, excluding raw test source."""
     selected = {key: pilot[key] for key in PILOT_FIELDS if key in pilot}
@@ -171,9 +265,7 @@ def _safe_pilot(pilot: dict[str, Any]) -> dict[str, Any]:
     if isinstance(selected.get("pins"), dict):
         selected["pins"] = {k: selected["pins"][k] for k in PIN_FIELDS if k in selected["pins"]}
     if "runtime_roles" in selected:
-        selected["runtime_roles"] = _safe_mapping(
-            selected["runtime_roles"], RUNTIME_ROLE_FIELDS, allow_scalar=True
-        )
+        selected["runtime_roles"] = _safe_runtime_roles(selected["runtime_roles"])
     if "usage" in selected:
         selected["usage"] = _safe_mapping(selected["usage"], USAGE_PRODUCER_FIELDS)
     if isinstance(selected.get("terminal_event"), dict):
