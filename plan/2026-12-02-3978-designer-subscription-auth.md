@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: aa9c51c866b143bc
+spec_digest: a7af3779bf25c80b
 issue: 3978
 spec: spec/2026-12-02-3978-designer-subscription-auth.md
 coders:
