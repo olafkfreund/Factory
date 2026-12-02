@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: a7af3779bf25c80b
+intent_digest: 20103991c2c15000
 issue: 3978
 intent: intent/2026-12-02-3978-designer-subscription-auth.md
 ---
