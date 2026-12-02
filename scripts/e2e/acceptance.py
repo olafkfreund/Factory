@@ -24,12 +24,14 @@ NODE = re.compile(
     r"test_[a-zA-Z0-9_]+\.py::(?:[a-zA-Z_]\w*::)*test_\w+(?:\[[^\s/\\\[\]]+\])?", re.ASCII
 )
 IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9. _:/-]{0,127}")
+CLAUDE_MODEL = re.compile(r"claude-(?:[0-9]+-)*(?:sonnet|opus|haiku)(?:-[0-9]+)+", re.ASCII)
 MAX_BYTES = 512 * 1024
 MAX_FILE_BYTES = 64 * 1024
 MAX_FILES = 32
 MAX_TESTS = 128
 MAX_REASON_CHARS = 1000
 MIN_CONTRADICTING_CRITERIA = 2
+DESIGNER_API_KEY_ENV = "ANTHROPIC_API_KEY"
 DESIGNER_OAUTH_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
 DESIGNER_RUNTIME_ENV = {
     "PATH",
@@ -217,9 +219,11 @@ class Design:
     revision: str
 
     def invoke(self, inputs: dict[str, Any], timeout: float) -> dict[str, Any]:
-        token = os.environ.get(DESIGNER_OAUTH_ENV, "")
-        if not token.strip():
-            raise DesignerLaunchError("acceptance designer requires CLAUDE_CODE_OAUTH_TOKEN")
+        if os.environ.get(DESIGNER_OAUTH_ENV, "").strip():
+            raise DesignerLaunchError("acceptance designer refuses CLAUDE_CODE_OAUTH_TOKEN")
+        api_key = os.environ.get(DESIGNER_API_KEY_ENV, "").strip()
+        if not api_key:
+            raise DesignerLaunchError("acceptance designer requires ANTHROPIC_API_KEY")
         if clean_revision(self.checkout) != self.revision:
             raise ValueError("TFactory designer checkout revision changed")
         request = json.dumps(inputs, ensure_ascii=False).encode()
@@ -235,7 +239,7 @@ class Design:
                     stderr=diagnostics,
                     start_new_session=True,
                     env={key: os.environ[key] for key in DESIGNER_RUNTIME_ENV if key in os.environ}
-                    | {DESIGNER_OAUTH_ENV: token},
+                    | {DESIGNER_API_KEY_ENV: api_key},
                 ) as result:
                     try:
                         result.communicate(request, timeout=timeout)
@@ -265,7 +269,14 @@ class Design:
             value = json.loads(payload, object_pairs_hook=_unique_keys)
             if isinstance(value, dict):
                 cost = measured_cost(value.get("usage"))
-            return validate_design(value, inputs)
+            # Inspect decoded strings so JSON escapes cannot hide the credential.
+            if json.dumps(api_key)[1:-1] in json.dumps(value):
+                raise ValueError("credential in acceptance bundle")
+            design = validate_design(value, inputs)
+            model = design["model"]
+            if design["provider"] != "claude" or not CLAUDE_MODEL.fullmatch(model):
+                raise ValueError("invalid metered designer identity")
+            return design
         except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
             raise InvalidDesignBundleError(cost) from None
 
