@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: e035070447c24372
+intent_digest: 8601becac4bb7893
 issue: 3981
 intent: intent/2026-12-02-3981-kubernetes-actions-runners.md
 ---
