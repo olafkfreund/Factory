@@ -2086,7 +2086,7 @@ def test_successful_live_preflight_debits_before_all_four_arms(
     ],
 )
 def test_pilot_freezes_before_combined_submit(arm, early_stop, order, tmp_path, monkeypatch):
-    calls = []
+    calls: list[str | tuple[str, float]] = []
     journey = Journey("P5", "cli", "Claude", 1, arm=arm)
     fake_github = SimpleNamespace(
         create_repo=lambda name: {"node_id": "R1", "full_name": f"olafkfreund/{name}"},
