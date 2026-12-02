@@ -140,6 +140,10 @@ def _summarize_usage(
         cost = _num_or_none(entry.get("cost_usd"))
         if status == "unrun":
             unrun.append(producer)
+        elif producer == "design" and entry.get("billing_mode") == "subscription":
+            tokens = entry.get("tokens")
+            if status != "known" or type(tokens) is not int or tokens < 0:
+                missing.append(producer)
         elif status != "known" or cost is None:
             missing.append(producer)
         else:
@@ -227,6 +231,7 @@ def _summarize_arm(row: dict[str, Any]) -> dict[str, Any]:
     subtotal = round(sum(known_cost.values()), 6) if known_cost else None
     if not usage_complete and "measured_subtotal_usd" in pilot:
         subtotal = pilot["measured_subtotal_usd"]
+    subscription_design = pilot.get("design_billing_mode") == "subscription"
     design_cost = _num_or_none(pilot.get("design_cost_usd"))
     followup_cost = _num_or_none(pilot.get("followup_cost_usd"))
     return {
@@ -252,7 +257,10 @@ def _summarize_arm(row: dict[str, Any]) -> dict[str, Any]:
         "elapsed_seconds": elapsed_total,
         "design_elapsed_seconds": design_elapsed,
         "followup_elapsed_seconds": followup_elapsed,
-        "design_cost_usd": design_cost if design_cost is not None else known_cost.get("design"),
+        "design_cost_usd": None
+        if subscription_design
+        else (design_cost if design_cost is not None else known_cost.get("design")),
+        "design_billing_mode": pilot.get("design_billing_mode"),
         "followup_cost_usd": followup_cost
         if followup_cost is not None
         else known_cost.get("followup"),
@@ -276,7 +284,8 @@ def _summarize_arm(row: dict[str, Any]) -> dict[str, Any]:
         "usage_complete": usage_complete,
         "terminal_events_present": te_present,
         "missing_terminal_events": missing_te,
-        "within_ceiling_claimable": usage_complete and te_present,
+        "within_ceiling_claimable": usage_complete and te_present and not subscription_design,
+        **({"ceiling_omitted_reason": "subscription_design"} if subscription_design else {}),
     }
 
 
@@ -323,8 +332,13 @@ def _summarize_pair(project: str, arms: dict[str, dict[str, Any]]) -> dict[str, 
     reasons = list(dict.fromkeys(reasons))
     comparable = not reasons
 
+    subscription_design = any(arm["design_billing_mode"] == "subscription" for arm in arms.values())
+    if subscription_design:
+        for arm in arms.values():
+            arm.update(within_ceiling_claimable=False, ceiling_omitted_reason="subscription_design")
     telemetry_complete = bool(
-        current
+        not subscription_design
+        and current
         and pilot
         and current["usage_complete"]
         and pilot["usage_complete"]
@@ -352,6 +366,8 @@ def _summarize_pair(project: str, arms: dict[str, dict[str, Any]]) -> dict[str, 
         if not (current and pilot)
         else "incomparable_pair"
         if not comparable
+        else "subscription_design"
+        if subscription_design
         else "incomplete_telemetry"
     )
     return {

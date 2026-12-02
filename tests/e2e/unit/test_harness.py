@@ -1423,6 +1423,50 @@ def test_pilot_summary_comparable_pair_and_cost_comparison():
     assert pair["followup_overhead"] == {"elapsed_seconds": 10.0, "cost_usd": 0.1}
 
 
+@pytest.mark.parametrize("mode", ["subscription", "metered", "unverified", None])
+def test_archived_designer_billing_only_keeps_verified_modes(mode):
+    record = {
+        "pilot": {
+            "design_billing_mode": mode,
+            "design_cost_usd": 0.2,
+            "usage": {"design": {"status": "known", "tokens": 11, "cost_usd": 0.2}},
+        }
+    }
+    saved = safe_fields(record, {"pilot"})["pilot"]
+    design = saved["usage"]["design"]
+    if mode in ("subscription", "metered"):
+        assert saved["design_billing_mode"] == mode == design["billing_mode"]
+    else:
+        assert "design_billing_mode" not in saved and "billing_mode" not in design
+    if mode == "subscription":
+        assert "design_cost_usd" not in saved and "cost_usd" not in design
+    else:
+        assert saved["design_cost_usd"] == design["cost_usd"] == 0.2
+
+
+def test_subscription_design_omits_dollar_comparison_even_with_complete_usage():
+    current, pilot = _pilot_row("P1", "current"), _pilot_row("P1", "pilot")
+    assert isinstance(pilot["pilot"], dict)
+    data = pilot["pilot"]
+    data["design_billing_mode"] = "subscription"
+    data["design_cost_usd"] = 9.0
+    data["usage"]["design"] = {
+        "status": "known",
+        "tokens": 11,
+        "billing_mode": "subscription",
+        "cost_usd": 9.0,
+    }
+    pair = pilot_summary([current, pilot])["pairs"]["P1"]
+    arm = pair["arms"]["pilot"]
+    assert pair["comparable"] and arm["usage_complete"]
+    assert pair["all_in_cost_comparison"] is None
+    assert not pair["within_ceiling_claimable"]
+    assert all(not item["within_ceiling_claimable"] for item in pair["arms"].values())
+    assert "design" not in arm["observed_cost_by_producer_usd"]
+    assert arm["observed_subtotal_usd"] == 2.25
+    assert arm["ceiling_omitted_reason"] == "subscription_design"
+
+
 def test_pilot_summary_incomparable_on_pin_role_or_missing_arm():
     missing_arm = pilot_summary([_pilot_row("P1", "current")])
     assert missing_arm["pairs"]["P1"]["comparable"] is False

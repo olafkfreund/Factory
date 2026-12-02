@@ -850,13 +850,18 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
         }
     design_usage = design.get("usage") or {}
     if operations.journey.arm == "pilot":
-        cost = design_usage.get("cost_usd")
+        subscription = design.get("billing_mode") == "subscription"
+        cost = None if subscription else design_usage.get("cost_usd")
+        tokens = design_usage.get("total_tokens")
         observed["design"] = {
             "status": "unrun"
             if design.get("status") == "not_run"
-            else ("known" if cost is not None else "missing"),
+            else (
+                "known" if cost is not None or (subscription and tokens is not None) else "missing"
+            ),
             "cost_usd": cost,
-            "tokens": design_usage.get("total_tokens"),
+            "tokens": tokens,
+            **({"billing_mode": design["billing_mode"]} if "billing_mode" in design else {}),
         }
     trace = verification.get("traceability") or [
         {
@@ -914,7 +919,10 @@ def pilot_fields(  # noqa: PLR0912, PLR0915
         "elapsed_seconds": elapsed,
         "design_elapsed_seconds": design.get("wall_seconds", design.get("elapsed_seconds")),
         "followup_elapsed_seconds": verification.get("elapsed_seconds"),
-        "design_cost_usd": design_usage.get("cost_usd"),
+        "design_billing_mode": design.get("billing_mode"),
+        "design_cost_usd": None
+        if design.get("billing_mode") == "subscription"
+        else design_usage.get("cost_usd"),
         "followup_cost_usd": 0 if verification.get("status") == "completed" else None,
         "traceability": trace,
         "stop_stage": stop,
@@ -983,9 +991,39 @@ def pinned_designer(
         "harness_revision": acceptance.clean_revision(Path(__file__).resolve().parents[2]),
         "designer_revision": acceptance.clean_revision(checkout),
     }
-    if not (checkout / "apps" / "backend" / "agents" / "acceptance_design.py").is_file():
-        raise ValueError("pinned TFactory checkout has no acceptance designer")
+    try:
+        source = acceptance.git(
+            checkout,
+            "show",
+            f"{pins['designer_revision']}:apps/backend/agents/acceptance_design.py",
+        )
+    except RuntimeError:
+        raise DesignerPreflightError(
+            "pinned TFactory checkout has no acceptance designer"
+        ) from None
+    if b'DESIGNER_AUTH_CONTRACT = "console_api_key_v1"' not in source.splitlines():
+        raise DesignerPreflightError("pinned TFactory checkout lacks the Console-key contract")
+    try:
+        acceptance.git(
+            checkout, "merge-base", "--is-ancestor", pins["designer_revision"], "origin/dev"
+        )
+    except RuntimeError:
+        raise DesignerPreflightError(
+            "pinned TFactory designer is not published on origin/dev"
+        ) from None
     return acceptance.Design(checkout, interpreter, pins["designer_revision"]), pins
+
+
+def _designer_failure_category(message: str) -> str:
+    reason = message.removeprefix("acceptance designer exited unsuccessfully: provider ")
+    return {
+        "acceptance designer requires ANTHROPIC_API_KEY": "sign_in",
+        "acceptance designer refuses CLAUDE_CODE_OAUTH_TOKEN": "sign_in",
+        "acceptance designer timed out": "timeout",
+        "authentication_failed": "sign_in",
+        "invalid_request": "request_rejected",
+        "rate_limit": "quota",
+    }.get(reason, "unclassified")
 
 
 def designer_preflight(
@@ -996,7 +1034,10 @@ def designer_preflight(
     receipt: dict[str, Any] = {
         "harness_revision": pins["harness_revision"],
         "designer_revision": pins["designer_revision"],
+        "billing_mode": "metered",
         "status": "failed",
+        "failure_stage": "budget",
+        "failure_category": "budget",
     }
     started = time.monotonic()
     try:
@@ -1007,15 +1048,18 @@ def designer_preflight(
             raise DesignerPreflightError(
                 "campaign budget unavailable for designer preflight"
             ) from None
+        receipt.update(failure_stage="launcher", failure_category="unclassified")
         try:
             # Let the backend's 180-second SDK deadline fire before killing the child.
             design = designer.invoke(acceptance.preflight_inputs(limit), timeout=200)
         except acceptance.InvalidDesignBundleError as exc:
+            receipt.update(failure_stage="validation", failure_category="invalid_bundle")
             if exc.cost_usd is not None:
                 budget.release(lane, exc.cost_usd)
                 receipt["cost_usd"] = exc.cost_usd
             raise DesignerPreflightError("designer preflight returned an invalid bundle") from None
         except acceptance.DesignerLaunchError as exc:
+            receipt["failure_category"] = _designer_failure_category(str(exc))
             raise DesignerPreflightError(str(exc)) from None
         except Exception:  # noqa: BLE001 - exclude raw child and launcher diagnostics
             raise DesignerPreflightError("acceptance designer preflight did not complete") from None
@@ -1024,7 +1068,8 @@ def designer_preflight(
         if cost is not None:
             budget.release(lane, cost)
             receipt["cost_usd"] = cost
-        token = os.environ.get(acceptance.DESIGNER_OAUTH_ENV, "").strip()
+        receipt.update(failure_stage="validation", failure_category="missing_evidence")
+        token = os.environ.get(acceptance.DESIGNER_API_KEY_ENV, "").strip()
         model = design["model"]
         if (
             design["provider"] != "claude"
@@ -1038,15 +1083,30 @@ def designer_preflight(
         if cost is None:
             raise DesignerPreflightError("designer preflight has no measured cost")
         if cost > limit:
+            receipt.update(failure_stage="budget", failure_category="budget")
             raise DesignerPreflightError("designer preflight exceeded its budget reservation")
         if not design["files"]:
+            receipt["failure_category"] = "invalid_bundle"
             raise DesignerPreflightError("designer preflight returned an empty bundle")
+        receipt["usage"] = {
+            key: value for key, value in design["usage"].items() if key != "cost_usd"
+        }
         receipt["status"] = "passed"
+        del receipt["failure_stage"], receipt["failure_category"]
     finally:
         receipt.setdefault("elapsed_seconds", time.monotonic() - started)
         (directory / "designer-preflight.json").write_text(
             json.dumps(redact(receipt), sort_keys=True) + "\n", encoding="utf-8"
         )
+
+
+def require_designer_route(provider: str | None, billing_mode: str | None) -> None:
+    if provider is None or billing_mode is None:
+        raise DesignerPreflightError("choose --designer-provider and --designer-billing-mode")
+    if billing_mode == "subscription" and provider in {"claude", "codex", "agy"}:
+        raise DesignerPreflightError(f"{provider} subscription designer unavailable on this runner")
+    if (provider, billing_mode) != ("claude", "metered"):
+        raise DesignerPreflightError("only Claude supports the metered designer route")
 
 
 def run_live(  # noqa: PLR0912, PLR0913, PLR0915
@@ -1057,6 +1117,8 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
     *,
     designer_checkout: Path | None = None,
     designer_python: Path | None = None,
+    designer_provider: str | None = None,
+    designer_billing_mode: str | None = None,
 ) -> list[dict[str, Any]]:
     pilot = any(journey.arm for journey in runs)
     if not math.isfinite(cap_usd) or cap_usd <= 0:
@@ -1067,6 +1129,7 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
     if pilot:
         if runs != selected([], "acceptance-pilot") or cap_usd > CAMPAIGN_CAP_USD:
             raise ValueError("acceptance pilot requires its four journeys and at most $60")
+        require_designer_route(designer_provider, designer_billing_mode)
         designer, pins = pinned_designer(designer_checkout, designer_python)
     registry = Registry(campaign, evidence_root)
     github = GitHub()
@@ -1452,6 +1515,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     parser.add_argument("--cap-test", action="store_true")
     parser.add_argument("--designer-checkout", type=Path)
     parser.add_argument("--designer-python", type=Path)
+    parser.add_argument("--designer-provider", choices=["claude", "codex", "agy"])
+    parser.add_argument("--designer-billing-mode", choices=["subscription", "metered"])
     parser.add_argument("--campaign", default=datetime.now(UTC).strftime("e2e-campaign-%Y-%m-%d"))
     parser.add_argument("--evidence-root", type=Path, default=Path("evidence"))
     args = parser.parse_args(argv)
@@ -1480,10 +1545,15 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
     if pilot:
         if args.cap_test or args.cap_usd > CAMPAIGN_CAP_USD:
             parser.error("acceptance pilot requires its four journeys and at most $60")
-        if (args.live or args.designer_preflight) and not (
-            args.designer_checkout and args.designer_python
-        ):
-            parser.error("acceptance designer requires --designer-checkout and --designer-python")
+        if args.live or args.designer_preflight:
+            try:
+                require_designer_route(args.designer_provider, args.designer_billing_mode)
+            except DesignerPreflightError as exc:
+                parser.exit(1, f"{exc}\n")
+            if not (args.designer_checkout and args.designer_python):
+                parser.error(
+                    "acceptance designer requires --designer-checkout and --designer-python"
+                )
     if args.cap_test:
         if not args.live:
             parser.error("--cap-test requires --live")
@@ -1505,6 +1575,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     {
                         "designer_checkout": args.designer_checkout,
                         "designer_python": args.designer_python,
+                        "designer_provider": args.designer_provider,
+                        "designer_billing_mode": args.designer_billing_mode,
                     }
                     if pilot
                     else {}

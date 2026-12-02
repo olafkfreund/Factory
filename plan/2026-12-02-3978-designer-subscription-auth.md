@@ -67,3 +67,10 @@ Claude Opus rated the initial draft NOT READY because a subscription design coul
 - Codex CLI 0.173.0 reports ChatGPT sign-in with forced ChatGPT login and API environment variables unset. Its local app-server schemas expose account type and plan, the thread-start model, and per-turn usage. A selected thread model alone does not prove served identity. A tool-denying profile, no metered credits fallback and authoritative served identity are unverified. Keep the subscription route unavailable.
 - Antigravity 1.5.20 exposes structured output and sandbox controls. The existing agent-mcp backend is disabled. There is no verified subscription-profile signal or pre-execution tool denial on the current runner. Keep the subscription route unavailable.
 - The manager confirms these blockers and permits offline work on the metered adapter interface only. The current TFactory adapter accepts only OAuth. The compatible SDK revision is tracked by [TFactory #1736](https://github.com/olafkfreund/TFactory/issues/1736) and is still required before live use. No provider call or login change was made.
+
+
+### Offline implementation checkpoint
+
+- The manager implemented step 3 after the guarded Codex worker timed out without edits. Step 2's Codex handoff succeeded. No live adapter was enabled for a subscription route. The corresponding native launcher fixtures and live evidence remain open.
+- The metered launcher checks the exact Console-key source marker in the clean pinned Git revision and requires it to be reachable from the local TFactory `origin/dev` ref. Factory's tests use synthetic pins. TFactory #1737 must publish the marker before the real route can run.
+- The owner approved adding the evidence allowlist to preserve metered and subscription modes. A report with a subscription designer drops notional provider dollars and withholds all-in cost and ceiling claims. The follow-up tests cover archived filtering, subscription usage completeness and blocked unpublished TFactory revisions.

@@ -212,6 +212,15 @@ class DesignerLaunchError(RuntimeError):
     """A fixed diagnostic safe to report from the designer launcher."""
 
 
+def _metered_credential() -> str:
+    if os.environ.get(DESIGNER_OAUTH_ENV, "").strip():
+        raise DesignerLaunchError("acceptance designer refuses CLAUDE_CODE_OAUTH_TOKEN")
+    api_key = os.environ.get(DESIGNER_API_KEY_ENV, "").strip()
+    if not api_key:
+        raise DesignerLaunchError("acceptance designer requires ANTHROPIC_API_KEY")
+    return api_key
+
+
 @dataclass(frozen=True)
 class Design:
     checkout: Path
@@ -219,11 +228,7 @@ class Design:
     revision: str
 
     def invoke(self, inputs: dict[str, Any], timeout: float) -> dict[str, Any]:
-        if os.environ.get(DESIGNER_OAUTH_ENV, "").strip():
-            raise DesignerLaunchError("acceptance designer refuses CLAUDE_CODE_OAUTH_TOKEN")
-        api_key = os.environ.get(DESIGNER_API_KEY_ENV, "").strip()
-        if not api_key:
-            raise DesignerLaunchError("acceptance designer requires ANTHROPIC_API_KEY")
+        api_key = _metered_credential()
         if clean_revision(self.checkout) != self.revision:
             raise ValueError("TFactory designer checkout revision changed")
         request = json.dumps(inputs, ensure_ascii=False).encode()
@@ -247,7 +252,9 @@ class Design:
                         with suppress(ProcessLookupError):
                             os.killpg(result.pid, signal.SIGKILL)
                         raise
-            except (OSError, subprocess.TimeoutExpired):
+            except subprocess.TimeoutExpired:
+                raise DesignerLaunchError("acceptance designer timed out") from None
+            except OSError:
                 raise DesignerLaunchError("acceptance designer did not complete") from None
             if result.returncode:
                 diagnostics.seek(0)

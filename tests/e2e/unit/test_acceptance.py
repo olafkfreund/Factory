@@ -151,7 +151,7 @@ def test_designer_diagnostics_exclude_child_output(tmp_path, monkeypatch, reques
             acceptance.InvalidDesignBundleError,
             "returned an invalid bundle",
         ),
-        ("import time; time.sleep(60)", acceptance.DesignerLaunchError, "did not complete"),
+        ("import time; time.sleep(60)", acceptance.DesignerLaunchError, "timed out"),
     ],
 )
 @pytest.mark.usefixtures("fake_api_key")
@@ -240,7 +240,7 @@ def test_p1_controls_and_candidate_use_separate_readonly_runs(tmp_path, monkeypa
     operations._design_inputs = {}
     operations.designer = cast(acceptance.Design, SimpleNamespace(invoke=lambda *_: reply))
     deadline = time.monotonic() + 10
-    operations.design(deadline)
+    operations.design(deadline, 1.0)
     operations.bind_merge(MERGE)
 
     def snapshot(_workspace, sha, path):
