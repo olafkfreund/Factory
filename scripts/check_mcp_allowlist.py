@@ -237,6 +237,20 @@ def compare(
     return findings
 
 
+def compare_raw(
+    actual: dict[str, Inventory],
+    listed: dict[str, Inventory],
+    servers: set[str],
+    aliases: dict[str, str],
+) -> list[Finding]:
+    """Canonicalise both sides through the same aliases, then compare."""
+    return compare(
+        {svc: inventory.canonical(aliases) for svc, inventory in actual.items()},
+        {svc: inventory.canonical(aliases) for svc, inventory in listed.items()},
+        {aliases.get(server, server) for server in servers},
+    )
+
+
 class ServiceEntry(TypedDict):
     servers: list[str]
     mcp_tools: list[str]
@@ -371,6 +385,33 @@ def agent():
             servers,
         )
         == [("aifactory", "stale", "tool", "mcp__playwright__stale")],
+        "service server drift not detected": compare(
+            actual,
+            {**listed, "aifactory": Inventory(servers - {"github"}, expected.mcp_tools)},
+            servers,
+        )
+        == [("aifactory", "drift", "server", "github")],
+        "stale service server not detected": compare(
+            actual,
+            {**listed, "aifactory": Inventory(servers | {"unused"}, expected.mcp_tools)},
+            servers | {"unused"},
+        )
+        == [
+            ("aifactory", "stale", "server", "unused"),
+            ("all", "stale", "server record", "unused"),
+        ],
+        "allowlist-side alias not applied": not compare_raw(
+            {**dict.fromkeys(SERVICES, Inventory()), "aifactory": inventory},
+            {
+                **listed,
+                "aifactory": Inventory(
+                    (servers - {"playwright"}) | {"browser"},
+                    (expected.mcp_tools - {"mcp__playwright__open"}) | {"mcp__browser__open"},
+                ),
+            },
+            (servers - {"playwright"}) | {"browser"},
+            ALIASES,
+        ),
         "missing server record not detected": compare(actual, listed, servers - {"context7"})
         == [("all", "drift", "server record", "context7")],
         "orphan server record not detected": compare(actual, listed, servers | {"orphan"})
@@ -452,11 +493,8 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
         aliases, servers, listed = read_allowlist(args.allowlist)
-        actual = {svc: read_inventory(root).canonical(aliases) for svc, root in roots.items()}
-        expected = {svc: inventory.canonical(aliases) for svc, inventory in listed.items()}
-        return report(
-            compare(actual, expected, {aliases.get(server, server) for server in servers})
-        )
+        actual = {svc: read_inventory(root) for svc, root in roots.items()}
+        return report(compare_raw(actual, listed, servers, aliases))
     except (KeyError, OSError, SyntaxError, ValueError) as error:
         sys.stderr.write(f"ERROR: {error}\n")
         return 2
