@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_digest: e035070447c24372
+approved_digest: 62541a572471d815
 intent_digest: 8601becac4bb7893
 issue: 3981
 intent: intent/2026-12-02-3981-kubernetes-actions-runners.md
@@ -10,7 +10,7 @@ intent: intent/2026-12-02-3981-kubernetes-actions-runners.md
 
 ## Design
 
-Use the existing private `olafkfreund/factory-runners` repository for a manual smoke workflow. Its default branch is `main`, and GitHub Actions is enabled. Use separate runtime namespaces `factory-arc-system` and `factory-ci-runners` for the controller and pilot scale set on the p510 Factory k3d cluster. These are proposed names and must be checked for conflicts before deployment. [Pilot repository](https://github.com/olafkfreund/factory-runners) · [Cluster GitOps](https://github.com/olafkfreund/factory-gitops)
+Use the existing private `olafkfreund/factory-runners` repository for a manual smoke workflow. Its default branch is `main`, and GitHub Actions is enabled. Use separate runtime namespaces `factory-arc-system` and `factory-ci-runners` for the controller and pilot scale set on the p620 Factory k3s cluster (documented at v1.35.10). These are proposed names and must be checked for conflicts before deployment. [Pilot repository](https://github.com/olafkfreund/factory-runners) · [Cluster GitOps](https://github.com/olafkfreund/factory-gitops)
 
 Use GitHub Actions Runner Controller (ARC). Configure a repository-scoped scale set named `factory-arc-pilot`, with `minRunners: 0` and `maxRunners: 1`. The controller and listener handle job assignment, one-job just-in-time registration, and normal disposal. A dedicated GitHub App installation is limited to the pilot repository. Deliver its credentials by Kubernetes Secret reference to ARC. Job pods receive no app credentials, Factory secrets, personal subscription credentials, or Kubernetes API token. [ARC scale sets](https://docs.github.com/en/actions/how-tos/manage-runners/use-actions-runner-controller/deploy-runner-scale-sets) · [ARC architecture](https://docs.github.com/en/actions/concepts/runners/actions-runner-controller)
 
@@ -18,7 +18,7 @@ Use a pinned runner image with an ephemeral workspace and no host mounts, shared
 
 Add a dedicated `workflow_dispatch` smoke in `factory-runners/.github/workflows/` targeting only the pilot scale set. The operator dispatches the reviewed default-branch revision. Give its job token no repository write permissions. The workflow performs a short synthetic shell check, with a bounded hold option so the operator can cancel after the worker starts. Keep existing CI and image publication triggers and routing intact.
 
-Prepare the ARC configuration and owner runbook through `factory-gitops`. Its root ArgoCD application automatically picks up tracked `apps/**/application.yaml` files on `main`. Keep bootstrap and scale-set configuration inert before owner authorization. The owner controls the application activation, GitHub App installation, p510 deployment, and workflow dispatch. [ArgoCD root application](https://github.com/olafkfreund/factory-gitops/blob/main/bootstrap/argocd-root-app.yaml)
+Prepare the ARC configuration and owner runbook through `factory-gitops`. Its root ArgoCD application automatically picks up tracked `apps/**/application.yaml` files on `main`. Keep bootstrap and scale-set configuration inert before owner authorization. The owner controls the application activation, GitHub App installation, p620 deployment, and workflow dispatch. [ArgoCD root application](https://github.com/olafkfreund/factory-gitops/blob/main/bootstrap/argocd-root-app.yaml)
 
 ## Alternatives rejected
 
