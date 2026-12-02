@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 28cf88c0aecdad25
+intent_digest: f348090c0ca08eb0
 issue: 3882
 intent: intent/2026-12-02-3882-native-subscription-designer.md
 ---
