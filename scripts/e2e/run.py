@@ -1101,8 +1101,10 @@ def designer_preflight(
 
 
 def require_designer_route(provider: str | None, billing_mode: str | None) -> None:
-    if provider is None or billing_mode is None:
-        raise DesignerPreflightError("choose --designer-provider and --designer-billing-mode")
+    if billing_mode is None:
+        billing_mode = "subscription"
+    if provider is None and billing_mode == "subscription":
+        provider = "claude"
     if billing_mode == "subscription" and provider in {"claude", "codex", "agy"}:
         raise DesignerPreflightError(f"{provider} subscription designer unavailable on this runner")
     if (provider, billing_mode) != ("claude", "metered"):
