@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 33468e881af92077
+spec_digest: e035070447c24372
 issue: 3981
 spec: spec/2026-12-02-3981-kubernetes-actions-runners.md
 coders:
