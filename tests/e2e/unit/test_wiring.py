@@ -2191,7 +2191,7 @@ def test_metered_journey_design_accounts_once_before_submit(
         pytest.fail("submit after failed design")
 
     budget = Budget(guard, 0.75)
-    stages_by_name = {
+    stages_by_name: dict[str, stages.Stage] = {
         "S1": lambda *_: {
             "registered": True,
             "branch_protection": True,
