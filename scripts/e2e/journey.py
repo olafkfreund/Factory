@@ -130,7 +130,8 @@ class Journey:
             cost_usd: float | None = None,
             *,
             check_deadline: bool = True,
-        ) -> PilotObservation:
+            design_budget: bool = False,
+        ) -> PilotObservation | float:
             nonlocal current_task, spent
             if task_id:
                 current_task = (
@@ -174,7 +175,7 @@ class Journey:
             ):
                 stop_all()
                 raise ValueError("pilot usage incomplete; budget could not be enforced")
-            return observation
+            return min(1.0, allocation - spent) if design_budget else observation
 
         completed = False
         error: Exception | None = None

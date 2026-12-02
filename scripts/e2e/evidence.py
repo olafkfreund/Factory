@@ -125,6 +125,7 @@ PILOT_FIELDS = {
     "design_elapsed_seconds",
     "followup_elapsed_seconds",
     "design_cost_usd",
+    "design_billing_mode",
     "followup_cost_usd",
     "handbacks",
     "actionable_findings",
@@ -247,6 +248,21 @@ def _safe_runtime_roles(value: object) -> dict[str, Any]:
     return roles
 
 
+def _safe_pilot_usage(selected: dict[str, Any]) -> None:
+    billing_mode = selected.pop("design_billing_mode", None)
+    if billing_mode in ("metered", "subscription"):
+        selected["design_billing_mode"] = billing_mode
+    if "usage" in selected:
+        selected["usage"] = _safe_mapping(selected["usage"], USAGE_PRODUCER_FIELDS)
+        design = selected["usage"].get("design")
+        if isinstance(design, dict) and billing_mode in ("metered", "subscription"):
+            design["billing_mode"] = billing_mode
+            if billing_mode == "subscription":
+                design.pop("cost_usd", None)
+    if billing_mode == "subscription":
+        selected.pop("design_cost_usd", None)
+
+
 def _safe_pilot(pilot: dict[str, Any]) -> dict[str, Any]:
     """Filter pilot metadata to allowlisted fields, excluding raw test source."""
     selected = {key: pilot[key] for key in PILOT_FIELDS if key in pilot}
@@ -266,8 +282,7 @@ def _safe_pilot(pilot: dict[str, Any]) -> dict[str, Any]:
         selected["pins"] = {k: selected["pins"][k] for k in PIN_FIELDS if k in selected["pins"]}
     if "runtime_roles" in selected:
         selected["runtime_roles"] = _safe_runtime_roles(selected["runtime_roles"])
-    if "usage" in selected:
-        selected["usage"] = _safe_mapping(selected["usage"], USAGE_PRODUCER_FIELDS)
+    _safe_pilot_usage(selected)
     if isinstance(selected.get("terminal_event"), dict):
         selected["terminal_event"] = _safe_mapping(
             selected["terminal_event"], {"present", "status", "reason"}, allow_scalar=True

@@ -547,11 +547,21 @@ class LiveOperations:
             f"{service}:{identity}" for service, ids in resources.items() for identity in ids
         }
         design = self.pilot.get("design") or {}
-        if design.get("status") == "completed":
+        if design.get("status") == "completed" or design.get("billing_mode") == "metered":
             required.add("design")
-            if (cost := scoped_usage_cost(design.get("usage"))) is not None:
-                current["design"] = cost
-                self._terminal_usage.add("design")
+            if design.get("billing_mode") == "subscription":
+                tokens = (design.get("usage") or {}).get("total_tokens")
+                if type(tokens) is int and tokens >= 0:
+                    self._terminal_usage.add("design")
+            else:
+                cost = (
+                    measured_cost(design.get("usage"))
+                    if design.get("billing_mode") == "metered"
+                    else scoped_usage_cost(design.get("usage"))
+                )
+                if cost is not None:
+                    current["design"] = cost
+                    self._terminal_usage.add("design")
         pf_usage = self.pilot.get("pf_usage")
         # The terminal PFactory accumulator reports zero for deterministic planning.
         pf_cost = (
@@ -812,15 +822,29 @@ class LiveOperations:
         self._design_inputs = inputs
         return pins
 
-    def design(self, deadline: float) -> None:
+    def design(self, deadline: float, allowance: float) -> None:
         if self.designer is None:
             raise RuntimeError("pinned TFactory designer unavailable")
-        self.pilot["design"] = {"status": "failed"}
+        if type(allowance) not in (float, int) or not 0 < allowance <= 1:
+            raise ValueError("metered design budget unavailable")
+        self.pilot["design"] = {"status": "failed", "billing_mode": "metered"}
         started = time.monotonic()
         try:
-            design = self.designer.invoke(self._design_inputs, max(0, deadline - started))
+            design = self.designer.invoke(
+                {**self._design_inputs, "max_budget_usd": allowance}, max(0, deadline - started)
+            )
+        except acceptance.InvalidDesignBundleError as exc:
+            if exc.cost_usd is not None:
+                self.pilot["design"]["usage"] = {"cost_usd": exc.cost_usd}
+            raise
         finally:
             self.pilot["design"]["wall_seconds"] = time.monotonic() - started
+        self.pilot["design"]["usage"] = design["usage"]
+        cost = measured_cost(design["usage"])
+        if cost is None:
+            raise ValueError("metered design has no measured cost")
+        if cost > allowance:
+            raise ValueError("metered design exceeded its budget reservation")
         sources = {name: source.encode() for name, source in design.pop("files").items()}
         self._bundle.mkdir(mode=0o700)
         for name, source in sources.items():
@@ -1209,7 +1233,7 @@ def build(  # noqa: PLR0915
                 )
                 return rejected
         if journey.arm == "pilot":
-            pilot.design(deadline)
+            pilot.design(deadline, cast(float, poll(design_budget=True)))
             poll()
         submit = pilot.pilot_submit if journey.arm else operations.submit
         # The submit handler ingests and emits; the PF project is the registered parent.
