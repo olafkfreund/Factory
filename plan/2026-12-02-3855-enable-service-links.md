@@ -95,4 +95,7 @@ Codex (gpt-6.2-astra) rated the first draft NOT READY with three confirmed findi
 
 ## Deviations
 
-None yet.
+- Step 2: the assertion sits in `_selftest_service_account(spec, ps)`, next
+  to the `automountServiceAccountToken` check on the same pod spec, instead of
+  directly in `_selftest()`. One more statement in `_selftest()` tripped the
+  ruff ratchet (PLR0915). Same check, same message, same red run.

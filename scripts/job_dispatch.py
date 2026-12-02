@@ -791,6 +791,7 @@ def _selftest_service_account(spec: JobSpec, ps: dict[str, Any]) -> None:
     """
     _require(ps["serviceAccountName"] == "aifactory-sandbox", "SA")
     _require(ps["automountServiceAccountToken"] is False, "no token automount")
+    _require(ps.get("enableServiceLinks") is False, "no service-link env (TFactory#1625)")
     # A token with no explicit SA would mount the namespace default's token —
     # a wider grant than the caller asked for, so the builder must refuse.
     try:
@@ -894,7 +895,6 @@ def _selftest() -> None:
     _require(name.startswith("factory-aifactory-"), f"name prefix: {name}")
     _selftest_job_identity(spec, m)
     ps = m["spec"]["template"]["spec"]
-    _require(ps.get("enableServiceLinks") is False, "no service-link env (TFactory#1625)")
     _selftest_service_account(spec, ps)
     _require(
         ps["securityContext"]
