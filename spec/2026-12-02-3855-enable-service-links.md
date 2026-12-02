@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 5c4d10ffd9e24fbe
+intent_digest: eaa32dfd49726fe7
 issue: 3855
 intent: intent/2026-12-02-3855-enable-service-links.md
 ---
