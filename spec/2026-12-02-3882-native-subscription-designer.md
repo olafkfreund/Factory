@@ -22,6 +22,7 @@ Use the same checked launcher for a preflight and its journey designs. Reuse Fac
 
 - Revert the entire Factory or TFactory PR. That would reintroduce the failed forwarded-token path and remove the billing selection and evidence checks.
 - Inherit the interactive shell environment or use native login status by itself. A client can load alternate credentials or configuration, and login status cannot establish whether paid fallback is disabled.
+- Use the current `agent-mcp` review or ask mode as the acceptance designer. It can select a native backend, enforce a child MCP allowlist, and return structured output and usage. Its review modes still allow local reads and load global settings and hooks, and its result provides no independent proof of the served model or billing mode. Reuse for this pilot requires a launcher mode that satisfies the same preflight checks. Owner-operated build delegation and review can use the existing routing interface separately.
 
 ## Risks
 
