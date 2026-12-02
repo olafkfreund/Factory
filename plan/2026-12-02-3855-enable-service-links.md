@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 161d0782a93ddade
+spec_digest: 5c4d10ffd9e24fbe
 issue: 3855
 spec: spec/2026-12-02-3855-enable-service-links.md
 tiers:
