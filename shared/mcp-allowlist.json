@@ -1,0 +1,248 @@
+{
+  "aliases": {
+    "browser": "playwright",
+    "graphiti": "graphiti-memory"
+  },
+  "seed": {
+    "commits": {
+      "aifactory": "a8a2394b6544ca870a5ee353d781a3884fa4330d",
+      "pfactory": "6fdf1d6de999cd07357605054553d4da38e3a5d4",
+      "tfactory": "ec5e16533a4e938172fbcb9ed63150df1bf1592e"
+    },
+    "date": "2026-12-02"
+  },
+  "servers": {
+    "aifactory": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "in-process"
+    },
+    "aws": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "stdio"
+    },
+    "azure": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "stdio"
+    },
+    "azure_devops": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "stdio"
+    },
+    "context7": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "stdio"
+    },
+    "gcp": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "http"
+    },
+    "github": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "stdio"
+    },
+    "gitlab": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "stdio"
+    },
+    "graphify": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "stdio"
+    },
+    "graphiti-memory": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "http"
+    },
+    "investigate": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "in-process"
+    },
+    "kubernetes": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "stdio"
+    },
+    "pfactory": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "in-process"
+    },
+    "playwright": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "stdio"
+    },
+    "tfactory": {
+      "owner": "olafkfreund",
+      "reason": "seeded from dev; not yet reviewed",
+      "reviewed": "2026-12-02",
+      "transport": "in-process"
+    }
+  },
+  "services": {
+    "aifactory": {
+      "mcp_tools": [
+        "mcp__aifactory__ask_human",
+        "mcp__aifactory__get_build_progress",
+        "mcp__aifactory__get_session_context",
+        "mcp__aifactory__record_dead_end",
+        "mcp__aifactory__record_discovery",
+        "mcp__aifactory__record_gotcha",
+        "mcp__aifactory__test_memory_integration",
+        "mcp__aifactory__update_qa_status",
+        "mcp__aifactory__update_subtask_status",
+        "mcp__aifactory__web_fetch",
+        "mcp__context7__get-library-docs",
+        "mcp__context7__resolve-library-id",
+        "mcp__graphify__query_graph",
+        "mcp__graphiti-memory__add_episode",
+        "mcp__graphiti-memory__get_entity_edge",
+        "mcp__graphiti-memory__get_episodes",
+        "mcp__graphiti-memory__search_facts",
+        "mcp__graphiti-memory__search_nodes",
+        "mcp__investigate__run_tests",
+        "mcp__playwright__browser_click",
+        "mcp__playwright__browser_close",
+        "mcp__playwright__browser_console_messages",
+        "mcp__playwright__browser_evaluate",
+        "mcp__playwright__browser_fill_form",
+        "mcp__playwright__browser_hover",
+        "mcp__playwright__browser_navigate",
+        "mcp__playwright__browser_navigate_back",
+        "mcp__playwright__browser_press_key",
+        "mcp__playwright__browser_select_option",
+        "mcp__playwright__browser_snapshot",
+        "mcp__playwright__browser_take_screenshot",
+        "mcp__playwright__browser_wait_for"
+      ],
+      "servers": [
+        "aifactory",
+        "aws",
+        "azure",
+        "azure_devops",
+        "context7",
+        "gcp",
+        "github",
+        "gitlab",
+        "graphify",
+        "graphiti-memory",
+        "investigate",
+        "kubernetes",
+        "playwright"
+      ]
+    },
+    "pfactory": {
+      "mcp_tools": [
+        "mcp__context7__get-library-docs",
+        "mcp__context7__resolve-library-id",
+        "mcp__graphiti-memory__add_episode",
+        "mcp__graphiti-memory__get_entity_edge",
+        "mcp__graphiti-memory__get_episodes",
+        "mcp__graphiti-memory__search_facts",
+        "mcp__graphiti-memory__search_nodes",
+        "mcp__pfactory__get_build_progress",
+        "mcp__pfactory__get_session_context",
+        "mcp__pfactory__record_dead_end",
+        "mcp__pfactory__record_discovery",
+        "mcp__pfactory__record_gotcha",
+        "mcp__pfactory__test_memory_integration",
+        "mcp__pfactory__update_qa_status",
+        "mcp__pfactory__update_subtask_status",
+        "mcp__playwright__browser_click",
+        "mcp__playwright__browser_close",
+        "mcp__playwright__browser_console_messages",
+        "mcp__playwright__browser_evaluate",
+        "mcp__playwright__browser_fill_form",
+        "mcp__playwright__browser_hover",
+        "mcp__playwright__browser_navigate",
+        "mcp__playwright__browser_navigate_back",
+        "mcp__playwright__browser_press_key",
+        "mcp__playwright__browser_select_option",
+        "mcp__playwright__browser_snapshot",
+        "mcp__playwright__browser_take_screenshot",
+        "mcp__playwright__browser_wait_for"
+      ],
+      "servers": [
+        "aws",
+        "azure",
+        "azure_devops",
+        "context7",
+        "github",
+        "gitlab",
+        "graphiti-memory",
+        "kubernetes",
+        "pfactory",
+        "playwright"
+      ]
+    },
+    "tfactory": {
+      "mcp_tools": [
+        "mcp__context7__get-library-docs",
+        "mcp__context7__resolve-library-id",
+        "mcp__graphiti-memory__add_episode",
+        "mcp__graphiti-memory__get_entity_edge",
+        "mcp__graphiti-memory__get_episodes",
+        "mcp__graphiti-memory__search_facts",
+        "mcp__graphiti-memory__search_nodes",
+        "mcp__playwright__browser_click",
+        "mcp__playwright__browser_close",
+        "mcp__playwright__browser_console_messages",
+        "mcp__playwright__browser_evaluate",
+        "mcp__playwright__browser_fill_form",
+        "mcp__playwright__browser_hover",
+        "mcp__playwright__browser_navigate",
+        "mcp__playwright__browser_navigate_back",
+        "mcp__playwright__browser_press_key",
+        "mcp__playwright__browser_select_option",
+        "mcp__playwright__browser_snapshot",
+        "mcp__playwright__browser_take_screenshot",
+        "mcp__playwright__browser_wait_for",
+        "mcp__tfactory__get_build_progress",
+        "mcp__tfactory__get_session_context",
+        "mcp__tfactory__record_dead_end",
+        "mcp__tfactory__record_discovery",
+        "mcp__tfactory__record_gotcha",
+        "mcp__tfactory__test_memory_integration",
+        "mcp__tfactory__update_qa_status",
+        "mcp__tfactory__update_subtask_status"
+      ],
+      "servers": [
+        "aws",
+        "azure",
+        "azure_devops",
+        "context7",
+        "github",
+        "gitlab",
+        "graphiti-memory",
+        "kubernetes",
+        "playwright",
+        "tfactory"
+      ]
+    }
+  },
+  "version": 1
+}

@@ -111,6 +111,10 @@ _COVERED: dict[str, str] = {
 # Gates deliberately out of scope, each with the reason stated. Named, not
 # omitted: an exemption nobody can see is the same green as a missing check.
 _EXEMPT: dict[str, str] = {
+    "check_mcp_allowlist.py": (
+        "report-only (#3834): its exit code never gates a merge. Its own --self-test, "
+        "which fails when any comparison is removed, is the blocking step in mcp-allowlist.yml."
+    ),
     "check_token_contrast.py": (
         "validates one fixed canonical stylesheet. tests/test_token_contrast.py exercises "
         "the required token pairs with the canonical palette and weakened token values."
