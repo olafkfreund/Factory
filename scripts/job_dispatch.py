@@ -630,6 +630,8 @@ def build_job_manifest(spec: JobSpec) -> dict[str, Any]:
     pod_spec: dict[str, Any] = {
         "restartPolicy": "Never",
         "automountServiceAccountToken": spec.automount_service_account_token,
+        # No <SVC>_PORT=tcp://… per namespace Service: a program under test misreads them (TFactory#1625).
+        "enableServiceLinks": False,
         # #812: non-root enforced by the kubelet (not just the image USER) and
         # the default seccomp profile pinned.
         #
@@ -892,6 +894,7 @@ def _selftest() -> None:
     _require(name.startswith("factory-aifactory-"), f"name prefix: {name}")
     _selftest_job_identity(spec, m)
     ps = m["spec"]["template"]["spec"]
+    _require(ps.get("enableServiceLinks") is False, "no service-link env (TFactory#1625)")
     _selftest_service_account(spec, ps)
     _require(
         ps["securityContext"]
