@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: ee91c281dd616ee2
+spec_digest: 28cf88c0aecdad25
 issue: 3882
 spec: spec/2026-12-02-3882-native-subscription-designer.md
 coders:
