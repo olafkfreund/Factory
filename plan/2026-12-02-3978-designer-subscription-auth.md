@@ -64,4 +64,9 @@ Claude Opus rated the initial draft NOT READY because a subscription design coul
 
 ## Deviations
 
-None yet.
+### Step 1 launcher checkpoint
+
+- Claude Code 2.1.334 reports `loggedIn`, `authMethod: claude.ai` and `apiProvider: firstParty` on the current local login. It exposes empty tools, strict MCP, settings source and no-persistence flags. Its `--bare` mode requires API-key authentication. The approved dedicated profile, absence of managed configuration or hooks, overage control and authoritative per-call evidence are unverified. Keep the subscription route unavailable.
+- Codex CLI 0.173.0 reports ChatGPT sign-in with forced ChatGPT login and API environment variables unset. Its local app-server schemas expose account type and plan, the thread-start model, and per-turn usage. A selected thread model alone does not prove served identity. A tool-denying profile, no metered credits fallback and authoritative served identity are unverified. Keep the subscription route unavailable.
+- Antigravity 1.5.20 exposes structured output and sandbox controls. The existing agent-mcp backend is disabled. There is no verified subscription-profile signal or pre-execution tool denial on the current runner. Keep the subscription route unavailable.
+- The manager confirms these blockers and permits offline work on the metered adapter interface only. The current TFactory adapter accepts only OAuth. The compatible SDK revision is tracked by [TFactory #1736](https://github.com/olafkfreund/TFactory/issues/1736) and is still required before live use. No provider call or login change was made.
