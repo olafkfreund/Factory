@@ -1,0 +1,60 @@
+name: MCP allowlist drift
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - shared/mcp-allowlist.json
+      - scripts/check_mcp_allowlist.py
+      - .github/workflows/mcp-allowlist.yml
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the hub
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hub
+          persist-credentials: false
+
+      - name: Check out AIFactory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: olafkfreund/AIFactory
+          ref: dev
+          path: aifactory
+          persist-credentials: false
+
+      - name: Check out PFactory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: olafkfreund/PFactory
+          ref: dev
+          path: pfactory
+          persist-credentials: false
+
+      - name: Check out TFactory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: olafkfreund/TFactory
+          ref: dev
+          path: tfactory
+          persist-credentials: false
+
+      - name: Self-test the checker
+        run: python3 hub/scripts/check_mcp_allowlist.py --self-test
+
+      - name: Report MCP allowlist drift
+        continue-on-error: true
+        shell: bash
+        run: |
+          python3 hub/scripts/check_mcp_allowlist.py \
+            --service aifactory --root aifactory \
+            --service pfactory --root pfactory \
+            --service tfactory --root tfactory 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
