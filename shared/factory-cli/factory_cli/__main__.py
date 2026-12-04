@@ -21,11 +21,13 @@ from factory_cli.config import (
 )
 from factory_cli.doctor import run_doctor
 from factory_cli.mcp_config import AGENTS, AgentName, run_mcp_config
+from factory_cli.model_report import add_limit_options, selected_limits
 from factory_cli.status import run_status
 from factory_cli.submit import EXIT_PRECONDITION, run_submit
 from factory_cli.testrun import run_test, validate_correlation_key
 from factory_cli.transport import redact_text
 from factory_cli.verification import operate as verify_operate
+from factory_cli.verification_models import operate_model
 from factory_cli.verification_mutation import operate_mutation
 
 _PARSE_CTX: contextvars.ContextVar[tuple[dict[str, str] | None, Path | None, bool]] = (
@@ -63,6 +65,9 @@ def _add_verify_parser(sub: argparse._SubParsersAction[_RedactingArgumentParser]
     mutate.add_argument("target", metavar="ID")
     mutate.add_argument("--budget", type=int, default=16)
     mutate.add_argument("--seed", type=int, default=0)
+    model = verify_sub.add_parser("model-check")
+    model.add_argument("model_file")
+    add_limit_options(model)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -218,6 +223,11 @@ def _dispatch_command(  # noqa: PLR0912
         cwd = rt.cwd or Path.cwd()
         if args.operation == "mutate":
             result, code = operate_mutation(cwd, args.target, args.budget, args.seed)
+        elif args.operation == "model-check":
+            try:
+                result, code = operate_model(cwd, args.model_file, selected_limits(args))
+            except ValueError as exc:
+                result, code = {"error": str(exc)}, 2
         else:
             result, code = verify_operate(
                 cwd, args.operation, getattr(args, "target", ""), getattr(args, "note", "")

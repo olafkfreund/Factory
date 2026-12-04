@@ -332,3 +332,16 @@ def test_non_artifact_name_is_skipped(approved: Path, capsys: pytest.CaptureFixt
     assert out.endswith("checked 3 artifact(s), skipped 1, 0 finding(s)\n")
     assert "closeout" not in out
     assert gate.main(["--approve", str(note)]) == 2
+
+
+def test_approval_rejects_invalid_status_before_loading_bad_predecessor(
+    drafts: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(drafts, "intent", "no frontmatter")
+    _edit(drafts, "spec", "status: draft", "status: invalid")
+    assert _approve(drafts, "spec") == 1
+    assert "status is 'invalid'" in capsys.readouterr().err
+    _edit(drafts, "spec", "status: invalid", "status: approved")
+    assert _approve(drafts, "spec") == 1
+    assert "already approved" in capsys.readouterr().err
+    assert _approve(drafts, "spec", "--backfill") == 2

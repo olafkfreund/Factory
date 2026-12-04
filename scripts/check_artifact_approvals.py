@@ -307,17 +307,28 @@ def approve(path: Path, backfill: bool = False) -> str | None:
     predecessor, bad_link = _link(root, artifact)
     if bad_link:
         return bad_link[0][1]
+    findings: list[Finding] = []
+    if predecessor and predecessor.meta.get("status") == "approved":
+        findings = _check_upstream(root, predecessor)
+    refusal, text = approval_stamp(artifact, predecessor, findings)
+    if text is not None:
+        _write_atomic(path, text.encode("utf-8"))
+    return refusal
+
+
+def approval_stamp(
+    artifact: Artifact, predecessor: Artifact | None, findings: Sequence[Finding]
+) -> tuple[str | None, str | None]:
+    """Decide the stamp from the linked artifacts without reading or writing files."""
     stamps = {"approved_digest": digest(artifact)}
     if predecessor:
         name = f"{predecessor.stage}/{predecessor.slug}.md"
         if predecessor.meta.get("status") != "approved":
-            return f"predecessor {name} is not approved"
-        findings = _check_upstream(root, predecessor)
+            return f"predecessor {name} is not approved", None
         if findings:
-            return f"upstream fails its check: {'; '.join(map(str, findings))}"
+            return f"upstream fails its check: {'; '.join(map(str, findings))}", None
         stamps[f"{predecessor.stage}_digest"] = predecessor.meta["approved_digest"]
-    _write_atomic(path, _stamp(artifact.text, stamps).encode("utf-8"))
-    return None
+    return None, _stamp(artifact.text, stamps)
 
 
 def _write_atomic(path: Path, data: bytes) -> None:

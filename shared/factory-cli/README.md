@@ -187,3 +187,23 @@ A qualifying kill writes red evidence under `verify/red/`. Commit the new proof,
 then run `factory verify run` again to refresh the ledger against that proof.
 The writer lock coordinates ledger commands. Avoid editing covered files, the
 ledger or the proof while the pilot runs. Hosted CI reads evidence records.
+
+## Bounded state models
+
+Run `factory verify model-check scripts/models/artifact-approval.json` or call
+the bound stdio tool `model_check` with that path as `model_file`. Both use
+the same committed checkout and accept lower `states`, `transitions`, `depth`
+and `seconds` limits. The defaults are 20,000 states, 250,000 attempts, depth
+64 and 30 seconds of exploration and progress analysis. Use only a trusted
+local checkout with committed model inputs.
+
+An exhaustive result covers the reachable graph of the specified finite model.
+It reports any counterexample with the shortest failing prefix and a repeating
+walk for progress failures. An incomplete search reports bounded and leaves
+progress undecided. For the approval model, progress assumes the bodies stop
+changing and continuously available approval stages eventually run.
+
+Ad hoc reports do not write evidence. Use `factory verify run
+model-artifact-approval --note "Reviewed the committed approval model"`
+to record the default-bound run in the ledger. Each model has a separate
+committed red control. Hosted checks read the committed evidence as data.
