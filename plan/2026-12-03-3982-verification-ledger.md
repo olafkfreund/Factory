@@ -60,6 +60,11 @@ The existing MCP registration test asserts the complete tool set. Include its
 expectation update so adding the three ledger tools preserves that regression check.
 Unchecked TSV fields may use a dash to represent absent run metadata without trailing tabs.
 
+The workflow fetches the PR's Git objects into the trusted base repository
+instead of creating a second working tree. It verifies both event SHAs before
+validation. This addresses CodeQL alert 118 on the original PR-head checkout.
+
+
 files:
   - shared/factory-cli/tests/test_factory_cli.py
 

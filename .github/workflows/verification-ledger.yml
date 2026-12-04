@@ -19,18 +19,13 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
-          persist-credentials: false
-      - name: Fetch PR tree as data
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          path: head
           fetch-depth: 0
           persist-credentials: false
       - name: Validate recorded evidence
         working-directory: base
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PYTHONPATH: shared/factory-cli
         run: |
@@ -38,5 +33,9 @@ jobs:
             echo 'Ledger validator bootstraps after its introducing PR merges'
             exit 0
           fi
-          python3 -P -m factory_cli.verification check --root ../head \
+          # Import only Git objects. The only working tree is the trusted base.
+          git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+          test "$(git rev-parse HEAD)" = "$BASE_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
+          python3 -P -m factory_cli.verification check --root . \
             --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA"
