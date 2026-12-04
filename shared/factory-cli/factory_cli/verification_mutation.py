@@ -230,11 +230,16 @@ def run_pilot(
     counts = {"killed": 0, "survived": 0, "invalid": 0, "timed_out": 0}
     survivors = []
     proof = None
+    truncated = False
     for item in candidates:
         if monotonic() >= deadline:
+            truncated = True
             break
         outcome, output = candidate_result(committed, row, source, item, deadline)
         counts[outcome] += 1
+        if outcome == "timed_out" and monotonic() >= deadline:
+            truncated = True
+            break
         if outcome == "survived":
             survivors.append(item.location())
         if outcome == "killed" and proof is None:
@@ -255,7 +260,7 @@ def run_pilot(
         "seed": seed,
         "budget": budget,
         "attempted": attempted,
-        "truncated": attempted < len(candidates),
+        "truncated": truncated,
         **counts,
         "survivors": survivors,
         "score": counts["killed"] / scored if scored else None,

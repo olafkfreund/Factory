@@ -61,6 +61,19 @@ None. This checkout’s artifact checker excludes only the Deviations section fr
 - 2: `ruff check shared/factory-cli` → passed.
 - 2: `mypy --strict shared/factory-cli/factory_cli` → passed for 15 source files.
 
+- 2: `pytest -q shared/factory-cli/tests` → all 112 tests passed after the implementation.
+- 2: `pytest -q tests/test_artifact_gate.py tests/test_artifact_scope.py tests/test_gate_honesty.py tests/test_check_artifact_approvals.py` → all 184 tests passed.
+- 2: `python3 -P -m factory_cli.verification check --root . --base-sha <base> --head-sha <head>` → the local hosted-equivalent ledger check passed.
+- 2: Invoked the actual MCP server's tool in a disposable checkout. The seeded mutation was caught and a boolean budget was rejected.
+
+### Diff review triage
+
+- claude-diff r1: 4 findings
+- claude-diff r1 F1 Deadline during the final candidate timeout could leave truncated false => fixed (track deadline cutoff independently of attempt count)
+- claude-diff r1 F2 Tests omitted general one-site checks, survivor listing and MCP success => fixed (added assertions and invoked the actual MCP tool successfully in a disposable checkout)
+- claude-diff r1 F3 Final proof recheck can leave an empty untracked evidence directory => rejected: the proof stays intact and removing the directory could interfere with another writer
+- claude-diff r1 F4 Snapshot spooling increases temporary disk use => rejected: bound the Git subprocess deadline while keeping blob data off the process heap
+
 ## Evidence
 
 ## Review triage

@@ -294,6 +294,10 @@ def test_mutation_requires_attributable_failure() -> None:
     ]
     report = ("\n".join([*cases, "check_artifact_approvals self-test: FAILED (1)"]) + "\n").encode()
     assert mutation.classify(1, report, b"") == "killed"
+    passed = report.replace(b"FAIL  any other", b"PASS  any other").replace(
+        b"FAILED (1)", b"PASSED"
+    )
+    assert mutation.classify(0, passed, b"") == "survived"
     assert mutation.classify(1, report, b"traceback") == "invalid"
     assert mutation.classify(1, report + b"extra\n", b"") == "invalid"
     other = report.replace(b"FAIL  any other", b"PASS  any other").replace(
@@ -347,6 +351,13 @@ def test_mutation_pilot_writes_compatible_proof_and_refreshes_ledger(
     assert sample == mutation.edits(source, 0, 16)
     assert sample != mutation.edits(source, 1, 16)
     assert len(set(sample)) == 16
+    lines = source.splitlines(keepends=True)
+    for item in sample:
+        start = sum(len(line) for line in lines[: item.line - 1]) + item.column
+        end = sum(len(line) for line in lines[: item.end_line - 1]) + item.end_column
+        edited = item.apply(source)
+        assert source[:start] == edited[:start]
+        assert source[end:] == edited[start + len(item.replacement.encode()) :]
     known = sample[0]
     assert known.apply(source) == source.replace(b"recorded != digest(artifact)", b"False", 1)
 
@@ -358,6 +369,11 @@ def test_mutation_pilot_writes_compatible_proof_and_refreshes_ledger(
     report = json.loads(capsys.readouterr().out)
     assert report["attempted"] == 16 and not report["truncated"]
     assert report["killed"] >= 1 and report["proof_written"]
+    assert report["survived"] > 0
+    assert len(report["survivors"]) == report["survived"]
+    assert all(
+        item["path"] == mutation.CHECKER and item["line"] > 0 for item in report["survivors"]
+    )
     assert report["score"] == report["killed"] / (report["killed"] + report["survived"])
     assert (repo / mutation.CHECKER).read_bytes() == source
     assert git_bytes(repo, "ls-files", "--stage") == index
@@ -457,4 +473,10 @@ def test_mutation_rejects_syntax_errors_and_accounts_for_deadline(
     monkeypatch.setattr("factory_cli.verification.monotonic", lambda: 0.0)
     report, proof = mutation.run_pilot(tree, row, 1, 0)
     assert report["truncated"] and report["attempted"] == 0
+    assert proof is None
+
+    ticks = iter((0.0, 59.0, 60.0))
+    monkeypatch.setattr(mutation, "candidate_result", lambda *_args: ("timed_out", b""))
+    report, proof = mutation.run_pilot(tree, row, 1, 0)
+    assert report["truncated"] and report["attempted"] == report["timed_out"] == 1
     assert proof is None
