@@ -1,0 +1,42 @@
+name: Verification ledger
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  ledger:
+    name: verification ledger (base-branch rules)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out trusted validator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - name: Fetch PR tree as data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate recorded evidence
+        working-directory: base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PYTHONPATH: shared/factory-cli
+        run: |
+          if [ ! -f shared/factory-cli/factory_cli/verification.py ]; then
+            echo 'Ledger validator bootstraps after its introducing PR merges'
+            exit 0
+          fi
+          python3 -P -m factory_cli.verification check --root ../head \
+            --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA"

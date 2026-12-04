@@ -2002,6 +2002,9 @@ def test_canary_redaction_everywhere_and_mcp_tools_registration(
         "factory_card_move",
         "factory_card_list",
         "factory_card_run",
+        "verify_status",
+        "verify_cover",
+        "verify_run",
     }
     submit_fn = recorded_tools["factory_submit"][0]
     assert inspect.signature(submit_fn).parameters["dry_run"].default is True

@@ -1,0 +1,227 @@
+"""Exercise the public ledger and PR check on real temporary Git histories."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+from factory_cli import mcp_server
+from factory_cli.__main__ import main
+from factory_cli.verification import (
+    HISTORY,
+    LEDGER,
+    ROW_FIELDS,
+    Tree,
+    check_pr,
+    exhaustive_output,
+    git_bytes,
+    ledger,
+    operate,
+)
+
+PROOF = "verify/red/pilot.txt"
+KEY = "pilot-check"
+
+
+def commit(root: Path) -> str:
+    git_bytes(root, "add", "-A")
+    git_bytes(root, "commit", "-qm", "ledger fixture")
+    return git_bytes(root, "rev-parse", "HEAD").decode().strip()
+
+
+def write_rule(root: Path, row: dict[str, str]) -> None:
+    (root / LEDGER).write_text(
+        "\t".join(ROW_FIELDS) + "\n" + "\t".join(row[field] for field in ROW_FIELDS) + "\n"
+    )
+
+
+def state(root: Path) -> str:
+    payload, code = operate(root, "status")
+    assert code == 0
+    return str(payload["properties"][0]["status"])
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    git_bytes(tmp_path, "init", "-q")
+    git_bytes(tmp_path, "config", "user.name", "Ledger Fixture")
+    git_bytes(tmp_path, "config", "user.email", "fixture@example.invalid")
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "verify/red").mkdir(parents=True)
+    (tmp_path / "scripts/check.py").write_text(
+        "import os, sys\n"
+        "assert 'FACTORY_LEDGER_CANARY' not in os.environ\n"
+        "assert sys.argv[1] == '; literal $HOME'\n"
+        "assert not os.path.exists('.git')\n"
+        "assert not os.path.exists('untracked.txt')\n"
+    )
+    command = [sys.executable, "scripts/check.py", "; literal $HOME"]
+    row = {
+        "id": KEY,
+        "kind": "invariant",
+        "property": "Run only the trusted fixture",
+        "covers": json.dumps(["scripts"]),
+        "covers_hash": "",
+        "command": json.dumps(command),
+        "level": "sampled",
+        "red": PROOF,
+        "status": "unchecked",
+        "checked_at": "",
+        "commit": "",
+    }
+    write_rule(tmp_path, row)
+    (tmp_path / PROOF).write_text(
+        json.dumps(
+            {
+                "id": KEY,
+                "command": command,
+                "defect": "insert an assertion failure",
+                "exit": 1,
+                "output": "fixture assertion failed",
+            }
+        )
+    )
+    return tmp_path
+
+
+def good(repo: Path) -> str:
+    commit(repo)
+    assert operate(repo, "run", KEY, "Reviewed the fixture and check")[1] == 0
+    return commit(repo)
+
+
+def test_status_and_ci_tie_proof_to_changed_files(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("FACTORY_LEDGER_CANARY", "synthetic")
+    source = commit(repo)
+    (repo / "untracked.txt").write_text("outside snapshot")
+    assert main(["verify", "run", KEY, "--note", "Reviewed the fixture and check"], cwd=repo) == 0
+    assert ledger(Tree(repo))[KEY]["commit"] == source
+    assert state(repo) == "holds"
+    assert main(["verify", "cover", "untested.py"], cwd=repo) == 0
+    assert "NO RULE" in capsys.readouterr().out
+    (repo / "untracked.txt").unlink()
+    base = commit(repo)
+    (repo / "README").write_text("unrelated")
+    assert check_pr(repo, base, commit(repo)) == []
+    (repo / "scripts/new.py").write_text("added file")
+    git_bytes(repo, "add", "scripts/new.py")
+    assert state(repo) == "stale"
+    assert check_pr(repo, base, commit(repo)) == [f"{KEY}: stale"]
+    (repo / "scripts/check.py").unlink()
+    assert check_pr(repo, base, commit(repo)) == [f"{KEY}: stale"]
+
+
+def test_symlink_and_path_validation(repo: Path) -> None:
+    base = good(repo)
+    (repo / "scripts/link").symlink_to("../verify/ledger.tsv")
+    assert check_pr(repo, base, commit(repo)) == [f"{KEY}: stale"]
+    assert operate(repo, "cover", "../outside")[1] == 2
+
+
+def test_changed_command_and_history_cannot_reuse_proof(repo: Path) -> None:
+    base = good(repo)
+    row = ledger(Tree(repo))[KEY]
+    row["command"] = json.dumps([sys.executable, "-c", "raise SystemExit(55)"])
+    write_rule(repo, row)
+    assert check_pr(repo, base, commit(repo)) == [f"{KEY}: stale"]
+    (repo / HISTORY).write_text((repo / HISTORY).read_text().replace("Reviewed", "Rewritten"))
+    assert check_pr(repo, base, commit(repo)) == ["verification history was rewritten"]
+
+
+def test_broken_never_red_and_removed(repo: Path) -> None:
+    base = good(repo)
+    (repo / "scripts/check.py").write_text("raise SystemExit(1)\n")
+    commit(repo)
+    assert operate(repo, "run", KEY, "Verified the failing revision")[1] == 1
+    assert state(repo) == "broken"
+    assert check_pr(repo, base, commit(repo)) == [f"{KEY}: broken"]
+    (repo / "scripts/check.py").write_text("pass\n")
+    (repo / PROOF).unlink()
+    commit(repo)
+    assert operate(repo, "run", KEY, "Verified the check without red proof")[1] == 1
+    assert state(repo) == "never-red"
+    assert check_pr(repo, base, commit(repo)) == [f"{KEY}: never-red"]
+    (repo / LEDGER).unlink()
+    assert check_pr(repo, base, commit(repo)) == [f"{KEY}: rule removed"]
+
+
+@pytest.mark.parametrize(
+    "output", [b"{}", b'{"exhaustive":false}', b'{"exhaustive":1}', b"BOUNDED"]
+)
+def test_exhaustive_requires_literal_true(output: bytes) -> None:
+    assert not exhaustive_output(output)
+    assert exhaustive_output(b'{"exhaustive":true}')
+
+
+def test_mcp_binds_to_startup_checkout(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    good(repo)
+    monkeypatch.chdir(repo)
+
+    class Stub:
+        def __init__(self) -> None:
+            self.tools: dict[str, Any] = {}
+
+        def add_tool(self, fn: Any, *, name: str, description: str) -> None:
+            _ = description
+            self.tools[name] = fn
+
+    server = Stub()
+    monkeypatch.setattr(mcp_server, "_create_mcp_server", lambda _name: server)
+    mcp_server.build_mcp_server()
+    monkeypatch.chdir(repo.parent)
+    assert json.loads(server.tools["verify_status"]())["properties"][0]["status"] == "holds"
+    assert json.loads(server.tools["verify_cover"]("other.py"))["status"] == "NO RULE"
+    outcome = json.loads(server.tools["verify_run"](KEY, "Reviewed the same fixture again"))
+    assert outcome == {"id": KEY, "status": "holds", "exit_code": 0}
+
+
+def test_concurrent_change_does_not_record_proof(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit(repo)
+
+    def change_checkout(_tree: Tree, _row: dict[str, str]) -> bool:
+        (repo / "scripts/check.py").write_text("changed while running\n")
+        return True
+
+    monkeypatch.setattr("factory_cli.verification.execute", change_checkout)
+    result, code = operate(repo, "run", KEY, "Reviewed the changed revision")
+    assert code == 2
+    assert "changed during" in result["error"]
+    assert not (repo / HISTORY).exists()
+
+
+def test_timeout_records_a_broken_check(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    good(repo)
+    (repo / "scripts/check.py").write_text("from time import sleep; sleep(3)\n")
+    commit(repo)
+    monkeypatch.setattr("factory_cli.verification.TIMEOUT", 0.2)
+    assert operate(repo, "run", KEY, "Reviewed the timeout fixture")[1] == 1
+    assert state(repo) == "broken"
+
+
+def test_pr_reads_git_data_and_uses_the_fork_point(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fork = good(repo)
+    (repo / "scripts/check.py").write_text("pass\n")
+    commit(repo)
+    assert operate(repo, "run", KEY, "Reviewed the base-only change")[1] == 0
+    base = commit(repo)
+    git_bytes(repo, "switch", "--detach", fork)
+    (repo / "README").write_text("unrelated branch change")
+    head = commit(repo)
+
+    def fail_if_executed(_tree: Tree, _row: dict[str, str]) -> bool:
+        pytest.fail("CI must never execute a ledger command")
+
+    monkeypatch.setattr("factory_cli.verification.execute", fail_if_executed)
+    assert check_pr(repo, base, head) == []
+    with (repo / HISTORY).open("a") as history:
+        history.write((repo / HISTORY).read_text().splitlines()[-1] + "\n")
+    assert check_pr(repo, base, commit(repo)) == ["base history advanced; synchronize the branch"]

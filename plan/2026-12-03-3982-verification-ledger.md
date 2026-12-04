@@ -55,7 +55,12 @@ Revert this pilot as one PR. The existing artifact and CI gates continue to gove
 
 ## Deviations
 
-None yet.
+The existing MCP registration test asserts the complete tool set. Include its
+expectation update so adding the three ledger tools preserves that regression check.
+Unchecked TSV fields may use a dash to represent absent run metadata without trailing tabs.
+
+files:
+  - shared/factory-cli/tests/test_factory_cli.py
 
 ## Evidence
 

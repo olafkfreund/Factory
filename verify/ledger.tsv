@@ -1,0 +1,2 @@
+id	kind	property	covers	covers_hash	command	level	red	status	checked_at	commit
+approved-artifact-integrity	invariant	A covered edit to an approved artifact is detected by the digest checker.	["scripts/check_artifact_approvals.py", "scripts/selftest_report.py"]	-	["python3", "-I", "scripts/check_artifact_approvals.py", "--self-test"]	sampled	verify/red/approved-artifact-integrity.txt	unchecked	-	-
