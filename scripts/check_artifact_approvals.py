@@ -436,3 +436,5 @@ def _run_check(root: Path, slug: str | None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+# Disposable hosted verification ledger probe.
