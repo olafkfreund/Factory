@@ -8,14 +8,14 @@
   ],
   "exit": 1,
   "output": "  PASS  plan over a draft spec is refused\n  PASS  approving in order passes\n  PASS  a deviations section does not count\n  FAIL  any other edit is reported as changed\n  PASS  backfill re-stamps\n  PASS  a re-approved spec makes the plan stale\ncheck_artifact_approvals self-test: FAILED (1)\n",
-  "defect": "disable digest mismatch at scripts/check_artifact_approvals.py:259",
-  "commit": "2d91de7323588f65fe731878b38e5dff38ce6de7",
+  "defect": "disable digest mismatch at scripts/check_artifact_approvals.py:271",
+  "commit": "b9c7097e880d81559d3ffca3b42e305d6d8db5b0",
   "seed": 0,
   "mutation": {
     "path": "scripts/check_artifact_approvals.py",
-    "line": 259,
+    "line": 271,
     "column": 13,
-    "end_line": 259,
+    "end_line": 271,
     "end_column": 41,
     "operator": "disable digest mismatch"
   }
