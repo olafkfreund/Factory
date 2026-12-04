@@ -62,6 +62,34 @@ Unchecked TSV fields may use a dash to represent absent run metadata without tra
 files:
   - shared/factory-cli/tests/test_factory_cli.py
 
+
+### Implementation evidence
+
+The installed approval checker hashes the top-level Evidence and Review triage
+sections. The implementation records are in this digest-exempt section.
+
+- 1: a39a935
+- 1: `pytest -q shared/factory-cli/tests/test_verification.py` → 16 tests passed, including stale edits, Gitlinks, rule removal, malformed proofs and unrelated changes.
+- 1 red: `check_pr(repo, base, head)` on the fixture with a changed covered file → pilot-check: stale.
+- 2: `pytest -q shared/factory-cli/tests/test_verification.py` → the canary was absent, argv reached the check literally, and timeout and interrupted-write tests passed.
+- 2 red: `verify run pilot-check` on the fixture with a nonzero child exit → exit 1 and status broken.
+- 3: [Pilot history](../verify/history.tsv) records the successful committed run, and [red proof](../verify/red/approved-artifact-integrity.txt) records the failing control.
+- 3: `python3 -I scripts/check_artifact_approvals.py --self-test` → PASSED on the intact source. The same command in an isolated copy with the digest comparison disabled exited 1 and reported FAIL any other edit is reported as changed.
+- 3 red: `python3 -I scripts/check_artifact_approvals.py --self-test` on the disabled comparison → exit 1, one failed assertion.
+- 3: `python3 -P -m factory_cli.verification check --root . --base-sha <base> --head-sha <head>` → Verification ledger passed for the seeded branch.
+- 3: `actionlint .github/workflows/verification-ledger.yml` → passed. The existing artifact gate flags the new workflow's checkout pins as an undeclared dependency.
+
+### Implementation review triage
+
+- claude-diff r1: 7 findings
+- claude-diff r1 F1 Missing plan links and explicit results for pilot proof => fixed (local evidence above links both recorded runs)
+- claude-diff r1 F2 Hosted CI had not run at review time => deferred: #3982
+- claude-diff r1 F3 Missing regression cases for interrupted updates, unchecked rows, Gitlinks, uncovered pilot paths and malformed proof => fixed (test_verification.py)
+- claude-diff r1 F4 Rules outside pilot paths could be accepted silently => fixed (parser enforces the pilot scope)
+- claude-diff r1 F5 Head-tree validation does not prove the resulting merge tree => rejected: read-only exact-head validation and history synchronization are the approved design
+- claude-diff r1 F6 Directory queries can miss descendant coverage => fixed (cover checks both directions)
+- claude-diff r1 F7 Atomic replacement changes ledger permissions => fixed (preserve existing mode)
+
 ## Evidence
 
 ## Review triage

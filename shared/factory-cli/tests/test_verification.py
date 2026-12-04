@@ -225,3 +225,55 @@ def test_pr_reads_git_data_and_uses_the_fork_point(
     with (repo / HISTORY).open("a") as history:
         history.write((repo / HISTORY).read_text().splitlines()[-1] + "\n")
     assert check_pr(repo, base, commit(repo)) == ["base history advanced; synchronize the branch"]
+
+
+def test_interrupted_replace_is_stale_and_repairable(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    good(repo)
+    original = Path.replace
+
+    def refuse_replace(self: Path, target: Path) -> Path:
+        if target == repo / LEDGER:
+            raise OSError("simulated interrupted replacement")
+        return original(self, target)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(Path, "replace", refuse_replace)
+        assert operate(repo, "run", KEY, "Verified before the interruption")[1] == 2
+    assert state(repo) == "stale"
+    assert operate(repo, "run", KEY, "Repeated after interrupted replacement")[1] == 0
+    assert state(repo) == "holds"
+
+
+def test_unchecked_and_malformed_red_evidence(repo: Path) -> None:
+    base = commit(repo)
+    (repo / "scripts/check.py").write_text("pass\n")
+    assert check_pr(repo, base, commit(repo)) == [f"{KEY}: unchecked"]
+    assert operate(repo, "run", KEY, "Ran the changed fixture checker")[1] == 0
+    checked = commit(repo)
+    proof = json.loads((repo / PROOF).read_text())
+    proof["exit"] = True
+    (repo / PROOF).write_text(json.dumps(proof))
+    assert check_pr(repo, checked, commit(repo)) == [f"{KEY}: stale"]
+
+
+def test_uncovered_pilot_path_and_covered_gitlink(repo: Path) -> None:
+    base = good(repo)
+    (repo / "shared").mkdir()
+    (repo / "shared/uncovered.py").write_text("pass\n")
+    assert check_pr(repo, base, commit(repo)) == []
+    git_bytes(repo, "update-index", "--add", "--cacheinfo", f"160000,{base},scripts/submodule")
+    git_bytes(repo, "commit", "-qm", "add Gitlink in coverage")
+    head = git_bytes(repo, "rev-parse", "HEAD").decode().strip()
+    assert check_pr(repo, base, head) == [f"{KEY}: stale"]
+
+
+def test_cover_reports_a_property_under_the_queried_directory(repo: Path) -> None:
+    row = ledger(Tree(repo))[KEY]
+    row["covers"] = '["scripts/check.py"]'
+    write_rule(repo, row)
+    good(repo)
+    payload, code = operate(repo, "cover", "scripts")
+    assert code == 0
+    assert payload["properties"][0]["id"] == KEY

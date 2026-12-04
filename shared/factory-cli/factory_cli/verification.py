@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -154,8 +155,8 @@ def vector(raw: str) -> list[str]:
 
 def covers(row: Row) -> list[str]:
     paths = [path_key(path) for path in vector(row["covers"])]
-    if any(path == "verify" or path.startswith("verify/") for path in paths):
-        raise VerificationError("coverage cannot include the ledger")
+    if any(not contains(["scripts", "shared"], path) for path in paths):
+        raise VerificationError("pilot coverage must be inside scripts/ or shared/")
     return paths
 
 
@@ -432,6 +433,7 @@ def save_result(root: Path, rows: dict[str, Row], event: Row) -> None:
             for row in rows.values():
                 out.write(("\t".join(row[field] for field in ROW_FIELDS) + "\n").encode())
             out.close()
+            temp.chmod(stat.S_IMODE((root / LEDGER).stat().st_mode))
             temp.replace(root / LEDGER)
         finally:
             temp.unlink(missing_ok=True)
@@ -496,7 +498,12 @@ def operate(
         log = history(tree)
         if operation == "cover":
             path_key(target)
-            rows = {key: row for key, row in rows.items() if contains(covers(row), target)}
+            rows = {
+                key: row
+                for key, row in rows.items()
+                if contains(covers(row), target)
+                or any(contains([target], path) for path in covers(row))
+            }
             if not rows:
                 return {"path": target, "status": "NO RULE", "properties": []}, 0
         return {
