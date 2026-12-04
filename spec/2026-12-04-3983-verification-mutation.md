@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: a7ed20c99924ebcc
+intent_digest: e73dcbb74fc5d325
 issue: 3983
 intent: intent/2026-12-04-3983-verification-mutation.md
 ---
