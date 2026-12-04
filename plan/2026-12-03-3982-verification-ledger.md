@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 927f3782978ad9db
+spec_digest: 0e99c65301674544
 issue: 3982
 spec: spec/2026-12-03-3982-verification-ledger.md
 tiers:
