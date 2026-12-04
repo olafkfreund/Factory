@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: ca38c2d1bf486abb
+spec_digest: a7ed20c99924ebcc
 issue: 3983
 spec: spec/2026-12-04-3983-verification-mutation.md
 tiers:
