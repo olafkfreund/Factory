@@ -2,6 +2,9 @@ Verification ledger design adapted from DeadInternetStudios/100x-engineer-skill
 
 Source: https://github.com/DeadInternetStudios/100x-engineer-skill/tree/b147169877c1f0036d773163e085feeeb9616174
 
+The Python mutation pilot adapts the mutation sampling and reporting approach
+from lib/mutate.mjs at that revision.
+
 MIT License
 
 Copyright (c) 2026 Dead Internet Studios

@@ -175,3 +175,15 @@ are outside the coverage hash.
 
 The stdio MCP server binds `verify_status`, `verify_cover`, and `verify_run` to
 its startup checkout. The run tool returns its result and exit code.
+
+Run the mutation pilot with `factory verify mutate approved-artifact-integrity`
+or the stdio tool `verify_mutate`. Both accept a budget of 1–32 candidates
+(default 16) and an unsigned 32-bit seed (default 0). The checker gets up to
+five seconds per run within a 60-second pilot, including snapshot preparation.
+The score divides attributable kills by the total of kills and survivors.
+Invalid runs and timeouts are reported separately. The score is informational.
+
+A qualifying kill writes red evidence under `verify/red/`. Commit the new proof,
+then run `factory verify run` again to refresh the ledger against that proof.
+The writer lock coordinates ledger commands. Avoid editing covered files, the
+ledger or the proof while the pilot runs. Hosted CI reads evidence records.

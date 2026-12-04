@@ -14,6 +14,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast
 
+from pydantic import StrictInt
+
 from factory_cli.actions import run_action, run_card, run_project
 from factory_cli.config import RuntimeContext, collect_known_secrets
 from factory_cli.doctor import run_doctor
@@ -191,6 +193,17 @@ def build_mcp_server() -> McpServerProtocol:
         result, exit_code = verify_operate(verify_cwd, "run", property_id, note)
         return dump_mcp_json({**result, "exit_code": exit_code})
 
+    def verify_mutate(property_id: str, budget: StrictInt = 16, seed: StrictInt = 0) -> str:
+        result, exit_code = verify_operate(
+            verify_cwd, "mutate", property_id, budget=budget, seed=seed
+        )
+        return dump_mcp_json({**result, "exit_code": exit_code})
+
+    server.add_tool(
+        verify_mutate,
+        name="verify_mutate",
+        description="Run the local mutation pilot in the server's trusted checkout.",
+    )
     server.add_tool(verify_status, name="verify_status", description="Read verification status.")
     server.add_tool(
         verify_cover, name="verify_cover", description="Find a property's covered path."

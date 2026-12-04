@@ -58,6 +58,10 @@ def _add_verify_parser(sub: argparse._SubParsersAction[_RedactingArgumentParser]
     verify_run = verify_sub.add_parser("run")
     verify_run.add_argument("target", metavar="ID")
     verify_run.add_argument("--note", required=True)
+    mutate = verify_sub.add_parser("mutate")
+    mutate.add_argument("target", metavar="ID")
+    mutate.add_argument("--budget", type=int, default=16)
+    mutate.add_argument("--seed", type=int, default=0)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -215,6 +219,8 @@ def _dispatch_command(  # noqa: PLR0912
             args.operation,
             getattr(args, "target", ""),
             getattr(args, "note", ""),
+            budget=getattr(args, "budget", 16),
+            seed=getattr(args, "seed", 0),
         )
         _emit(json.dumps(result), err=code != 0)
         return code

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
-from factory_cli import mcp_server
+from factory_cli import mcp_server, verification_mutation as mutation
 from factory_cli.__main__ import main
 from factory_cli.verification import (
     HISTORY,
@@ -20,6 +21,7 @@ from factory_cli.verification import (
     git_bytes,
     ledger,
     operate,
+    red_proof,
 )
 
 PROOF = "verify/red/pilot.txt"
@@ -178,6 +180,12 @@ def test_mcp_binds_to_startup_checkout(repo: Path, monkeypatch: pytest.MonkeyPat
     assert json.loads(server.tools["verify_cover"]("other.py"))["status"] == "NO RULE"
     outcome = json.loads(server.tools["verify_run"](KEY, "Reviewed the same fixture again"))
     assert outcome == {"id": KEY, "status": "holds", "exit_code": 0}
+    failed = json.loads(server.tools["verify_mutate"](KEY))
+    assert failed["exit_code"] == 2
+    assert "unsupported" in failed["error"]
+    invalid = json.loads(server.tools["verify_mutate"](KEY, budget=True))
+    assert invalid["exit_code"] == 2
+    assert "budget" in invalid["error"]
 
 
 def test_concurrent_change_does_not_record_proof(
@@ -277,3 +285,176 @@ def test_cover_reports_a_property_under_the_queried_directory(repo: Path) -> Non
     payload, code = operate(repo, "cover", "scripts")
     assert code == 0
     assert payload["properties"][0]["id"] == KEY
+
+
+def test_mutation_requires_attributable_failure() -> None:
+    cases = [
+        f"  {'FAIL' if label == mutation.LABELS[3] else 'PASS'}  {label}"
+        for label in mutation.LABELS
+    ]
+    report = ("\n".join([*cases, "check_artifact_approvals self-test: FAILED (1)"]) + "\n").encode()
+    assert mutation.classify(1, report, b"") == "killed"
+    assert mutation.classify(1, report, b"traceback") == "invalid"
+    assert mutation.classify(1, report + b"extra\n", b"") == "invalid"
+    other = report.replace(b"FAIL  any other", b"PASS  any other").replace(
+        b"PASS  backfill", b"FAIL  backfill"
+    )
+    assert mutation.classify(1, other, b"") == "invalid"
+    assert mutation.classify(1, b"", b"") == "invalid"
+
+
+def test_mutation_cli_rejects_unsupported_rule(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(repo)
+    assert main(["verify", "mutate", KEY], cwd=repo) == 2
+    assert "unsupported" in capsys.readouterr().err
+
+
+@pytest.fixture
+def approval_repo(repo: Path) -> Path:
+    source = Path(__file__).resolve().parents[3]
+    for path in (mutation.CHECKER, mutation.REPORTER):
+        (repo / path).write_bytes((source / path).read_bytes())
+    write_rule(
+        repo,
+        {
+            "id": mutation.KEY,
+            "kind": "invariant",
+            "property": "An approved artifact edit fails the digest check",
+            "covers": json.dumps([mutation.CHECKER, mutation.REPORTER]),
+            "covers_hash": "",
+            "command": json.dumps(mutation.COMMAND),
+            "level": "sampled",
+            "red": mutation.PROOF,
+            "status": "unchecked",
+            "checked_at": "",
+            "commit": "",
+        },
+    )
+    (repo / PROOF).unlink()
+    (repo / PROOF).parent.rmdir()
+    commit(repo)
+    return repo
+
+
+def test_mutation_pilot_writes_compatible_proof_and_refreshes_ledger(
+    approval_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = approval_repo
+    source = (repo / mutation.CHECKER).read_bytes()
+    sample = mutation.edits(source, 0, 16)
+    assert sample == mutation.edits(source, 0, 16)
+    assert sample != mutation.edits(source, 1, 16)
+    assert len(set(sample)) == 16
+    known = sample[0]
+    assert known.apply(source) == source.replace(b"recorded != digest(artifact)", b"False", 1)
+
+    assert operate(repo, "run", mutation.KEY, "Checked the original rule without red proof")[1] == 1
+    assert state(repo) == "never-red"
+    head = commit(repo)
+    index = git_bytes(repo, "ls-files", "--stage")
+    assert main(["verify", "mutate", mutation.KEY], cwd=repo) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["attempted"] == 16 and not report["truncated"]
+    assert report["killed"] >= 1 and report["proof_written"]
+    assert report["score"] == report["killed"] / (report["killed"] + report["survived"])
+    assert (repo / mutation.CHECKER).read_bytes() == source
+    assert git_bytes(repo, "ls-files", "--stage") == index
+    proof = json.loads((repo / mutation.PROOF).read_bytes())
+    assert proof["commit"] == head and proof["mutation"] == known.location()
+    commit(repo)
+    tree = Tree(repo)
+    assert red_proof(tree, ledger(tree)[mutation.KEY])
+    assert state(repo) == "stale"
+    assert operate(repo, "run", mutation.KEY, "Checked the rule with refreshed red proof")[1] == 0
+    assert state(repo) == "holds"
+
+
+@pytest.mark.parametrize("path", [LEDGER, mutation.CHECKER, mutation.PROOF])
+def test_mutation_refuses_staged_differences(approval_repo: Path, path: str) -> None:
+    proof = approval_repo / mutation.PROOF
+    assert operate(approval_repo, "mutate", mutation.KEY, budget=1)[1] == 0
+    commit(approval_repo)
+    target = approval_repo / path
+    original = target.read_bytes()
+    expected = proof.read_bytes()
+    target.write_bytes(original + b"\n")
+    git_bytes(approval_repo, "add", "--", path)
+    target.write_bytes(original)
+    result, code = operate(approval_repo, "mutate", mutation.KEY, budget=1)
+    assert code == 2 and "uncommitted" in result["error"]
+    assert proof.read_bytes() == expected
+
+
+def test_mutation_refuses_untracked_or_concurrently_changed_proof(
+    approval_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = approval_repo / mutation.PROOF
+    path.parent.mkdir()
+    path.write_bytes(b"untracked evidence")
+    assert operate(approval_repo, "mutate", mutation.KEY, budget=1)[1] == 2
+    assert path.read_bytes() == b"untracked evidence"
+    path.unlink()
+    assert operate(approval_repo, "mutate", mutation.KEY, budget=1)[1] == 0
+    commit(approval_repo)
+    original = mutation.run_pilot
+
+    def change_proof(
+        tree: Tree, row: dict[str, str], budget: int, seed: int
+    ) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        result = original(tree, row, budget, seed)
+        path.write_bytes(b"concurrent edit")
+        return result
+
+    monkeypatch.setattr(mutation, "run_pilot", change_proof)
+    assert operate(approval_repo, "mutate", mutation.KEY, budget=1)[1] == 2
+    assert path.read_bytes() == b"concurrent edit"
+    path.unlink()
+    path.symlink_to(approval_repo / LEDGER)
+    assert operate(approval_repo, "mutate", mutation.KEY, budget=1)[1] == 2
+    assert path.is_symlink()
+
+
+def test_mutation_preserves_proof_without_attributable_kill(
+    approval_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, code = operate(approval_repo, "mutate", mutation.KEY, budget=1)
+    assert code == 0 and result["killed"] == 1
+    commit(approval_repo)
+    proof = (approval_repo / mutation.PROOF).read_bytes()
+
+    def timeout(*_args: Any, **kwargs: Any) -> tuple[int, bytes, bytes]:
+        if kwargs.get("replacement"):
+            raise subprocess.TimeoutExpired(mutation.COMMAND, 5)
+        lines = [f"  PASS  {label}" for label in mutation.LABELS]
+        return 0, "\n".join([*lines, mutation.SUMMARY + "PASSED", ""]).encode(), b""
+
+    monkeypatch.setattr(mutation, "run_check", timeout)
+    result, code = operate(approval_repo, "mutate", mutation.KEY, budget=1)
+    assert code == 0 and result["timed_out"] == 1 and result["score"] is None
+    assert (approval_repo / mutation.PROOF).read_bytes() == proof
+
+    monkeypatch.setattr(mutation, "run_check", lambda *_args, **_kwargs: (1, b"", b""))
+    result, code = operate(approval_repo, "mutate", mutation.KEY, budget=1)
+    assert code == 2 and "baseline" in result["error"]
+    assert (approval_repo / mutation.PROOF).read_bytes() == proof
+
+
+def test_mutation_rejects_syntax_errors_and_accounts_for_deadline(
+    approval_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tree = Tree(approval_repo, git_bytes(approval_repo, "rev-parse", "HEAD").decode().strip())
+    row = ledger(tree)[mutation.KEY]
+    syntax = mutation.Edit(1, 0, 1, 0, "syntax failure", ")")
+    source = tree.read(mutation.CHECKER)
+    assert source is not None
+    assert mutation.candidate_result(tree, row, source, syntax, float("inf")) == ("invalid", b"")
+
+    ticks = iter((0.0, 61.0))
+    monkeypatch.setattr(mutation, "monotonic", lambda: next(ticks))
+    # Align the synthetic clock used by the mutation loop with the snapshot clock.
+    monkeypatch.setattr("factory_cli.verification.monotonic", lambda: 0.0)
+    report, proof = mutation.run_pilot(tree, row, 1, 0)
+    assert report["truncated"] and report["attempted"] == 0
+    assert proof is None

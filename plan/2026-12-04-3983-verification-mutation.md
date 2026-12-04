@@ -49,7 +49,17 @@ Revert the feature PR. Existing compatible red proofs still work with the prior 
 
 ## Deviations
 
-None yet.
+None. This checkout’s artifact checker excludes only the Deviations section from the approval digest. Post-approval records are kept here to preserve the approved digest.
+
+### Implementation evidence
+
+- 1 red: `pytest -q shared/factory-cli/tests/test_verification.py -k mutation` → the attribution regression failed because the mutation module did not exist.
+- 1: `pytest -q shared/factory-cli/tests/test_verification.py` → deterministic sampling, exact assertion attribution, invalid output and syntax, timeout and deadline regression checks pass.
+- 1: `factory verify mutate approved-artifact-integrity` → a disposable full Factory checkout attempted all 16 candidates in the default budget, catching one mutation, with eight survivors, seven invalid outcomes and zero timeouts.
+- 2 red: `pytest -q shared/factory-cli/tests/test_verification.py -k mutation` → argparse refused the new subcommand before the unsupported-rule guard was reached.
+- 2: `factory verify run approved-artifact-integrity --note "Verified the real checker with generated red evidence"` → after committing the generated proof in the disposable checkout, the row moved from stale to holds, with the mutation leaving the index and covered source unchanged.
+- 2: `ruff check shared/factory-cli` → passed.
+- 2: `mypy --strict shared/factory-cli/factory_cli` → passed for 15 source files.
 
 ## Evidence
 

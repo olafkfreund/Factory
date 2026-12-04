@@ -14,6 +14,7 @@ import sys
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
+from time import monotonic
 from typing import Any
 
 LEDGER = "verify/ledger.tsv"
@@ -332,44 +333,46 @@ def write_snapshot_entry(path: Path, destination: Path, mode: str, content: byte
         raise VerificationError("unsupported Git file mode")
 
 
-def snapshot(tree: Tree, destination: Path) -> None:
+def time_left(deadline: float | None, limit: float) -> float:
+    remaining = limit if deadline is None else min(limit, deadline - monotonic())
+    if remaining <= 0:
+        raise subprocess.TimeoutExpired("verification snapshot or checker", limit)
+    return remaining
+
+
+def snapshot(tree: Tree, destination: Path, deadline: float | None = None) -> None:
     """Copy the exact tracked blobs and safe links without Git export transforms."""
-    with tempfile.TemporaryFile() as request:
+    with tempfile.TemporaryFile() as request, tempfile.TemporaryFile() as response:
         for _, oid in tree.entries.values():
+            time_left(deadline, TIMEOUT)
             request.write(oid.encode("ascii") + b"\n")
         request.seek(0)
-        with subprocess.Popen(  # noqa: S603 - read exact Git blob objects
+        result = subprocess.run(  # noqa: S603 - read exact Git blob objects
             ["git", "-C", str(tree.root), "cat-file", "--batch"],  # noqa: S607
             stdin=request,
-            stdout=subprocess.PIPE,
+            stdout=response,
             stderr=subprocess.DEVNULL,
-        ) as proc:
-            if proc.stdout is None:
-                raise VerificationError("missing Git snapshot stream")
-            try:
-                for name, (mode, oid) in tree.entries.items():
-                    path = destination / path_key(name)
-                    header = proc.stdout.readline().split()
-                    if len(header) != BLOB_HEADER_FIELDS or header[:2] != [
-                        oid.encode("ascii"),
-                        b"blob",
-                    ]:
-                        raise VerificationError("snapshot contains a non-blob Git entry")
-                    size = int(header[2])
-                    content = proc.stdout.read(size)
-                    if len(content) != size or proc.stdout.read(1) != b"\n":
-                        raise VerificationError("incomplete Git snapshot")
-                    write_snapshot_entry(path, destination, mode, content)
-                for name, (mode, _) in tree.entries.items():
-                    if mode == "120000" and not (destination / name).resolve().is_relative_to(
-                        destination
-                    ):
-                        raise VerificationError("snapshot symlink escapes the checkout")
-                if proc.wait(timeout=TIMEOUT):
-                    raise VerificationError("Git snapshot failed")
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
+            timeout=time_left(deadline, TIMEOUT),
+            check=False,
+        )
+        if result.returncode:
+            raise VerificationError("Git snapshot failed")
+        response.seek(0)
+        for name, (mode, oid) in tree.entries.items():
+            time_left(deadline, TIMEOUT)
+            path = destination / path_key(name)
+            header = response.readline().split()
+            if len(header) != BLOB_HEADER_FIELDS or header[:2] != [oid.encode("ascii"), b"blob"]:
+                raise VerificationError("snapshot contains a non-blob Git entry")
+            size = int(header[2])
+            content = response.read(size)
+            if len(content) != size or response.read(1) != b"\n":
+                raise VerificationError("incomplete Git snapshot")
+            write_snapshot_entry(path, destination, mode, content)
+        for name, (mode, _) in tree.entries.items():
+            time_left(deadline, TIMEOUT)
+            if mode == "120000" and not (destination / name).resolve().is_relative_to(destination):
+                raise VerificationError("snapshot symlink escapes the checkout")
 
 
 def exhaustive_output(raw: bytes) -> bool:
@@ -380,15 +383,26 @@ def exhaustive_output(raw: bytes) -> bool:
     return isinstance(report, dict) and report.get("exhaustive") is True
 
 
-def execute(tree: Tree, row: Row) -> bool:
+def run_check(
+    tree: Tree,
+    row: Row,
+    *,
+    replacement: tuple[str, bytes] | None = None,
+    deadline: float | None = None,
+    capture: bool = False,
+) -> tuple[int, bytes, bytes]:
     with (
         tempfile.TemporaryDirectory(prefix="factory-verify-") as directory,
         tempfile.TemporaryFile() as output,
+        tempfile.TemporaryFile() as errors,
     ):
         scratch = Path(directory).resolve()
         source = scratch / "source"
         source.mkdir()
-        snapshot(tree, source)
+        snapshot(tree, source, deadline)
+        if replacement is not None:
+            name, content = replacement
+            (source / name).write_bytes(content)
         home = scratch / "home"
         home.mkdir()
         search_path = os.pathsep.join(
@@ -402,19 +416,27 @@ def execute(tree: Tree, row: Row) -> bool:
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=output,
-                stderr=subprocess.DEVNULL,
-                timeout=TIMEOUT,
+                stderr=errors if capture else subprocess.DEVNULL,
+                timeout=time_left(deadline, 5 if capture else TIMEOUT),
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired):
-            return False
-        if result.returncode:
-            return False
-        if row["level"] != "exhaustive":
-            return True
+            if capture:
+                raise
+            return -1, b"", b""
+        if not capture and (result.returncode or row["level"] != "exhaustive"):
+            return result.returncode, b"", b""
+
         output.seek(0)
-        report = output.read(OUTPUT_LIMIT + 1)
-        return len(report) <= OUTPUT_LIMIT and exhaustive_output(report)
+        errors.seek(0)
+        return result.returncode, output.read(OUTPUT_LIMIT + 1), errors.read(1)
+
+
+def execute(tree: Tree, row: Row) -> bool:
+    exit_code, report, _ = run_check(tree, row)
+    return exit_code == 0 and (
+        row["level"] != "exhaustive" or (len(report) <= OUTPUT_LIMIT and exhaustive_output(report))
+    )
 
 
 def save_result(root: Path, rows: dict[str, Row], event: Row) -> None:
@@ -482,14 +504,21 @@ def run_property(root: Path, key: str, note: str) -> str:
     return "never-red" if outcome == "holds" and proof is None else outcome
 
 
-def operate(
+def operate(  # noqa: PLR0913 - shared verification command dispatch
     cwd: Path,
     operation: str,
     target: str = "",
     note: str = "",
+    *,
+    budget: int = 16,
+    seed: int = 0,
 ) -> tuple[dict[str, Any], int]:
     try:
         root = checkout(cwd)
+        if operation == "mutate":
+            from factory_cli.verification_mutation import mutate  # noqa: PLC0415
+
+            return mutate(root, target, budget, seed), 0
         if operation == "run":
             state = run_property(root, target, note)
             return {"id": target, "status": state}, 0 if state == "holds" else 1
