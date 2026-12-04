@@ -26,6 +26,7 @@ from factory_cli.submit import EXIT_PRECONDITION, run_submit
 from factory_cli.testrun import run_test, validate_correlation_key
 from factory_cli.transport import redact_text
 from factory_cli.verification import operate as verify_operate
+from factory_cli.verification_mutation import operate_mutation
 
 _PARSE_CTX: contextvars.ContextVar[tuple[dict[str, str] | None, Path | None, bool]] = (
     contextvars.ContextVar("_PARSE_CTX", default=(None, None, False))
@@ -58,6 +59,10 @@ def _add_verify_parser(sub: argparse._SubParsersAction[_RedactingArgumentParser]
     verify_run = verify_sub.add_parser("run")
     verify_run.add_argument("target", metavar="ID")
     verify_run.add_argument("--note", required=True)
+    mutate = verify_sub.add_parser("mutate")
+    mutate.add_argument("target", metavar="ID")
+    mutate.add_argument("--budget", type=int, default=16)
+    mutate.add_argument("--seed", type=int, default=0)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -210,12 +215,13 @@ def _dispatch_command(  # noqa: PLR0912
 ) -> int:
     cmd = str(args.command)
     if cmd == "verify":
-        result, code = verify_operate(
-            rt.cwd or Path.cwd(),
-            args.operation,
-            getattr(args, "target", ""),
-            getattr(args, "note", ""),
-        )
+        cwd = rt.cwd or Path.cwd()
+        if args.operation == "mutate":
+            result, code = operate_mutation(cwd, args.target, args.budget, args.seed)
+        else:
+            result, code = verify_operate(
+                cwd, args.operation, getattr(args, "target", ""), getattr(args, "note", "")
+            )
         _emit(json.dumps(result), err=code != 0)
         return code
 
