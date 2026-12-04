@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 1ada714489a99a22
+intent_digest: b73e1a014445646f
 issue: 3984
 intent: intent/2026-12-04-3984-state-model-checker.md
 ---
