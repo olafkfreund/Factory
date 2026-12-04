@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_digest: 927f3782978ad9db
+approved_digest: d43ad5a5baa7cc4a
 spec_digest: 0e99c65301674544
 issue: 3982
 spec: spec/2026-12-03-3982-verification-ledger.md
@@ -23,7 +23,8 @@ files:
   - verify/red/approved-artifact-integrity.txt
   - NOTICE
   - plan/2026-12-03-3982-verification-ledger.md
-dependencies: []
+dependencies:
+  - .github/workflows/verification-ledger.yml
 ---
 
 # Plan: Keep verification evidence current with the code it covers
