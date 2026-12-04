@@ -16,6 +16,7 @@ from factory_cli.model_report import (
     validate_report,
 )
 from factory_cli.verification import (
+    LEDGER,
     OUTPUT_LIMIT,
     TIMEOUT,
     Tree,
@@ -51,7 +52,7 @@ def operate_model(cwd: Path, model_file: str, limits: Limits) -> tuple[dict[str,
             or any(
                 committed.entries.get(path) != working.entries.get(path)
                 for path in committed.entries.keys() | working.entries.keys()
-                if contains(paths, path)
+                if path == LEDGER or contains(paths, path)
             )
             or covered_hash(committed, row) != covered_hash(working, row)
         ):

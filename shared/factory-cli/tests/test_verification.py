@@ -188,6 +188,8 @@ def test_mcp_binds_to_startup_checkout(repo: Path, monkeypatch: pytest.MonkeyPat
     invalid = json.loads(server.tools["verify_mutate"](KEY, budget=True))
     assert invalid["exit_code"] == 2
     assert "budget" in invalid["error"]
+    unsafe = json.loads(server.tools["model_check"]("../artifact-approval.json"))
+    assert unsafe["exit_code"] == 2 and "registered model descriptor" in unsafe["error"]
 
 
 def test_concurrent_change_does_not_record_proof(
@@ -498,7 +500,7 @@ def test_ledger_detects_stale_edits_to_card_source(repo: Path) -> None:
 
 
 def test_registered_model_reads_only_committed_inputs(
-    repo: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     model = MODELS[0]
     source = Path(__file__).resolve().parents[3]
@@ -525,8 +527,12 @@ def test_registered_model_reads_only_committed_inputs(
     assert report["commit"] == revision and report["progress"] == "undecided"
 
     descriptor = repo / model.descriptor
+    assert main(["verify", "model-check", model.descriptor], cwd=repo) == 0
+    assert json.loads(capsys.readouterr().out)["exhaustive"] is True
+
     original = descriptor.read_bytes()
     descriptor.write_bytes(original + b"\n")
+    assert operate_model(repo, model.descriptor, Limits(states=1))[1] == 2
     git_bytes(repo, "add", "--", model.descriptor)
     descriptor.write_bytes(original)
     report, code = operate_model(repo, model.descriptor, Limits(states=1))

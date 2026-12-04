@@ -81,6 +81,19 @@ For an unmerged change, abandon its task branch. After merge, roll back the comp
 
 ### Evidence
 
+- 1 red: `pytest -q shared/factory-cli/tests/test_model_checker.py` → failed to collect because the engine did not exist.
+- 1: `pytest -q shared/factory-cli/tests/test_model_checker.py` → regression checks cover shortest paths, fairness, state identity, predicate failures, refusal behavior and resource cutoffs.
+- 2 red: `pytest -q tests/test_model_check_artifact_approval.py` → the requested runner was absent.
+- 2: `python3 -I scripts/model_check_artifact_approval.py` → the clean runner explored 1,376 states and 16,512 attempts. The predecessor-bypass control reported the forbidden spec approval with a one-step trace.
+- 2: `python3 -I scripts/check_artifact_approvals.py --self-test` → all existing assertions passed. Wrapper parity tests preserve predecessor and parsing diagnostics.
+- 3 red: `pytest -q shared/factory-cli/tests/test_verification_models.py` → argparse refused the subcommand before descriptor validation could run.
+- 3: The actual MCP server returned an exhaustive result for the bound checkout and refused a traversal descriptor. The CLI, staged and working inputs, invalid reports and outer timeout are also covered by regression checks.
+- 4 red: `pytest -q shared/factory-cli/tests/test_verification.py -k stale_edits_to_card_source` → the old touched-file prefix filter silently skipped the changed property.
+- 4: `factory verify run model-artifact-approval --note "Explored the committed approval model with its planted control"` → model row reached holds. The prior approval-integrity row also reached holds with a refreshed red proof.
+- 4: `pytest -q shared/factory-cli/tests tests/test_artifact_gate.py tests/test_artifact_scope.py tests/test_gate_honesty.py tests/test_check_artifact_approvals.py tests/test_model_check_artifact_approval.py` → 310 tests passed before the final review regressions. Targeted regressions reran after review.
+- 4: `python3 -P -m factory_cli.verification check --root . --base-sha <base> --head-sha <head>` → exact-head ledger evidence check passed.
+- 5: Pending the hub merge and the companion's own artifact workflow.
+
 ### Review triage
 
 
@@ -96,3 +109,10 @@ For an unmerged change, abandon its task branch. After merge, roll back the comp
 - claude-plan r1 F9 A registered descriptor is usable in any trusted checkout containing the matching definitions => rejected: the approved local boundary is the bound trusted checkout and exact model definition; companion production imports must resolve in its snapshot
 - claude-plan r1 F10 Approval coverage should name the imported reporter => fixed (step 4 names scripts/selftest_report.py)
 - claude-plan r1 F11 The upstream attribution revision was implicit => fixed (step 1 names the verified upstream revision)
+
+- claude-diff r1: 5 findings
+- claude-diff r1 F1 The first red control differed from the planned predecessor bypass => fixed (committed the bypass and its one-step trace)
+- claude-diff r1 F2 Several graph boundary cases had only manual checks => fixed (added multi-initial, simultaneous trigger and goal, adapter error, grouped revisit and deadline regressions)
+- claude-diff r1 F3 Public entry point and dirty working model inputs lacked coverage => fixed (called the real MCP server and added public CLI, bound tool and dirty-input test cases)
+- claude-diff r1 F4 More predecessor diagnostic parity cases were needed => fixed (tested exact failure text and exits for wrong, missing, malformed, draft and stale predecessor cases)
+- claude-diff r1 F5 Depth cutoff skipped remaining attempts at the frontier => fixed (record the cutoff and finish checking permitted-depth states before returning bounded)

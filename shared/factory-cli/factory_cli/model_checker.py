@@ -85,6 +85,14 @@ def canonical(value: object) -> bool:
     return value is None or type(value) in (str, int, bool)
 
 
+def same_state(first: object, second: object) -> bool:
+    if type(first) is tuple and type(second) is tuple:
+        return len(first) == len(second) and all(
+            same_state(a, b) for a, b in zip(first, second, strict=True)
+        )
+    return type(first) is type(second) and first == second
+
+
 def predicate(value: bool, name: str) -> bool:
     if type(value) is not bool:
         raise ModelError(f"invalid predicate: {name}")
@@ -123,7 +131,7 @@ def attempt(action: Action[State], state: State, param: Parameter) -> Transition
         raise ModelError(f"invalid transition: {action.name}")
     if change.accepted != expected:
         raise ModelError(f"acceptance: {action.name}")
-    if not change.accepted and change.state != state:
+    if not change.accepted and not same_state(change.state, state):
         raise ModelError(f"refusal changed state: {action.name}")
     return change
 
@@ -136,6 +144,7 @@ class Search(Generic[State]):
     result: Result[State] = field(default_factory=Result)
     graph: dict[State, list[Step[State]]] = field(default_factory=dict)
     parents: dict[State, Step[State] | None] = field(default_factory=dict)
+    representatives: dict[State, State] = field(default_factory=dict)
     queue: deque[tuple[State, int]] = field(default_factory=deque)
     pending: Step[State] | None = None
     focus: tuple[State] | None = None
@@ -144,12 +153,16 @@ class Search(Generic[State]):
         if not canonical(state):
             raise ModelError("invalid initial state")
         if state in self.graph:
+            if not same_state(state, self.representatives[state]):
+                raise ModelError("ambiguous canonical state equality")
             return
         if depth > self.limits.depth:
-            raise ModelLimitError("depth")
+            self.result.limit = "depth"
+            return
         if len(self.graph) == self.limits.states:
             raise ModelLimitError("states")
         self.graph[state] = []
+        self.representatives[state] = state
         self.parents[state] = edge
         self.result.states += 1
         self.focus = (state,)
@@ -385,6 +398,8 @@ def explore(model: Model[State], limits: Limits = DEFAULT_LIMITS) -> Result[Stat
             check_time(search.deadline)
             state, depth = search.queue.popleft()
             search.expand(state, depth)
+        if result.limit is not None:
+            return result
         for obligation in model.progress:
             check_progress(search, obligation)
             if result.failure:

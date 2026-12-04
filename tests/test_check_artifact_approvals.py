@@ -345,3 +345,25 @@ def test_approval_rejects_invalid_status_before_loading_bad_predecessor(
     assert _approve(drafts, "spec") == 1
     assert "already approved" in capsys.readouterr().err
     assert _approve(drafts, "spec", "--backfill") == 2
+
+
+def test_approval_preserves_predecessor_diagnostics(
+    drafts: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _approve(drafts, "spec") == 1
+    assert f"predecessor intent/{_SLUG}.md is not approved" in capsys.readouterr().err
+    _edit(drafts, "spec", f"intent/{_SLUG}.md", "intent/wrong.md")
+    assert _approve(drafts, "spec") == 1
+    assert f"intent: is 'intent/wrong.md', expected 'intent/{_SLUG}.md'" in capsys.readouterr().err
+    _edit(drafts, "spec", "intent/wrong.md", f"intent/{_SLUG}.md")
+    _path(drafts, "intent").unlink()
+    assert _approve(drafts, "spec") == 1
+    assert f"intent/{_SLUG}.md does not exist" in capsys.readouterr().err
+    _write(drafts, "intent", "malformed intent")
+    assert _approve(drafts, "spec") == 2
+    assert "frontmatter must open on line 1 and close" in capsys.readouterr().err
+    _write(drafts, "intent", "---\nstatus: draft\n---\noriginal\n")
+    assert _approve(drafts, "intent") == 0
+    _edit(drafts, "intent", "original", "changed")
+    assert _approve(drafts, "spec") == 1
+    assert f"upstream fails its check: intent/{_SLUG}.md: changed" in capsys.readouterr().err
