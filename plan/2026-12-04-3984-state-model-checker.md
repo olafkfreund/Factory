@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: d507fd6cba6af032
+spec_digest: 1ada714489a99a22
 issue: 3984
 spec: spec/2026-12-04-3984-state-model-checker.md
 tiers:
