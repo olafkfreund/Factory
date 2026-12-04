@@ -390,7 +390,7 @@ def test_mutation_pilot_writes_compatible_proof_and_refreshes_ledger(
 @pytest.mark.parametrize("path", [LEDGER, mutation.CHECKER, mutation.PROOF])
 def test_mutation_refuses_staged_differences(approval_repo: Path, path: str) -> None:
     proof = approval_repo / mutation.PROOF
-    assert operate(approval_repo, "mutate", mutation.KEY, budget=1)[1] == 0
+    assert mutation.operate_mutation(approval_repo, mutation.KEY, budget=1)[1] == 0
     commit(approval_repo)
     target = approval_repo / path
     original = target.read_bytes()
@@ -398,7 +398,7 @@ def test_mutation_refuses_staged_differences(approval_repo: Path, path: str) -> 
     target.write_bytes(original + b"\n")
     git_bytes(approval_repo, "add", "--", path)
     target.write_bytes(original)
-    result, code = operate(approval_repo, "mutate", mutation.KEY, budget=1)
+    result, code = mutation.operate_mutation(approval_repo, mutation.KEY, budget=1)
     assert code == 2 and "uncommitted" in result["error"]
     assert proof.read_bytes() == expected
 
@@ -409,10 +409,10 @@ def test_mutation_refuses_untracked_or_concurrently_changed_proof(
     path = approval_repo / mutation.PROOF
     path.parent.mkdir()
     path.write_bytes(b"untracked evidence")
-    assert operate(approval_repo, "mutate", mutation.KEY, budget=1)[1] == 2
+    assert mutation.operate_mutation(approval_repo, mutation.KEY, budget=1)[1] == 2
     assert path.read_bytes() == b"untracked evidence"
     path.unlink()
-    assert operate(approval_repo, "mutate", mutation.KEY, budget=1)[1] == 0
+    assert mutation.operate_mutation(approval_repo, mutation.KEY, budget=1)[1] == 0
     commit(approval_repo)
     original = mutation.run_pilot
 
@@ -424,18 +424,18 @@ def test_mutation_refuses_untracked_or_concurrently_changed_proof(
         return result
 
     monkeypatch.setattr(mutation, "run_pilot", change_proof)
-    assert operate(approval_repo, "mutate", mutation.KEY, budget=1)[1] == 2
+    assert mutation.operate_mutation(approval_repo, mutation.KEY, budget=1)[1] == 2
     assert path.read_bytes() == b"concurrent edit"
     path.unlink()
     path.symlink_to(approval_repo / LEDGER)
-    assert operate(approval_repo, "mutate", mutation.KEY, budget=1)[1] == 2
+    assert mutation.operate_mutation(approval_repo, mutation.KEY, budget=1)[1] == 2
     assert path.is_symlink()
 
 
 def test_mutation_preserves_proof_without_attributable_kill(
     approval_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    result, code = operate(approval_repo, "mutate", mutation.KEY, budget=1)
+    result, code = mutation.operate_mutation(approval_repo, mutation.KEY, budget=1)
     assert code == 0 and result["killed"] == 1
     commit(approval_repo)
     proof = (approval_repo / mutation.PROOF).read_bytes()
@@ -447,12 +447,12 @@ def test_mutation_preserves_proof_without_attributable_kill(
         return 0, "\n".join([*lines, mutation.SUMMARY + "PASSED", ""]).encode(), b""
 
     monkeypatch.setattr(mutation, "run_check", timeout)
-    result, code = operate(approval_repo, "mutate", mutation.KEY, budget=1)
+    result, code = mutation.operate_mutation(approval_repo, mutation.KEY, budget=1)
     assert code == 0 and result["timed_out"] == 1 and result["score"] is None
     assert (approval_repo / mutation.PROOF).read_bytes() == proof
 
     monkeypatch.setattr(mutation, "run_check", lambda *_args, **_kwargs: (1, b"", b""))
-    result, code = operate(approval_repo, "mutate", mutation.KEY, budget=1)
+    result, code = mutation.operate_mutation(approval_repo, mutation.KEY, budget=1)
     assert code == 2 and "baseline" in result["error"]
     assert (approval_repo / mutation.PROOF).read_bytes() == proof
 

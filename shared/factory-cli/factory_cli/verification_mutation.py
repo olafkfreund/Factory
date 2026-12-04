@@ -20,6 +20,7 @@ from factory_cli.verification import (
     OUTPUT_LIMIT,
     Tree,
     VerificationError,
+    checkout,
     covered_hash,
     covers,
     git_bytes,
@@ -293,3 +294,14 @@ def mutate(root: Path, key: str, budget: int, seed: int) -> dict[str, Any]:
         if proof is not None:
             save_proof(root, committed, row, previous, proof)
     return result
+
+
+def operate_mutation(
+    cwd: Path, key: str, budget: int = 16, seed: int = 0
+) -> tuple[dict[str, Any], int]:
+    try:
+        return mutate(checkout(cwd), key, budget, seed), 0
+    except VerificationError as exc:
+        return {"error": str(exc)}, 2
+    except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired):
+        return {"error": "unable to run the verification mutation pilot"}, 2

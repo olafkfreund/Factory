@@ -49,7 +49,7 @@ Revert the feature PR. Existing compatible red proofs still work with the prior 
 
 ## Deviations
 
-None. This checkout’s artifact checker excludes only the Deviations section from the approval digest. Post-approval records are kept here to preserve the approved digest.
+The final CLI and MCP dispatch use the mutation module’s shared operation directly. This removes the import cycle between the mutation adapter and the ledger core that CodeQL reported. This checkout’s artifact checker excludes only the Deviations section from the approval digest. Post-approval records are kept here to preserve the approved digest.
 
 ### Implementation evidence
 

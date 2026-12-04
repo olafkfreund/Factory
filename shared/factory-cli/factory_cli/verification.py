@@ -504,21 +504,14 @@ def run_property(root: Path, key: str, note: str) -> str:
     return "never-red" if outcome == "holds" and proof is None else outcome
 
 
-def operate(  # noqa: PLR0913 - shared verification command dispatch
+def operate(
     cwd: Path,
     operation: str,
     target: str = "",
     note: str = "",
-    *,
-    budget: int = 16,
-    seed: int = 0,
 ) -> tuple[dict[str, Any], int]:
     try:
         root = checkout(cwd)
-        if operation == "mutate":
-            from factory_cli.verification_mutation import mutate  # noqa: PLC0415
-
-            return mutate(root, target, budget, seed), 0
         if operation == "run":
             state = run_property(root, target, note)
             return {"id": target, "status": state}, 0 if state == "holds" else 1

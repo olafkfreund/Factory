@@ -24,6 +24,7 @@ from factory_cli.submit import run_submit
 from factory_cli.testrun import run_test
 from factory_cli.transport import redact_structure, redact_text
 from factory_cli.verification import operate as verify_operate
+from factory_cli.verification_mutation import operate_mutation
 
 
 class McpServerProtocol(Protocol):
@@ -194,9 +195,7 @@ def build_mcp_server() -> McpServerProtocol:
         return dump_mcp_json({**result, "exit_code": exit_code})
 
     def verify_mutate(property_id: str, budget: StrictInt = 16, seed: StrictInt = 0) -> str:
-        result, exit_code = verify_operate(
-            verify_cwd, "mutate", property_id, budget=budget, seed=seed
-        )
+        result, exit_code = operate_mutation(verify_cwd, property_id, budget, seed)
         return dump_mcp_json({**result, "exit_code": exit_code})
 
     server.add_tool(
