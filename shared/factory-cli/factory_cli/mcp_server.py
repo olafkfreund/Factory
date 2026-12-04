@@ -19,11 +19,13 @@ from pydantic import StrictInt
 from factory_cli.actions import run_action, run_card, run_project
 from factory_cli.config import RuntimeContext, collect_known_secrets
 from factory_cli.doctor import run_doctor
+from factory_cli.model_report import MAX_LIMITS, Limits
 from factory_cli.status import run_status
 from factory_cli.submit import run_submit
 from factory_cli.testrun import run_test
 from factory_cli.transport import redact_structure, redact_text
 from factory_cli.verification import operate as verify_operate
+from factory_cli.verification_models import operate_model
 from factory_cli.verification_mutation import operate_mutation
 
 
@@ -198,6 +200,26 @@ def build_mcp_server() -> McpServerProtocol:
         result, exit_code = operate_mutation(verify_cwd, property_id, budget, seed)
         return dump_mcp_json({**result, "exit_code": exit_code})
 
+    def model_check(
+        model_file: str,
+        states: StrictInt = MAX_LIMITS["states"],
+        transitions: StrictInt = MAX_LIMITS["transitions"],
+        depth: StrictInt = MAX_LIMITS["depth"],
+        seconds: StrictInt = MAX_LIMITS["seconds"],
+    ) -> str:
+        try:
+            result, code = operate_model(
+                verify_cwd, model_file, Limits(states, transitions, depth, seconds)
+            )
+        except ValueError as exc:
+            result, code = {"error": str(exc)}, 2
+        return dump_mcp_json({**result, "exit_code": code})
+
+    server.add_tool(
+        model_check,
+        name="model_check",
+        description="Explore a registered model in a trusted checkout.",
+    )
     server.add_tool(
         verify_mutate,
         name="verify_mutate",

@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from factory_cli import mcp_server, verification_mutation as mutation
 from factory_cli.__main__ import main
+from factory_cli.model_report import MODELS, Limits
 from factory_cli.verification import (
     HISTORY,
     LEDGER,
@@ -23,6 +24,7 @@ from factory_cli.verification import (
     operate,
     red_proof,
 )
+from factory_cli.verification_models import operate_model
 
 PROOF = "verify/red/pilot.txt"
 KEY = "pilot-check"
@@ -186,6 +188,8 @@ def test_mcp_binds_to_startup_checkout(repo: Path, monkeypatch: pytest.MonkeyPat
     invalid = json.loads(server.tools["verify_mutate"](KEY, budget=True))
     assert invalid["exit_code"] == 2
     assert "budget" in invalid["error"]
+    unsafe = json.loads(server.tools["model_check"]("../artifact-approval.json"))
+    assert unsafe["exit_code"] == 2 and "registered model descriptor" in unsafe["error"]
 
 
 def test_concurrent_change_does_not_record_proof(
@@ -480,3 +484,69 @@ def test_mutation_rejects_syntax_errors_and_accounts_for_deadline(
     report, proof = mutation.run_pilot(tree, row, 1, 0)
     assert report["truncated"] and report["attempted"] == report["timed_out"] == 1
     assert proof is None
+
+
+def test_ledger_detects_stale_edits_to_card_source(repo: Path) -> None:
+    card = repo / "apps/backend/cfactory/card_intake.py"
+    card.parent.mkdir(parents=True)
+    card.write_text("status = 'ready'\n")
+    commit(repo)
+    row = ledger(Tree(repo))[KEY]
+    row["covers"] = json.dumps(["scripts", "apps/backend/cfactory/card_intake.py"])
+    write_rule(repo, row)
+    base = good(repo)
+    card.write_text("status = 'done'\n")
+    assert check_pr(repo, base, commit(repo)) == [f"{KEY}: stale"]
+
+
+def test_registered_model_reads_only_committed_inputs(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    model = MODELS[0]
+    source = Path(__file__).resolve().parents[3]
+    for path in model.required_coverage:
+        destination = repo / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes((source / path).read_bytes())
+    package_init = Path("shared/factory-cli/factory_cli/__init__.py")
+    (repo / package_init).write_bytes((source / package_init).read_bytes())
+    commit(repo)
+    row = ledger(Tree(repo))[KEY]
+    row.update(
+        id=model.property_id,
+        command=json.dumps(model.argv),
+        covers=json.dumps(model.required_coverage),
+        level="exhaustive",
+        red="",
+    )
+    write_rule(repo, row)
+    revision = commit(repo)
+
+    report, code = operate_model(repo, model.descriptor, Limits(states=1))
+    assert code == 1 and report["assurance"] == "bounded"
+    assert report["commit"] == revision and report["progress"] == "undecided"
+
+    descriptor = repo / model.descriptor
+    assert main(["verify", "model-check", model.descriptor], cwd=repo) == 0
+    assert json.loads(capsys.readouterr().out)["exhaustive"] is True
+
+    original = descriptor.read_bytes()
+    descriptor.write_bytes(original + b"\n")
+    assert operate_model(repo, model.descriptor, Limits(states=1))[1] == 2
+    git_bytes(repo, "add", "--", model.descriptor)
+    descriptor.write_bytes(original)
+    report, code = operate_model(repo, model.descriptor, Limits(states=1))
+    assert code == 2 and "commit registered model inputs" in report["error"]
+    git_bytes(repo, "reset", "--quiet", "HEAD", "--", model.descriptor)
+    descriptor.unlink()
+    descriptor.symlink_to(repo / LEDGER)
+    assert operate_model(repo, model.descriptor, Limits(states=1))[1] == 2
+
+    def timeout(*_args: Any, **_kwargs: Any) -> tuple[int, bytes, bytes]:
+        raise subprocess.TimeoutExpired(model.argv, 60)
+
+    descriptor.unlink()
+    descriptor.write_bytes(original)
+    monkeypatch.setattr("factory_cli.verification_models.run_check", timeout)
+    report, code = operate_model(repo, model.descriptor, Limits(states=1))
+    assert code == 1 and not report["exhaustive"] and report["progress"] == "undecided"

@@ -17,6 +17,14 @@ from pathlib import Path, PurePosixPath
 from time import monotonic
 from typing import Any
 
+from factory_cli.model_report import (
+    BY_ID,
+    DEFAULT_LIMITS,
+    RegisteredModel,
+    read_descriptor,
+    validate_report,
+)
+
 LEDGER = "verify/ledger.tsv"
 HISTORY = "verify/history.tsv"
 ROW_FIELDS = [
@@ -156,8 +164,10 @@ def vector(raw: str) -> list[str]:
 
 def covers(row: Row) -> list[str]:
     paths = [path_key(path) for path in vector(row["covers"])]
-    if any(not contains(["scripts", "shared"], path) for path in paths):
-        raise VerificationError("pilot coverage must be inside scripts/ or shared/")
+    if any(not contains(["scripts", "shared", "apps/backend/cfactory"], path) for path in paths):
+        raise VerificationError(
+            "coverage must be inside scripts/, shared/ or apps/backend/cfactory/"
+        )
     return paths
 
 
@@ -306,12 +316,16 @@ def check_pr(root: Path, base: str, head: str) -> list[str]:
             row == prior
             and row["red"] not in changed
             and log.get(key) == prior_log.get(key)
-            and not any(
-                path.startswith(("scripts/", "shared/")) and contains(paths, path)
-                for path in changed
-            )
+            and not any(contains(paths, path) for path in changed)
         ):
             continue
+        model = BY_ID.get(key)
+        if model is not None:
+            try:
+                model_definition(after, row, model)
+            except (ValueError, OSError):
+                problems.append(f"{key}: invalid model definition")
+                continue
         state = row_state(after, row, log.get(key))
         if state != "holds":
             problems.append(f"{key}: {state}")
@@ -383,13 +397,14 @@ def exhaustive_output(raw: bytes) -> bool:
     return isinstance(report, dict) and report.get("exhaustive") is True
 
 
-def run_check(
+def run_check(  # noqa: PLR0913 - shared checker execution controls
     tree: Tree,
     row: Row,
     *,
     replacement: tuple[str, bytes] | None = None,
     deadline: float | None = None,
     capture: bool = False,
+    timeout: float | None = None,
 ) -> tuple[int, bytes, bytes]:
     with (
         tempfile.TemporaryDirectory(prefix="factory-verify-") as directory,
@@ -417,7 +432,9 @@ def run_check(
                 stdin=subprocess.DEVNULL,
                 stdout=output,
                 stderr=errors if capture else subprocess.DEVNULL,
-                timeout=time_left(deadline, 5 if capture else TIMEOUT),
+                timeout=time_left(
+                    deadline, timeout if timeout is not None else (5 if capture else TIMEOUT)
+                ),
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired):
@@ -432,7 +449,38 @@ def run_check(
         return result.returncode, output.read(OUTPUT_LIMIT + 1), errors.read(1)
 
 
+def model_definition(tree: Tree, row: Row, model: RegisteredModel) -> str | None:
+    paths = covers(row)
+    if (
+        row["id"] != model.property_id
+        or row["level"] != "exhaustive"
+        or vector(row["command"]) != model.argv
+        or not all(contains(paths, path) for path in model.required_coverage)
+    ):
+        raise VerificationError("ledger property does not match the registered model")
+    raw = tree.read(model.descriptor)
+    if raw is None:
+        raise VerificationError("missing registered model descriptor")
+    try:
+        descriptor = read_descriptor(model, raw)
+    except ValueError as exc:
+        raise VerificationError("invalid registered model descriptor") from exc
+    engine_commit = descriptor.get("engine_commit")
+    return engine_commit if isinstance(engine_commit, str) else None
+
+
 def execute(tree: Tree, row: Row) -> bool:
+    model = BY_ID.get(row["id"])
+    if model is not None:
+        engine_commit = model_definition(tree, row, model)
+        try:
+            code, raw, errors = run_check(tree, row, capture=True, timeout=TIMEOUT)
+            if errors or len(raw) > OUTPUT_LIMIT:
+                return False
+            validate_report(raw, model, DEFAULT_LIMITS, code, engine_commit)
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            return False
+        return code == 0
     exit_code, report, _ = run_check(tree, row)
     return exit_code == 0 and (
         row["level"] != "exhaustive" or (len(report) <= OUTPUT_LIMIT and exhaustive_output(report))

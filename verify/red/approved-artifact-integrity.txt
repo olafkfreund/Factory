@@ -6,8 +6,17 @@
     "scripts/check_artifact_approvals.py",
     "--self-test"
   ],
-  "defect": "Disable the approved digest mismatch branch in a temporary copy of the checker.",
   "exit": 1,
   "output": "  PASS  plan over a draft spec is refused\n  PASS  approving in order passes\n  PASS  a deviations section does not count\n  FAIL  any other edit is reported as changed\n  PASS  backfill re-stamps\n  PASS  a re-approved spec makes the plan stale\ncheck_artifact_approvals self-test: FAILED (1)\n",
-  "spec": "spec/2026-12-03-3982-verification-ledger.md"
+  "defect": "disable digest mismatch at scripts/check_artifact_approvals.py:271",
+  "commit": "b9c7097e880d81559d3ffca3b42e305d6d8db5b0",
+  "seed": 0,
+  "mutation": {
+    "path": "scripts/check_artifact_approvals.py",
+    "line": 271,
+    "column": 13,
+    "end_line": 271,
+    "end_column": 41,
+    "operator": "disable digest mismatch"
+  }
 }
