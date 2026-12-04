@@ -5,14 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import re
-from collections.abc import Callable, Hashable
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import Any
 
-if TYPE_CHECKING:
-    from factory_cli.model_checker import Result
-
-State = TypeVar("State", bound=Hashable)
 DESCRIPTOR_VERSION = 1
 REPORT_VERSION = 1
 FAILURE = 1
@@ -148,6 +144,7 @@ def validate_report(
         and (complete or failure is not None or cutoff is not None)
         and progress in ("passed", "failed", "undecided")
         and (progress == "passed") == (complete and failure is None)
+        and (not complete or failure is None or progress == "failed")
         and (progress != "failed" or (failure is not None and bool(report.get("cycle"))))
         and isinstance(report.get("prefix"), list)
         and isinstance(report.get("cycle"), list)
@@ -164,7 +161,7 @@ def validate_report(
 
 def runner_main(
     model: str,
-    run: Callable[[Limits], Result[State]],
+    run: Callable[[Limits], dict[str, Any]],
     metadata: dict[str, object] | None = None,
 ) -> int:
     parser = argparse.ArgumentParser()
@@ -177,11 +174,11 @@ def runner_main(
     result = run(limits)
     report = {
         **(metadata or {}),
-        **asdict(result),
+        **result,
         "version": REPORT_VERSION,
         "model": model,
         "limits": asdict(limits),
-        "assurance": "exhaustive" if result.exhaustive else "bounded",
+        "assurance": "exhaustive" if result["exhaustive"] is True else "bounded",
     }
     print(json.dumps(report, separators=(",", ":")))  # noqa: T201 - model report protocol
-    return 0 if result.exhaustive and result.failure is None else FAILURE
+    return 0 if result["exhaustive"] is True and result["failure"] is None else FAILURE

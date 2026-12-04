@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import asdict
 from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from check_artifact_approvals import Artifact
-    from factory_cli.model_checker import Action, Model, Parameter, Result, Transition
+    from factory_cli.model_checker import Action, Model, Parameter, Transition
     from factory_cli.model_report import Limits
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -149,11 +150,11 @@ def approval_model(root: Path) -> Model[State]:  # noqa: PLR0915 - actions share
     )
 
 
-def run(limits: Limits) -> Result[State]:
+def run(limits: Limits) -> dict[str, Any]:
     from factory_cli.model_checker import explore  # noqa: PLC0415
 
     with TemporaryDirectory(prefix="factory-approval-model-") as directory:
-        return explore(approval_model(Path(directory)), limits)
+        return asdict(explore(approval_model(Path(directory)), limits))
 
 
 def main() -> int:
