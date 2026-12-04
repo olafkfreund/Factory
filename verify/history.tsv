@@ -1,0 +1,2 @@
+id	rule_hash	covers_hash	commit	checked_at	status	note
+approved-artifact-integrity	7ad61b6b5cc0f574fe1f1f474976b8b911692e02574c98483cbce6c580809481	014993a9c46ab64102bc9e7e281f14f1541f2cff5a8782db8565cddea712fff2	a39a935a3b40bca37f397e8733139ec43ae0ab55	2026-12-04T03:19:34.474434+00:00	holds	Confirmed the digest self-test catches a disabled mismatch check in an isolated copy

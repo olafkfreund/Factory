@@ -154,3 +154,24 @@ factory status af:<task-id>
 factory status tf:<project-id>/<spec-id>
 factory status <correlation-key>
 ```
+
+## Verification ledger
+
+Run these commands from a trusted Git checkout:
+
+```sh
+factory verify status
+factory verify cover scripts/check_artifact_approvals.py
+factory verify run approved-artifact-integrity --note 'Reviewed the checker and its failing control'
+```
+
+Commit the selected rule, its red proof, and covered changes before running the
+check. The command runs the committed snapshot with a temporary home and a
+minimal environment. Local check commands have ordinary user process
+permissions, so use this command only with trusted checkouts. Commit the
+updated ledger and appended history after a run. The GitHub check validates
+records and binds them to the covered source. Executable-bit changes alone
+are outside the coverage hash.
+
+The stdio MCP server binds `verify_status`, `verify_cover`, and `verify_run` to
+its startup checkout. The run tool returns its result and exit code.

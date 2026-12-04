@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextvars
+import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -24,6 +25,7 @@ from factory_cli.status import run_status
 from factory_cli.submit import EXIT_PRECONDITION, run_submit
 from factory_cli.testrun import run_test, validate_correlation_key
 from factory_cli.transport import redact_text
+from factory_cli.verification import operate as verify_operate
 
 _PARSE_CTX: contextvars.ContextVar[tuple[dict[str, str] | None, Path | None, bool]] = (
     contextvars.ContextVar("_PARSE_CTX", default=(None, None, False))
@@ -46,6 +48,16 @@ class _RedactingArgumentParser(argparse.ArgumentParser):
             () if skip_key_load else collect_known_secrets(env=env, home=home)
         )
         super()._print_message(redact_text(message, secrets), file)
+
+
+def _add_verify_parser(sub: argparse._SubParsersAction[_RedactingArgumentParser]) -> None:
+    verify_p = sub.add_parser("verify", help="Check the repository verification ledger")
+    verify_sub = verify_p.add_subparsers(dest="operation", required=True)
+    verify_sub.add_parser("status")
+    verify_sub.add_parser("cover").add_argument("target")
+    verify_run = verify_sub.add_parser("run")
+    verify_run.add_argument("target", metavar="ID")
+    verify_run.add_argument("--note", required=True)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -103,6 +115,8 @@ def build_parser() -> argparse.ArgumentParser:
         "target",
         help="Identifier: pf:<session> | af:<task> | tf:<project>/<spec> | <correlation-key>",
     )
+
+    _add_verify_parser(sub)
 
     project_p = sub.add_parser("project", help="List or register projects")
     project_sub = project_p.add_subparsers(dest="operation", required=True)
@@ -195,6 +209,16 @@ def _dispatch_command(  # noqa: PLR0912
     rt: RuntimeContext,
 ) -> int:
     cmd = str(args.command)
+    if cmd == "verify":
+        result, code = verify_operate(
+            rt.cwd or Path.cwd(),
+            args.operation,
+            getattr(args, "target", ""),
+            getattr(args, "note", ""),
+        )
+        _emit(json.dumps(result), err=code != 0)
+        return code
+
     if cmd == "mcp":
         from factory_cli.mcp_server import run_mcp_stdio  # noqa: PLC0415
 

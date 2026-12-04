@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib
 import json
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Literal, Protocol, cast
 
 from factory_cli.actions import run_action, run_card, run_project
@@ -20,6 +21,7 @@ from factory_cli.status import run_status
 from factory_cli.submit import run_submit
 from factory_cli.testrun import run_test
 from factory_cli.transport import redact_structure, redact_text
+from factory_cli.verification import operate as verify_operate
 
 
 class McpServerProtocol(Protocol):
@@ -177,6 +179,27 @@ def handle_factory_card(  # noqa: PLR0913 - mirrors the card tool arguments
 def build_mcp_server() -> McpServerProtocol:
     """Construct the MCP server with Factory tools registered."""
     server = _create_mcp_server("factory")
+    verify_cwd = Path.cwd()
+
+    def verify_status() -> str:
+        return dump_mcp_json(verify_operate(verify_cwd, "status")[0])
+
+    def verify_cover(path: str) -> str:
+        return dump_mcp_json(verify_operate(verify_cwd, "cover", path)[0])
+
+    def verify_run(property_id: str, note: str) -> str:
+        result, exit_code = verify_operate(verify_cwd, "run", property_id, note)
+        return dump_mcp_json({**result, "exit_code": exit_code})
+
+    server.add_tool(verify_status, name="verify_status", description="Read verification status.")
+    server.add_tool(
+        verify_cover, name="verify_cover", description="Find a property's covered path."
+    )
+    server.add_tool(
+        verify_run,
+        name="verify_run",
+        description="Run a ledger check in the server's trusted checkout and record the result.",
+    )
 
     def factory_submit(
         slug: str,
