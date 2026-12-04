@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from check_artifact_approvals import Artifact, Finding
-    from factory_cli.model_checker import Action, Model, Parameter, Transition
+    from factory_cli.model_checker import Model, Parameter
     from factory_cli.model_report import Limits
 
 ROOT = Path(__file__).resolve().parents[1]
