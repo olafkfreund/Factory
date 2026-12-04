@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 0e99c65301674544
+intent_digest: 319ec5226bba05b2
 issue: 3982
 intent: intent/2026-12-03-3982-verification-ledger.md
 ---
