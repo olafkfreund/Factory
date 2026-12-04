@@ -36,13 +36,14 @@ def test_report_rejects_false_exhaustive_pass() -> None:
         "cycle": [],
     }
     assert validate_report(json.dumps(report).encode(), model, DEFAULT_LIMITS, 0, None) == report
-    for change in (
+    changes: tuple[dict[str, object], ...] = (
         {"model": "another-model"},
         {"limits": {}},
         {"failure": "unexpected state"},
         {"progress": "undecided"},
         {"exhaustive": 1},
-    ):
+    )
+    for change in changes:
         with pytest.raises(ValueError):
             validate_report(
                 json.dumps({**report, **change}).encode(), model, DEFAULT_LIMITS, 0, None

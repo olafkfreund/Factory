@@ -120,8 +120,15 @@ def strip_comment(value: str) -> str:
 def parse(path: Path) -> Artifact:
     try:
         text = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise UnreadableError(f"{path}: {exc}") from exc
+    return parse_text(path, text)
+
+
+def parse_text(path: Path, text: str) -> Artifact:
+    try:
         lines, end = split_frontmatter(text)
-    except (OSError, UnicodeDecodeError, UnreadableError) as exc:
+    except UnreadableError as exc:
         raise UnreadableError(f"{path}: {exc}") from exc
     meta: dict[str, str] = {}
     for line in lines[1:end]:
@@ -245,12 +252,17 @@ def _link(root: Path, artifact: Artifact) -> tuple[Artifact | None, list[tuple[s
     return parse(root / expected), []
 
 
-def check_one(root: Path, artifact: Artifact) -> list[Finding]:
+def check_one(
+    root: Path,
+    artifact: Artifact,
+    *,
+    linked: tuple[Artifact | None, list[tuple[str, str]]] | None = None,
+) -> list[Finding]:
     status = artifact.meta.get("status", "")
     problems: list[tuple[str, str]] = []
     if status not in _STATUSES:
         problems.append(("bad-status", f"status is {status!r}, expected draft or approved"))
-    predecessor, bad_link = _link(root, artifact)
+    predecessor, bad_link = _link(root, artifact) if linked is None else linked
     problems += bad_link
     if status == "approved":
         recorded = artifact.meta.get("approved_digest")
@@ -299,11 +311,9 @@ def approve(path: Path, backfill: bool = False) -> str | None:
         raise UnreadableError(f"{path}: not an intent/spec/plan artifact")
     root = path.parent.parent
     artifact = parse(path)
-    status = artifact.meta.get("status")
-    if status not in _STATUSES:
-        return f"status is {status!r}, expected draft or approved"
-    if status == "approved" and not backfill:
-        return "already approved (use --backfill to re-stamp)"
+    status_refusal = approval_status_refusal(artifact, backfill)
+    if status_refusal is not None:
+        return status_refusal
     predecessor, bad_link = _link(root, artifact)
     if bad_link:
         return bad_link[0][1]
@@ -314,6 +324,15 @@ def approve(path: Path, backfill: bool = False) -> str | None:
     if text is not None:
         _write_atomic(path, text.encode("utf-8"))
     return refusal
+
+
+def approval_status_refusal(artifact: Artifact, backfill: bool) -> str | None:
+    status = artifact.meta.get("status")
+    if status not in _STATUSES:
+        return f"status is {status!r}, expected draft or approved"
+    if status == "approved" and not backfill:
+        return "already approved (use --backfill to re-stamp)"
+    return None
 
 
 def approval_stamp(

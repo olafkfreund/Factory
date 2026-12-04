@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from check_artifact_approvals import Artifact
+    from check_artifact_approvals import Artifact, Finding
     from factory_cli.model_checker import Action, Model, Parameter, Transition
     from factory_cli.model_report import Limits
 
@@ -32,23 +32,31 @@ def initial_documents() -> tuple[str, ...]:
 
 
 def approval_model(root: Path) -> Model[State]:  # noqa: PLR0915 - actions share a private fixture
-    from check_artifact_approvals import approve, check_one, digest, parse  # noqa: PLC0415
+    from check_artifact_approvals import (  # noqa: PLC0415
+        approval_stamp,
+        approval_status_refusal,
+        check_one,
+        digest,
+        parse_text,
+    )
     from factory_cli.model_checker import Action, Model, Progress, Transition  # noqa: PLC0415
 
     paths = tuple(root / stage / f"{SLUG}.md" for stage in STAGES)
-    for path in paths:
-        path.parent.mkdir()
 
-    def install(documents: tuple[str, ...]) -> None:
-        for path, text in zip(paths, documents, strict=True):
-            path.write_text(text, encoding="utf-8")
+    @lru_cache(maxsize=128)
+    def parsed_text(index: int, text: str) -> Artifact:
+        return parse_text(paths[index], text)
 
     @lru_cache(maxsize=8192)
-    def observed(documents: tuple[str, ...]) -> tuple[tuple[Artifact, ...], tuple[bool, ...]]:
-        install(documents)
-        parsed = tuple(parse(path) for path in paths)
-        checks = tuple(not check_one(root, artifact) for artifact in parsed)
-        return parsed, checks
+    def observed(
+        documents: tuple[str, ...],
+    ) -> tuple[tuple[Artifact, ...], tuple[list[Finding], ...]]:
+        parsed = tuple(parsed_text(index, text) for index, text in enumerate(documents))
+        findings = tuple(
+            check_one(root, item, linked=(parsed[index - 1] if index else None, []))
+            for index, item in enumerate(parsed)
+        )
+        return parsed, findings
 
     @lru_cache(maxsize=8192)
     def expected_valid(documents: tuple[str, ...]) -> tuple[bool, ...]:
@@ -70,20 +78,28 @@ def approval_model(root: Path) -> Model[State]:  # noqa: PLR0915 - actions share
         return tuple(valid)
 
     def validity(state: State) -> bool:
-        parsed, checks = observed(state[1])
+        parsed, findings = observed(state[1])
         actual: list[bool] = []
-        for index, (artifact, check) in enumerate(zip(parsed, checks, strict=True)):
+        for index, (artifact, check) in enumerate(zip(parsed, findings, strict=True)):
             actual.append(
-                check and artifact.meta.get("status") == "approved" and (not index or actual[-1])
+                not check
+                and artifact.meta.get("status") == "approved"
+                and (not index or actual[-1])
             )
         return tuple(actual) == expected_valid(state[1])
 
     @lru_cache(maxsize=16384)
     def do_approve(documents: tuple[str, ...], stage: int, backfill: bool) -> Transition[State]:
-        install(documents)
-        refusal = approve(paths[stage], backfill)
-        actual = tuple(path.read_text(encoding="utf-8") for path in paths)
-        return Transition((False, actual), refusal is None)
+        parsed, findings = observed(documents)
+        if approval_status_refusal(parsed[stage], backfill) is not None:
+            return Transition((False, documents), False)
+        predecessor = parsed[stage - 1] if stage else None
+        upstream = [finding for group in reversed(findings[:stage]) for finding in group]
+        refusal, text = approval_stamp(parsed[stage], predecessor, upstream)
+        if refusal is not None or text is None:
+            return Transition((False, documents), False)
+        updated = (*documents[:stage], text, *documents[stage + 1 :])
+        return Transition((False, updated), True)
 
     def approval_action(index: int) -> Action[State]:
         def pre(state: State, param: Parameter) -> bool:

@@ -8,7 +8,7 @@ from factory_cli.model_report import Limits
 
 def test_shortest_trace_uses_breadth_first_discovery() -> None:
     forward = {0: 1, 1: 2, 2: 3}
-    actions = (
+    actions: tuple[Action[int], ...] = (
         Action(
             "walk",
             (None,),
@@ -28,7 +28,7 @@ def test_shortest_trace_uses_breadth_first_discovery() -> None:
 
 
 def test_progress_uses_full_graph_enabledness_for_weak_fairness() -> None:
-    actions = (
+    actions: tuple[Action[int], ...] = (
         Action("wait", (None,), lambda _s, _: True, lambda s, _: Transition(s, True)),
         Action(
             "finish",
@@ -38,7 +38,7 @@ def test_progress_uses_full_graph_enabledness_for_weak_fairness() -> None:
             group="complete",
         ),
     )
-    progress = Progress("done", lambda s: s == 0, lambda s: s == 1, ("complete",))
+    progress: Progress[int] = Progress("done", lambda s: s == 0, lambda s: s == 1, ("complete",))
     fair_result = explore(Model((0,), actions, progress=(progress,)))
     assert fair_result.exhaustive and fair_result.failure is None
     unfair_result = explore(
@@ -49,7 +49,9 @@ def test_progress_uses_full_graph_enabledness_for_weak_fairness() -> None:
 
 
 def test_model_stops_at_bound_without_claiming_progress() -> None:
-    step = Action("increment", (None,), lambda _s, _: True, lambda s, _: Transition(s + 1, True))
+    step: Action[int] = Action(
+        "increment", (None,), lambda _s, _: True, lambda s, _: Transition(s + 1, True)
+    )
     result = explore(Model((0,), (step,)), Limits(states=2, transitions=8, depth=3, seconds=5))
     assert result.exhaustive is False and result.progress == "undecided"
     assert result.limit == "states" and result.failure is None
@@ -57,13 +59,13 @@ def test_model_stops_at_bound_without_claiming_progress() -> None:
 
 def test_liveness_uses_shortest_prefix_across_triggers() -> None:
     moves = {0: 1, 1: 2, 2: 3, 3: 6, 4: 5}
-    advance = Action(
+    advance: Action[int] = Action(
         "advance",
         (None,),
         lambda s, _: s in moves,
         lambda s, _: Transition(moves.get(s, s), s in moves),
     )
-    branch = Action(
+    branch: Action[int] = Action(
         "branch", (None,), lambda s, _: s == 0, lambda s, _: Transition(4 if s == 0 else s, s == 0)
     )
     model = Model(
@@ -79,7 +81,7 @@ def test_liveness_uses_shortest_prefix_across_triggers() -> None:
 
 
 def test_fair_cycle_replays_group_witnesses() -> None:
-    action = Action(
+    action: Action[int] = Action(
         "advance",
         (None,),
         lambda _s, _: True,
@@ -98,14 +100,18 @@ def test_fair_cycle_replays_group_witnesses() -> None:
 
 
 def test_expected_refusal_cannot_change_state() -> None:
-    action = Action("denied", (None,), lambda _s, _: False, lambda s, _: Transition(s + 1, False))
+    action: Action[int] = Action(
+        "denied", (None,), lambda _s, _: False, lambda s, _: Transition(s + 1, False)
+    )
     result = explore(Model((0,), (action,)))
     assert result.failure == "refusal changed state: denied"
     assert result.prefix[0].action == "denied"
 
 
 def test_depth_frontier_cannot_hide_new_states() -> None:
-    step = Action("increment", (None,), lambda _s, _: True, lambda s, _: Transition(s + 1, True))
+    step: Action[int] = Action(
+        "increment", (None,), lambda _s, _: True, lambda s, _: Transition(s + 1, True)
+    )
     result = explore(Model((0,), (step,)), Limits(depth=1))
     assert result.limit == "depth" and result.progress == "undecided"
     result = explore(Model((0,), (step,)), Limits(transitions=1))
@@ -115,7 +121,7 @@ def test_depth_frontier_cannot_hide_new_states() -> None:
 def test_invalid_predicate_and_unexpected_deadlock_fail() -> None:
     from typing import cast  # noqa: PLC0415
 
-    refused = Action(
+    refused: Action[int] = Action(
         "possibly refused",
         (None,),
         lambda _s, _: cast("bool", None),

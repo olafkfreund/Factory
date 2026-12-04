@@ -77,7 +77,7 @@ For an unmerged change, abandon its task branch. After merge, roll back the comp
 
 ## Deviations
 
-None.
+- Step 2 uses private in-memory artifacts and the same production parser, validity check, status refusal and stamp functions as the filesystem wrapper. Repeated fixture writes exceeded the 30-second limit in a full checkout. The in-memory adapter preserves production decisions and leaves path and atomic-write parity to the wrapper tests.
 
 ### Evidence
 
