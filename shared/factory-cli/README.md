@@ -226,7 +226,7 @@ factory run finish --state run.json --reason 'queue empty'
 `start` takes `--deadline` (an ISO 8601 time with an offset) or `--minutes`,
 and never overwrites an existing file. A `finish` reason with a control
 character (a line break, for example) is refused, so the CLI and MCP show the
-same text. A relative `--state` path is resolved
+same text. A state path that is a symbolic link is refused too. A relative `--state` path is resolved
 against the working directory. Keep the file outside the checkout. A
 `<state>.lock` file appears beside it and stays there.
 

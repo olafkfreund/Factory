@@ -138,8 +138,16 @@ def test_review_findings_stay_fixed(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     path.write_text(json.dumps(state))
     assert operate("finish", path, at(90), reason="queue\nempty")[1] == 2
     assert load(path)["status"] == "running"
-    path.write_text(json.dumps({**state, "early_stop_reason": "a\nb"}))
+    path.write_text(json.dumps({**state, "early_stop_reason": "a\x85b"}))
     assert operate("status", path, NOW)[1] == 2
+    # a symbolic link to a state file is refused: a write would replace the link, not the file
+    path.write_text(json.dumps(state))
+    alias = tmp_path / "alias.json"
+    alias.symlink_to(path)
+    assert operate("spend", alias, NOW, tokens=1)[1] == 2
+    assert operate("status", alias, NOW)[1] == 2
+    assert alias.is_symlink()
+    assert load(path)["tokens_spent"] == 0
 
 
 def test_finish_without_a_reason_in_wrap_up_and_with_fill_off(tmp_path: Path) -> None:
@@ -350,7 +358,7 @@ def test_missing_file_and_bad_calls_change_nothing(tmp_path: Path) -> None:
 
 
 def test_lock_named_and_control_character_paths_are_refused(tmp_path: Path) -> None:
-    for name in ("run.json.lock", "run\n.json", "run\x7f.json"):
+    for name in ("run.json.lock", "run\n.json", "run\x7f.json", "run\x85.json"):
         path = tmp_path / name
         for operation, options in (
             ("start", {"minutes": 5}),

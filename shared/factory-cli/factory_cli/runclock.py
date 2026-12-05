@@ -65,7 +65,8 @@ _RULES: dict[str, Callable[[Any], bool]] = {
 
 def _has_control(text: str) -> bool:
     """True for a character the MCP serializer drops, which would break CLI/MCP parity."""
-    return any(ord(char) < ord(" ") or char == "\x7f" for char in text)
+    # Same ranges as transport._CONTROL_RE (C0, DEL and C1).
+    return any(ord(char) < ord(" ") or "\x7f" <= char <= "\x9f" for char in text)
 
 
 def validate(state: Any) -> dict[str, Any]:
@@ -306,6 +307,9 @@ def operate(  # noqa: PLR0913 - mirrors the run commands
             raise RunClockError("a run state file name must not end in .lock")
         if _has_control(str(path)):
             raise RunClockError("a run state path must not contain control characters")
+        if operation != "start" and path.is_symlink():
+            # load() would follow the link but save() would replace the link itself.
+            raise RunClockError(f"a run state file must not be a symbolic link: {path}")
         if now.tzinfo is None:
             raise RunClockError("now has no UTC offset")
         if operation not in _OPERATIONS:
