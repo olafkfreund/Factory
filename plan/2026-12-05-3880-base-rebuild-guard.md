@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: d8a8836a9b089c47
+spec_digest: 470cfc571f8e4558
 issue: 3880
 spec: spec/2026-12-05-3880-base-rebuild-guard.md
 coders:        # this wave is Claude-only by owner decision; every step is independent of the manager's context
