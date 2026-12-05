@@ -218,6 +218,8 @@ def build_mcp_server() -> McpServerProtocol:
 
     def finish_check(slug: str) -> str:
         result, code = operate_finish(verify_cwd, slug)
+        if "summary" in result:  # a list of lines: the redaction removes line breaks
+            result["summary"] = result["summary"].splitlines()
         return dump_mcp_json({**result, "exit_code": code})
 
     server.add_tool(

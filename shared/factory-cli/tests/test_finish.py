@@ -45,6 +45,9 @@ def plan(evidence: str, triage: str = "", steps: str = "1. Do it\n", front: str 
         ("- 1: 123%word\n", 'step 1: no checkable evidence: "123%word"'),
         ("~~~\n- 1: `x` → ok\n~~~\n", "step 1: no evidence line"),
         ("```\n- 1: `x` → ok\n```\n", "step 1: no evidence line"),
+        ("````\n```\n- 1: `x` → ok\n```\n````\n", "step 1: no evidence line"),
+        ("~~~\n```\n- 1: `x` → ok\n~~~\n", "step 1: no evidence line"),
+        ("```\n```python\n- 1: `x` → ok\n```\n", "step 1: no evidence line"),
     ],
 )
 def test_step_without_checkable_evidence_blocks(evidence: str, blocker: str) -> None:
@@ -79,6 +82,10 @@ def test_each_checkable_form_closes_a_step(text: str) -> None:
     ("triage", "blocker"),
     [
         ("- codex r1: 1 finding\n", "codex r1: 1 finding(s) declared, missing F1"),
+        (
+            "- codex r1: 999999999999 findings\n- codex r1 F2 thing => fixed (x)\n",
+            "codex r1: 999999999999 finding(s) declared, missing F1, F3, F4, F5, F6, …",
+        ),
         ("- codex r1: 1 finding\n- codex r1 F1 no outcome\n", "codex r1 F1: no valid outcome"),
         ("- codex r1 F1 thing => fixed (x)\n", "codex r1: findings without a round line"),
         (
@@ -195,7 +202,10 @@ def test_cli_exit_codes_and_summary(repo: Path, capsys: pytest.CaptureFixture[st
     assert main(["finish", "check", SLUG], cwd=repo) == 0
     assert json.loads(capsys.readouterr().out)["blockers"] == []
     assert main(["finish", "check", SLUG, "--summary"], cwd=repo) == 0
-    assert capsys.readouterr().out.startswith(f"## Finish check: {SLUG} @ ")
+    printed = capsys.readouterr().out
+    assert printed.startswith(f"## Finish check: {SLUG} @ ")
+    assert "\n### Asks closed\n- Step 1: " in printed
+    assert "\n### Still open\n" in printed
     write_plan(repo, "- 1: done\n- 2: 15 files\n")
     assert main(["finish", "check", SLUG], cwd=repo) == 1
     blocked = capsys.readouterr()
@@ -234,4 +244,6 @@ def test_mcp_tool_takes_only_a_slug_and_writes_nothing(
     before = state()
     outcome = json.loads(tool(SLUG))
     assert (outcome["exit_code"], outcome["blockers"], outcome["warnings"]) == (0, [], [])
+    assert outcome["summary"][2] == "### Asks closed"
+    assert "### Still open" in outcome["summary"]
     assert state() == before

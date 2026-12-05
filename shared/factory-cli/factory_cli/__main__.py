@@ -228,7 +228,9 @@ def _portals_for_command(args: argparse.Namespace) -> tuple[PortalName, ...]:
 def _finish_command(args: argparse.Namespace, rt: RuntimeContext) -> int:
     result, code = operate_finish(rt.cwd or Path.cwd(), args.slug, args.base)
     failed = "error" in result  # exit 2; blockers stay on stdout
-    _emit(result["summary"] if args.summary and not failed else json.dumps(result), err=failed)
+    text = result["summary"] if args.summary and not failed else json.dumps(result)
+    for line in text.splitlines():  # _emit's redaction removes line breaks
+        _emit(line, err=failed)
     return code
 
 

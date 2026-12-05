@@ -9,6 +9,7 @@ under ``python3 -I``.
 from __future__ import annotations
 
 import contextlib
+import itertools
 import re
 import subprocess
 from collections.abc import Callable, Iterator
@@ -25,11 +26,13 @@ _EVIDENCE = re.compile(r"- (\d+)( red)?: (.+)")
 _ROUND = re.compile(r"- (\S+) r(\d+): (?:(\d+) findings?|not obtained \(.+\))")
 _FINDING = re.compile(r"- (\S+) r(\d+) F(\d+) (.+)")
 _DEFERRED = re.compile(r"deferred: #\d+")
+_FENCE = re.compile(r"(`{3,}|~{3,})(.*)")
 _COMMAND = re.compile(r"`([^`]+)`\s*(?:→|->)\s*\S")
 _HEX = re.compile(r"[0-9a-f]{7,40}")
 _NUMBER = re.compile(r"(?<![\w./-])\d+(?:\.\d+)?(?:%(?!\w))?(?![\w/%-]|\.\w)")
 _REVIEWER = re.compile(r"(\S+) \((\S+)\)")
 _SECTION_LEVELS = 3
+_MISSING_SHOWN = 5
 _PLAN_LIMIT = 1024 * 1024
 _STEP_QUOTE = 120
 
@@ -97,12 +100,14 @@ def _split(text: str) -> tuple[list[str], list[tuple[str, str]]]:
     top = section = fence = ""
     for raw in lines:
         line, stripped = raw.rstrip(), raw.lstrip()
+        mark = _FENCE.match(stripped)
         if fence:
-            if stripped.startswith(fence):
+            # Only a bare run of the opening character, at least as long, closes it.
+            if mark and mark[1].startswith(fence) and not mark[2].strip():
                 fence = ""
             continue
-        if stripped.startswith(("```", "~~~")):
-            fence = stripped[:3]
+        if mark:
+            fence = mark[1]
             continue
         heading = _HEADING.fullmatch(line)
         if heading is None:
@@ -138,11 +143,16 @@ def _triage(
         elif line.startswith("- "):
             warnings.append(f"unrecognized triage line: {line}")
     for (key, number), count in rounds.items():
-        missing = [f"F{i}" for i in range(1, count + 1) if i not in seen.get((key, number), set())]
-        if missing:
-            blockers.append(
-                f"{key} r{number}: {count} finding(s) declared, missing {', '.join(missing)}"
+        have = seen.get((key, number), set())
+        # Lazy and capped: the declared count is text a pull request controls.
+        missing = list(
+            itertools.islice(
+                (f"F{i}" for i in range(1, count + 1) if i not in have), _MISSING_SHOWN + 1
             )
+        )
+        if missing:
+            shown = ", ".join(missing[:_MISSING_SHOWN]) + (", …" * (len(missing) > _MISSING_SHOWN))
+            blockers.append(f"{key} r{number}: {count} finding(s) declared, missing {shown}")
     blockers += [
         f"{key} r{number}: findings without a round line"
         for key, number in seen

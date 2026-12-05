@@ -213,7 +213,7 @@ finding, and any ledger problem such as `stale` or `never-red`. Uncheckable
 lines beside checkable ones are warnings.
 
 The stdio MCP tool `finish_check` takes only a slug and compares with
-`origin/main`. The artifact gate prints the same result as a report-only
+`origin/main`. It returns the summary as a list of lines. The artifact gate prints the same result as a report-only
 section.
 
 ## Bounded state models
