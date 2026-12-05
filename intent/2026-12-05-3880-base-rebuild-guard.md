@@ -1,6 +1,5 @@
 ---
-status: approved
-approved_digest: fdf7c7a426e8a188
+status: draft
 issue: 3880
 author: olafkfreund
 ---
@@ -29,6 +28,16 @@ ERROR: unable to select packages:
 So no base has been published since 2026-11-24, and security fixes no
 longer reach the images through the base.
 
+Removing the `python-3.14` lines is not enough. The base then builds, but
+the application image does not: `real_ladybug` has no wheel for Python
+3.15 and its source build needs `cmake`, which the image lacks (measured
+on both repos, 2026-12-05). Neither repo can run on the 3.15 image yet.
+
+The bump got in because no pull-request check builds
+`docker/base.Dockerfile`, and Dependabot bumps of that file merge
+automatically once the required checks pass. Two more are open and armed
+(TFactory#1695, PFactory#1151).
+
 Two things followed from that:
 
 - TFactory patched an OpenSSL finding with `RUN apk add` in the main
@@ -41,8 +50,12 @@ Two things followed from that:
 ## Proposed outcome
 
 - `docker build -f docker/base.Dockerfile --target runtime .` succeeds in
-  TFactory and PFactory, and the `Runtime base image` workflow is green
-  and opens a pin PR.
+  TFactory and PFactory, the application image builds on the result, and
+  the `Runtime base image` workflow is green and opens a pin PR.
+- The runtime stays on Python 3.14 until the move to 3.15 is done as its
+  own task (#4000).
+- A Dependabot bump of `docker/base.Dockerfile` no longer merges without
+  a person looking at it.
 - Both bases carry the OpenSSL 4.0 fix (`openssl-4.0-libcrypto` and
   `openssl-4.0-libssl` at 4.0.4-r0 or later), as AIFactory's base does.
 - TFactory's main `Dockerfile` has no `apk` command once the rebuilt base
@@ -55,13 +68,14 @@ Two things followed from that:
 - TFactory and PFactory (branch `dev`): `docker/base.Dockerfile`,
   `Dockerfile`, the base workflow, one test file each.
 - Factory: these three documents only.
-- The runtime Python moves from 3.14 to 3.15 in both images when the pin
-  PR merges. AIFactory already runs 3.15.
+- Dependabot: bumps of `docker/base.Dockerfile` wait for a person in both
+  repos. Bumps of the main `Dockerfile` still merge automatically.
 
 ## Constraints
 
 - No change to AIFactory, factory-gitops or the cluster.
 - The Dependabot PRs (TFactory#1695, PFactory#1151) are not merged here.
+- No move to Python 3.15 here (#4000).
 - No new secret: the base push uses the existing `GHCR_PAT`.
 - Agents do not merge. The pin PR appears only after the fix is merged to
   `dev`, so what depends on it is left as a named owner step.
@@ -69,5 +83,6 @@ Two things followed from that:
 
 ## Open questions
 
-None. The move to Python 3.15 follows from the Chainguard digest that is
-already on `dev`; the spec states how it is checked.
+None for this task. When to move to Python 3.15 is #4000; until then the
+base depends on a Chainguard digest from 2026-11-23 that upstream will
+remove at some point.
