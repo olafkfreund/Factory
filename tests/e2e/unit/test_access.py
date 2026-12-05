@@ -21,6 +21,7 @@ def test_revocation_window_and_reconnect() -> None:
     assert not access.revoked_in_time([(0, True), (80, False)], 10)  # too slow
     assert not access.revoked_in_time([(0, True), (30, False), (60, True)], 10)  # reappears
     assert not access.revoked_in_time([(0, True), (30, True)], 10)  # never gone
+    assert not access.revoked_in_time([(20, False)], 10)  # never seen visible
 
 
 def test_missing_cases_requires_every_negative_case() -> None:

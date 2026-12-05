@@ -47,7 +47,10 @@ def leaks(payload: Any, hidden: Iterable[str]) -> list[str]:
 
 
 def revoked_in_time(samples: Sequence[tuple[float, bool]], revoked_at: float) -> bool:
-    """Visibility samples as (time, visible): gone within 60 s of revocation, and it stays gone."""
+    """Visibility samples as (time, visible): gone within 60 s of revocation, and it stays gone.
+    The journey appends post-reconnect samples to the same list."""
+    if not any(visible for t, visible in samples if t < revoked_at):
+        return False  # never seen visible before revocation: nothing was revoked
     after = [(t, visible) for t, visible in samples if t >= revoked_at]
     gone = [t for t, visible in after if not visible]
     if not gone or min(gone) - revoked_at > REVOCATION_SECONDS:
