@@ -19,17 +19,18 @@ from factory_cli import verification
 from factory_cli.verification import Tree, VerificationError, git_bytes
 
 SLUG = re.compile(r"\d{4}-\d{2}-\d{2}-\d+-[a-z0-9-]+", re.ASCII)
-_HEADING = re.compile(r"(#{1,6}) +(.+?)\s*")
+_HEADING = re.compile(r"(#{1,6}) +(.+)")
 _STEP = re.compile(r"(\d+)\. (.*)")
 _EVIDENCE = re.compile(r"- (\d+)( red)?: (.+)")
 _ROUND = re.compile(r"- (\S+) r(\d+): (?:(\d+) findings?|not obtained \(.+\))")
 _FINDING = re.compile(r"- (\S+) r(\d+) F(\d+) (.+)")
-_OUTCOME = re.compile(r" => (?:(fixed) \(.+\)|(rejected): .+|(deferred): #\d+)$")
+_DEFERRED = re.compile(r"deferred: #\d+")
 _COMMAND = re.compile(r"`([^`]+)`\s*(?:→|->)\s*\S")
 _HEX = re.compile(r"[0-9a-f]{7,40}")
 _NUMBER = re.compile(r"(?<![\w./-])\d+(?:\.\d+)?(?:%(?!\w))?(?![\w/%-]|\.\w)")
 _REVIEWER = re.compile(r"(\S+) \((\S+)\)")
 _SECTION_LEVELS = 3
+_PLAN_LIMIT = 1024 * 1024
 _STEP_QUOTE = 120
 
 
@@ -38,6 +39,29 @@ def _tokens(text: str) -> Iterator[str]:
         token = raw.strip("`()").rstrip(".,;:").strip("`()")
         if token:
             yield token
+
+
+def _outcome(tail: str) -> str:
+    """The outcome kind that ends a finding, or "".
+
+    String tests, not one backtracking pattern: the gate runs this on text a
+    pull request controls, so it has to stay linear.
+    """
+    at = tail.find(" => ")
+    while at >= 0:
+        start = at + len(" => ")
+        if (
+            tail.startswith("fixed (", start)
+            and tail.endswith(")")
+            and len(tail) > start + len("fixed ()")
+        ):
+            return "fixed"
+        if tail.startswith("rejected: ", start) and len(tail) > start + len("rejected: "):
+            return "rejected"
+        if _DEFERRED.fullmatch(tail, start):
+            return "deferred"
+        at = tail.find(" => ", start)
+    return ""
 
 
 def _reviewers(front: list[str]) -> list[str]:
@@ -103,8 +127,7 @@ def _triage(
         if declared:
             rounds[declared[1], declared[2]] = int(declared[3] or 0)
         elif finding:
-            outcome = _OUTCOME.search(finding[4])
-            kind = next(filter(None, outcome.groups()), "") if outcome else ""
+            kind = _outcome(finding[4])
             findings.append({"line": line, "outcome": kind})
             seen.setdefault((finding[1], finding[2]), set()).add(int(finding[3]))
             name = f"{finding[1]} r{finding[2]} F{finding[3]}"
@@ -203,6 +226,8 @@ def check_tree(tree: Tree, slug: str) -> dict[str, Any]:
     raw = tree.read(f"plan/{slug}.md")
     if raw is None:
         raise VerificationError(f"missing regular file plan/{slug}.md")
+    if len(raw) > _PLAN_LIMIT:
+        raise VerificationError(f"plan/{slug}.md is larger than 1 MiB")
 
     def is_commit(sha: str) -> bool:
         try:

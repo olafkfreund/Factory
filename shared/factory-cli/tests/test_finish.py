@@ -91,6 +91,23 @@ def test_triage_blockers(triage: str, blocker: str) -> None:
     assert check_plan(plan("- 1: 1 passed\n", triage), no, no)["blockers"] == [blocker]
 
 
+def test_outcomes_are_counted_and_may_contain_an_arrow() -> None:
+    triage = (
+        "- codex r1: 3 findings\n"
+        "- codex r1 F1 one => fixed (a => b)\n"
+        "- codex r1 F2 two => rejected: x => y is intended\n"
+        "- codex r1 F3 three => deferred: #12\n"
+    )
+    result = check_plan(plan("- 1: 1 passed\n", triage), no, no)
+    assert result["blockers"] == []
+    assert [f["outcome"] for f in result["findings"]] == ["fixed", "rejected", "deferred"]
+    for bad in ("fixed ()", "rejected: ", "deferred: #", "deferred: #1 later", "done"):
+        line = f"- codex r1: 1 finding\n- codex r1 F1 one => {bad}\n"
+        assert check_plan(plan("- 1: 1 passed\n", line), no, no)["blockers"] == [
+            "codex r1 F1: no valid outcome"
+        ]
+
+
 def test_warnings_do_not_block() -> None:
     result = check_plan(
         plan(

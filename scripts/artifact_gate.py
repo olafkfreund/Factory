@@ -284,6 +284,37 @@ def _scope(env: Mapping[str, str], head: Path, slug: str, plan: str) -> tuple[st
     return f"{title}: {len(found)} finding(s)", [f"scope: {f}" for f in found]
 
 
+def _finish(env: Mapping[str, str], head: Path, slug: str) -> list[str]:
+    """The finish section. Report only: whatever fails here, the verdict stands.
+
+    Reads Git objects of HEAD_SHA only; no file under ``head/`` is opened.
+    """
+    title = "Finish (report only)"
+    try:
+        shared = str(Path(__file__).resolve().parents[1] / "shared" / "factory-cli")
+        if shared not in sys.path:
+            sys.path.insert(0, shared)
+        # Lazy: a base without shared/ must still produce a verdict.
+        import gate_evidence  # noqa: PLC0415
+        from factory_cli import finish, verification  # noqa: PLC0415
+
+        tree = verification.Tree(head, env["HEAD_SHA"])
+        result = finish.check_tree(tree, slug)
+        cites = [
+            f"finish: cites {path} {gate_evidence.digest_bytes(tree.read(path) or b'')}"
+            for path in result["files"]
+        ]
+    except (ImportError, ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
+        return [f"{title}: unavailable — {type(exc).__name__}"]
+    blockers, warnings = result["blockers"], result["warnings"]
+    return [
+        f"{title}: {len(blockers)} blocker(s), {len(warnings)} warning(s)",
+        *(f"finish: {blocker}" for blocker in blockers),
+        *(f"finish: warning: {warning}" for warning in warnings),
+        *cites,
+    ]
+
+
 def _implementation(env: Mapping[str, str], head: Path) -> tuple[str, list[str], list[str]]:
     """Slug, summary lines and findings of a PR that must implement an approved plan."""
     slug = resolve_slug(env["PR_BODY"], env["HEAD_REF"], head)
@@ -294,6 +325,7 @@ def _implementation(env: Mapping[str, str], head: Path) -> tuple[str, list[str],
     title, scope = _scope(env, head, slug, plan.text)
     lines = [f"plan: plan/{slug}.md", title]
     (findings if SCOPE_MODE == "block" else lines).extend(scope)
+    lines += _finish(env, head, slug)
     return slug, lines, findings
 
 

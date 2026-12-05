@@ -182,7 +182,11 @@ def digest(path: Path) -> str:
     """
     if not path.is_file():
         return "absent"
-    data = path.read_bytes()
+    return digest_bytes(path.read_bytes())
+
+
+def digest_bytes(data: bytes) -> str:
+    """The citation of :func:`digest` for bytes already in hand, such as a Git blob."""
     return f"sha256:{sha256(data).hexdigest()[:12]} {len(data)}B"
 
 
