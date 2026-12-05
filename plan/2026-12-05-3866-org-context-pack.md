@@ -42,6 +42,7 @@ MAX_TOTAL_BYTES = 64_000     # all file bodies together
 MAX_ISSUE_TEMPLATES = 10
 MAX_ADRS = 50
 MAX_BRANCH_RULES_BYTES = 4_000
+REDACT_OVERLAP = 512         # extra bytes read past a cut so a secret crossing it is redacted whole
 
 @dataclass(frozen=True)
 class OrgContext:
@@ -51,7 +52,7 @@ class OrgContext:
 
 def build_org_context(
     repo_dir: Path,
-    branch_rules: Mapping[str, object] | None = None,
+    branch_rules: dict[str, object] | None = None,
     max_bytes: int = MAX_TOTAL_BYTES,
 ) -> OrgContext | None: ...
 ```
@@ -83,21 +84,34 @@ missing:
 3. No part of the resolved path relative to the root is `.git`.
 4. The resolved path `is_file()`.
 
+A directory that is listed (`.github/ISSUE_TEMPLATE`, the ADR directory) must
+itself pass checks 2 and 3 and be a directory (`is_dir()`) before
+`os.listdir`; an ADR directory candidate that fails is skipped and the next
+candidate is tried. Each file in it then passes all four checks on its own.
+
 Read: `os.open(resolved, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))`,
-read at most `cap + 1` bytes, close. `OSError` and `RuntimeError` anywhere in
+require `stat.S_ISREG(os.fstat(fd).st_mode)`, read at most
+`cap + REDACT_OVERLAP` bytes, close. `OSError` and `RuntimeError` anywhere in
 check or read mean "skip". Decode UTF-8 with `errors="replace"`.
 
 Bounds:
 
-- `cap` for a body is `min(per-file cap, what is left of max_bytes)`. If more
-  than `cap` bytes were available the body is cut to `cap` bytes and followed
-  by the line `[truncated: <path> cut at <cap> bytes]`. The bytes kept are
+- Redaction comes before every cut: decode the bytes read, `redact()` them,
+  then cut the result to `cap` bytes
+  (`.encode("utf-8")[:cap].decode("utf-8", errors="ignore")`). A secret that
+  starts before the cut and ends within `REDACT_OVERLAP` is thereby replaced
+  whole. The same order holds for an ADR title (redact, then cut to 120
+  characters) and the branch-rules JSON (redact, then cut to
+  `MAX_BRANCH_RULES_BYTES`). The tag escape runs last, after the cut.
+- `cap` for a body is `min(per-file cap, what is left of max_bytes)`. The body
+  is marked cut when more than `cap` bytes were read; it is then followed by
+  the line `[truncated: <path> cut at <cap> bytes]`. The bytes kept are
   subtracted from what is left.
 - When nothing is left, later files are not added to `sources`; their paths go
   into one line `[omitted, total limit reached: <path>, <path>]` placed before
   `</org-context>`. ADR files are still read (up to `MAX_ADR_BYTES`) for their
   title.
-- `max_bytes` counts body bytes as read. Header, tags, markers, ADR titles and
+- `max_bytes` counts body bytes kept after redaction and the cut. Header, tags, markers, ADR titles and
   branch rules are outside it.
 
 Rendering (exact tags; blank line between blocks):
@@ -138,12 +152,23 @@ outside this text.
   Redact and escape each piece on its own, not the assembled text, so a secret
   pattern cannot match across a tag.
 - `digest` is the SHA-256 of the final `text`.
+- `branch_rules` is JSON-like data as decoded from an API response: a `dict`
+  with string keys at every level. Other values render through `default=str`.
+  A dict whose keys cannot be sorted makes `json.dumps` raise `TypeError`;
+  that is the caller's own input and is not caught. Repository content never
+  makes the builder raise.
+
+Accepted risk, from the spec: `O_NOFOLLOW` covers only the final path
+component. A parent directory swapped for a symlink between the check and the
+open is not caught; whoever can do that already writes in the checkout, so
+callers build the context before an agent starts there. Do not add `openat`
+walking for it in this task.
 
 ## Steps
 
-1. Create `shared/factory-common/tests/test_org_context.py` (new file) first, then `shared/factory-common/factory_common/org_context.py` (new file) implementing the decisions above. Import `redact` as `from factory_common.secrets import redact` (absolute, like `url_safety.py:60` imports `client_errors`). The test file starts like `shared/factory-common/tests/test_logsafe.py:8-18`: `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` then the import with `# noqa: E402`. Tests, one function each, all on `tmp_path`: (a) all kinds present appear in the spec order and `sources` lists them; (b) precedence: with both `CONTRIBUTING.md` and `.github/CONTRIBUTING.md` only the root one is in `sources`, and with both `.github/CODEOWNERS` and `CODEOWNERS` only the `.github` one; (c) a file larger than `MAX_FILE_BYTES` is cut and has the `[truncated: ...]` line; (d) a small `max_bytes` gives a cut file and then the `[omitted, total limit reached: ...]` line naming the later files, and those are not in `sources`; (e) `CONTRIBUTING.md` as a symlink to a file outside `tmp_path/repo` is not included and its target text is not in `text`; (f) `AGENTS.md` as a symlink to `CLAUDE.md` inside the repo is included; (g) `docs/adr` as a symlink to `.git/` content, or a candidate symlinked to `.git/config`, is not included; (h) a body containing `</org-context>` and `<FILE kind="x">` shows `&lt;/org-context>` and `&lt;FILE` and `text` ends with exactly one real `</org-context>`; (i) a body containing a token shape from `shared/factory-common/tests/test_secrets.py` is replaced by `factory_common.secrets.PLACEHOLDER`; (j) two builds of the same repo give equal `text` and `digest`; editing a file changes the digest; changing `branch_rules` changes the digest; `branch_rules` with the same items in another insertion order does not; (k) an empty directory and a missing directory return `None`; (l) branch rules alone return a section with `<branch-rules>` and empty `sources`; (m) ADR titles: a file with `# Title` lists `- name.md: Title`, one without lists the file name; (n) an issue template named with a `"` or newline in its file name is skipped. → verify by `pytest -q shared/factory-common/tests/test_org_context.py` (all pass), `ruff check shared/factory-common/factory_common/org_context.py shared/factory-common/tests/test_org_context.py`, `ruff format --check` on the same two files, and `mypy --strict shared/factory-common/factory_common/org_context.py` (run from the repo root so `mypy.ini` applies).
+1. Create `shared/factory-common/tests/test_org_context.py` (new file) first, then `shared/factory-common/factory_common/org_context.py` (new file) implementing the decisions above. Import `redact` as `from factory_common.secrets import redact` (absolute, like `url_safety.py:60` imports `client_errors`). The test file starts like `shared/factory-common/tests/test_logsafe.py:8-18`: `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` then the import with `# noqa: E402`. Tests, one function each, all on `tmp_path`: (a) all kinds present appear in the spec order and `sources` lists them; (b) precedence: with both `CONTRIBUTING.md` and `.github/CONTRIBUTING.md` only the root one is in `sources`, and with both `.github/CODEOWNERS` and `CODEOWNERS` only the `.github` one; (c) a file larger than `MAX_FILE_BYTES` is cut and has the `[truncated: ...]` line; (d) a small `max_bytes` gives a cut file and then the `[omitted, total limit reached: ...]` line naming the later files, and those are not in `sources`; (e) `CONTRIBUTING.md` as a symlink to a file outside `tmp_path/repo` is not included and its target text is not in `text`; (f) `AGENTS.md` as a symlink to `CLAUDE.md` inside the repo is included; (g) `docs/adr` as a symlink to `.git/` content, or a candidate symlinked to `.git/config`, is not included; (h) a body containing `</org-context>` and `<FILE kind="x">` shows `&lt;/org-context>` and `&lt;FILE` and `text` ends with exactly one real `</org-context>`; (i) a body containing a token shape from `shared/factory-common/tests/test_secrets.py` is replaced by `factory_common.secrets.PLACEHOLDER`; (j) two builds of the same repo give equal `text` and `digest`; editing a file changes the digest; changing `branch_rules` changes the digest; `branch_rules` with the same items in another insertion order does not; (k) an empty directory and a missing directory return `None`; (l) branch rules alone return a section with `<branch-rules>` and empty `sources`; (m) ADR titles: a file with `# Title` lists `- name.md: Title`, one without lists the file name; (n) an issue template named with a `"` or newline in its file name is skipped; (o) `.github/ISSUE_TEMPLATE` and `docs/adr` as symlinks to a directory outside the repo give no `issue-template` or `adr` entry and no `<adr-titles>` block, and with `docs/adr` so refused a real `docs/decisions` is used; (p) a secret-shaped token placed so that it starts before byte `MAX_FILE_BYTES` and ends after it leaves no part of the token in `text` (assert neither its prefix nor any 8-character slice of it is present), and the same for a token crossing `MAX_BRANCH_RULES_BYTES` in a `branch_rules` value and one crossing character 120 of an ADR title; (q) 12 issue templates give exactly `MAX_ISSUE_TEMPLATES` entries, the first ten by name, and `MAX_ADRS + 1` ADRs give exactly `MAX_ADRS` title lines; (r) an ADR larger than `MAX_ADR_BYTES` is cut at `MAX_ADR_BYTES` with its marker; (s) `branch_rules` whose JSON exceeds `MAX_BRANCH_RULES_BYTES` is cut with the `[truncated: branch rules cut at 4000 bytes]` line; (t) with `max_bytes` used up before the ADRs, `<adr-titles>` still lists every ADR and their paths are in the omitted line; (u) `digest == hashlib.sha256(text.encode("utf-8")).hexdigest()`; (v) a `datetime` value in `branch_rules` renders as its `str()`. → verify by `pytest -q shared/factory-common/tests/test_org_context.py` (all pass), `ruff check shared/factory-common/factory_common/org_context.py shared/factory-common/tests/test_org_context.py`, `ruff format --check` on the same two files, and `mypy --strict shared/factory-common/factory_common/org_context.py shared/factory-common/tests/test_org_context.py` (run from the repo root so `mypy.ini` applies).
    Deps: none.
-   Traps: This step is `heavy`, so `## Evidence` needs a `- 1 red:` line: run `pytest -q shared/factory-common/tests/test_org_context.py` after writing the tests and before the module exists, and record the failing result. Stdlib only: no third-party import. Do not resolve with `strict=True` on candidates that may be missing without catching `OSError`. `Path.resolve()` raises `RuntimeError` on a symlink loop before Python 3.13. Never read a whole file: read `cap + 1` bytes. Build secret-shaped test strings the way `test_secrets.py` does (concatenated), so the gitleaks pre-commit hook does not block the commit; never skip hooks. Do not edit `factory_common/__init__.py`: its vendored copy must stay byte-identical. Do not run or commit `graphify update .` output: `graphify-out/` is not in `files:` and the scope check blocks out-of-plan paths. `tests/` at the repo root also holds `factory_common` tests (`tests/test_url_safety.py`); put this one under `shared/factory-common/tests/` as CI runs both (`.github/workflows/contracts.yml:172`).
+   Traps: This step is `heavy`, so `## Evidence` needs a `- 1 red:` line, and it must be an assertion failure, not an import error: write the tests, then the module with path checks 2 and 3 left out, run `pytest -q shared/factory-common/tests/test_org_context.py -k "symlink or git"` and record the failing assertions of tests (e), (g) and (o); only then add the checks and record the green run. Redact before cutting, never after: cutting first leaves the head of a token that `redact()` no longer matches (`shared/factory-common/factory_common/secrets.py:68-118` are whole-token patterns). Stdlib only: no third-party import. Do not resolve with `strict=True` on candidates that may be missing without catching `OSError`. `Path.resolve()` raises `RuntimeError` on a symlink loop before Python 3.13. Never read a whole file: read `cap + 1` bytes. Build secret-shaped test strings the way `test_secrets.py` does (concatenated), so the gitleaks pre-commit hook does not block the commit; never skip hooks. Do not edit `factory_common/__init__.py`: its vendored copy must stay byte-identical. Do not run or commit `graphify update .` output: `graphify-out/` is not in `files:` and the scope check blocks out-of-plan paths. `tests/` at the repo root also holds `factory_common` tests (`tests/test_url_safety.py`); put this one under `shared/factory-common/tests/` as CI runs both (`.github/workflows/contracts.yml:172`).
 
 2. Copy the finished module byte-for-byte: `cp shared/factory-common/factory_common/org_context.py shared/factory-cli/factory_cli/_vendor/factory_common/org_context.py` → verify by `pytest -q shared/factory-cli/tests/test_factory_cli.py -k vendored_factory_common_matches_canonical` (passes; it fails after step 1 until this copy exists, see `shared/factory-cli/tests/test_factory_cli.py:1051-1063`) and `cmp` of the two files.
    Deps: 1.
@@ -162,7 +187,7 @@ outside this text.
 
 - `pytest -q shared/factory-common/tests/test_org_context.py` → all pass.
 - `pytest -q shared/factory-common/tests shared/factory-cli/tests/test_factory_cli.py tests/test_url_safety.py` → all pass, including the vendor drift test.
-- `ruff check` and `ruff format --check` on the two new files under `shared/factory-common/`, and `mypy --strict shared/factory-common/factory_common/org_context.py` → clean.
+- `ruff check` and `ruff format --check` on the two new files under `shared/factory-common/`, and `mypy --strict` on the same two files → clean.
 - `python3 -I scripts/check_artifact_approvals.py --slug 2026-12-05-3866-org-context-pack` → 0 findings.
 - `git diff --check` → clean.
 
@@ -175,7 +200,35 @@ because both copies go together.
 
 ## Draft review
 
-Pending.
+Codex plan review, read-only (`codex exec --sandbox read-only`), 2026-12-05.
+Review output is advice, not approval.
+
+Round 1: NOT READY, 5 findings.
+
+- F1 [blocker] CONFIRMED: listed directories (ADR, issue templates) had no
+  confinement check of their own, and the open flags protect only the final
+  path component. Fixed in part: directories now pass checks 2 and 3 before
+  listing, the descriptor must be a regular file, test (o) added. The
+  remaining parent-directory race stays an accepted risk recorded in the
+  spec and above; it needs write access to the checkout during the build.
+- F2 [blocker] CONFIRMED: a cut could leave the head of a secret that
+  `redact()` no longer matches. Fixed: redact before every cut, read
+  `REDACT_OVERLAP` extra bytes, test (p) added. Spec revised and re-approved.
+- F3 marked REFUTED by the reviewer (the claim refuted is that the serializer
+  honours `Mapping`): `json.dumps` renders a non-`dict` mapping as a quoted
+  repr and raises on unsortable keys. Fixed: the parameter is
+  `dict[str, object]`, the supported shape and the uncaught `TypeError` are
+  stated, test (v) added.
+- F4 CONFIRMED: no checks for the count limits, the ADR and branch-rules
+  caps, ADR titles after the total limit, or the digest formula; the red run
+  was an import error. Fixed: tests (q) to (u) added; the red run is now an
+  assertion failure of the confinement tests.
+- F5 CONFIRMED: `mypy --strict` skipped the test file. Fixed.
+- UNVERIFIED by the reviewer: the AIFactory branch-rules producer and the
+  portal adoption paths live in other repositories; they are post-merge
+  follow-ups.
+
+Round 2: pending.
 
 ## Deviations
 
@@ -184,3 +237,10 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 5 findings
+- codex-plan r1 F1 [blocker] listed directories not confined; open flags cover the last component only => fixed (plan/2026-12-05-3866-org-context-pack.md)
+- codex-plan r1 F2 [blocker] a cut can leave a secret fragment redact() no longer matches => fixed (plan/2026-12-05-3866-org-context-pack.md)
+- codex-plan r1 F3 json.dumps does not honour the Mapping signature => fixed (plan/2026-12-05-3866-org-context-pack.md)
+- codex-plan r1 F4 limits, caps, title retention and digest formula untested; red run was an import error => fixed (plan/2026-12-05-3866-org-context-pack.md)
+- codex-plan r1 F5 mypy --strict omitted the test file => fixed (plan/2026-12-05-3866-org-context-pack.md)
