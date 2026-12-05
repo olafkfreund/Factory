@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import inspect
+import json
+import os
 from pathlib import Path
+from typing import Any
 
 import pytest
+from factory_cli import mcp_server
+from factory_cli.__main__ import main
 from factory_cli.finish import check_plan, operate_finish
 from factory_cli.verification import git_bytes
 
@@ -166,3 +172,49 @@ def test_operate_finish_refuses_bad_input(repo: Path, slug: str, base: str) -> N
     result, code = operate_finish(repo, slug, base)
     assert code == 2
     assert set(result) == {"error"}
+
+
+def test_cli_exit_codes_and_summary(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["finish", "check", SLUG], cwd=repo) == 0
+    assert json.loads(capsys.readouterr().out)["blockers"] == []
+    assert main(["finish", "check", SLUG, "--summary"], cwd=repo) == 0
+    assert capsys.readouterr().out.startswith(f"## Finish check: {SLUG} @ ")
+    write_plan(repo, "- 1: done\n- 2: 15 files\n")
+    assert main(["finish", "check", SLUG], cwd=repo) == 1
+    blocked = capsys.readouterr()
+    assert json.loads(blocked.out)["blockers"] == ['step 1: no checkable evidence: "done"']
+    assert blocked.err == ""
+    assert main(["finish", "check", "../x", "--summary"], cwd=repo) == 2
+    refused = capsys.readouterr()
+    assert (refused.out, set(json.loads(refused.err))) == ("", {"error"})
+
+
+def test_mcp_tool_takes_only_a_slug_and_writes_nothing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Stub:
+        def __init__(self) -> None:
+            self.tools: dict[str, Any] = {}
+
+        def add_tool(self, fn: Any, *, name: str, description: str) -> None:
+            _ = description
+            self.tools[name] = fn
+
+    server = Stub()
+    monkeypatch.setattr(mcp_server, "_create_mcp_server", lambda _name: server)
+    monkeypatch.chdir(repo)
+    mcp_server.build_mcp_server()
+    monkeypatch.chdir(repo.parent)
+    tool = server.tools["finish_check"]
+    assert list(inspect.signature(tool).parameters) == ["slug"]
+    # A newer mtime on unchanged content is what makes a plain `git status` rewrite the index.
+    os.utime(repo / "scripts/a.py", (2_000_000_000, 2_000_000_000))
+
+    def state() -> tuple[bytes, bytes]:
+        status = git_bytes(repo, "--no-optional-locks", "status", "--porcelain")
+        return status, (repo / ".git/index").read_bytes()
+
+    before = state()
+    outcome = json.loads(tool(SLUG))
+    assert (outcome["exit_code"], outcome["blockers"], outcome["warnings"]) == (0, [], [])
+    assert state() == before
