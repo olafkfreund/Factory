@@ -242,6 +242,16 @@ diff review covers them.
 - After the PR opened: CodeQL flagged `tick.pop("exit_code")` inside an
   `assert` in `test_runclock.py` (side effect in an assert). The pop moved to
   its own line; the test checks the same values.
+- After review of PR #4003, step 1 opens the state with `O_NONBLOCK` and
+  `O_NOFOLLOW` and checks the opened descriptor is a regular file. Writers
+  repeat that read under the sidecar lock. Finish reasons follow the approved
+  string rule again. The state file preserves nonblank reasons verbatim and
+  the status view strips control characters for CLI and MCP parity. The README
+  now says the same.
+- Review regressions for steps 1 and 3 cover a FIFO without a writer, a state
+  swapped to a symbolic link during lock contention, exclusive locking during
+  spend writes, the exact watchdog message, the deadline at a wrap-up fraction
+  of 1, and rejection of a JSON boolean by the registered FastMCP validator.
 
 ### Evidence
 
@@ -273,6 +283,11 @@ diff review covers them.
 - After the review fixes: `cd shared/factory-cli && nix develop -c python -m
   pytest -q tests/test_runclock.py`: 47 passed; ruff check, ruff format
   --check and mypy --strict: no findings.
+- PR #4003 review fixes: `nix develop -c env PYTHONPATH="$PWD/shared/factory-cli"
+  python -m pytest shared/factory-cli/tests/test_runclock.py -q`: 53 passed.
+  Removing the exclusive `flock` in memory made the spend-lock test fail.
+  Ruff check and format passed on both Python files, and
+  `python scripts/ratchet_lint.py --base origin/main --package shared` passed.
 
 ### Review triage
 
@@ -290,24 +305,20 @@ and an added case in the repeat-finish test):
    write (`ValueError`) escaped `operate`. Fixed: both return a JSON error
    with exit 2.
 4. A control character in the reason was kept by the CLI and dropped by the
-   MCP serializer. Fixed with the rule already used for paths: `finish`
-   refuses such a reason, and a state file holding one is invalid. README
-   says so. This narrows the `early_stop_reason` rule from "string" to
-   "string without control characters".
+   MCP serializer. The initial refusal was superseded by stripping controls
+   in the status view while preserving the string in the state file.
 
 Codex diff review, round 2 (NOT READY; round 1 fixes 1-3 confirmed), three
 findings:
 
 1. Confirmed, fixed: the control-character check missed U+0080 to U+009F,
-   which the MCP serializer also drops. `_has_control` now covers the same
-   ranges as `transport._CONTROL_RE`, for paths and reasons.
+   which the MCP serializer also drops. The path check and reason output
+   filter cover the same ranges as `transport._CONTROL_RE`.
 2. Confirmed, fixed: through a symbolic link, `load` read the target but
    `save` replaced the link. Every operation now refuses a state path that is
    a symbolic link (`start` already did). README says so.
-3. Confirmed, not changed, for the owner: refusing control characters in a
-   reason is narrower than the approved field rule ("string") in the spec and
-   this plan. It is recorded here as a deviation; the reviewer suggests
-   reopening the spec if the owner wants the rule stated there.
+3. Confirmed, fixed after review of PR #4003: finish reasons and stored state
+   follow the approved string rule.
 
 Round 2 was the last review round allowed; its fixes were checked by tests
 only (47 passed in `test_runclock.py`; ruff, format and mypy clean).

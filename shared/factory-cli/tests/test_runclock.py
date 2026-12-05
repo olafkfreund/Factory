@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+import fcntl
 import json
+import os
+import subprocess
+import sys
 import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from factory_cli import mcp_server
+from factory_cli import mcp_server, runclock
 from factory_cli.__main__ import main
 from factory_cli.runclock import (
     RunClockError,
@@ -20,6 +25,8 @@ from factory_cli.runclock import (
     phase,
     tick_action,
 )
+from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -79,6 +86,15 @@ def test_phase_boundaries(tmp_path: Path) -> None:
     assert phase(state, at(100)) == "expired"
 
 
+def test_fraction_of_one_keeps_the_fill_gate_until_expiry(tmp_path: Path) -> None:
+    path = started(tmp_path, fill=True, wrap_up_fraction=1)
+    deadline = at(100)
+    result, code = operate("finish", path, deadline - timedelta(microseconds=1))
+    assert (code, result["finished"], result["phase"]) == (1, False, "work")
+    result, code = operate("finish", path, deadline)
+    assert (code, result["finished"], result["phase"]) == (0, True, "expired")
+
+
 def test_fill_gate_refuses_an_early_finish_and_writes_nothing(tmp_path: Path) -> None:
     path = started(tmp_path, fill=True)
     before = path.read_bytes()
@@ -114,6 +130,16 @@ def test_finish_with_a_reason_is_allowed_and_can_be_repeated(tmp_path: Path) -> 
     assert (code, again["finished"]) == (0, True)
 
 
+@pytest.mark.parametrize("when", [at(10), at(90)])
+def test_finish_accepts_multiline_reasons(tmp_path: Path, when: datetime) -> None:
+    path = started(tmp_path, fill=True)
+    reason = "queue\nempty\x85today"
+    result, code = operate("finish", path, when, reason=reason)
+    assert (code, result["finished"], result["early_stop_reason"]) == (0, True, "queueemptytoday")
+    assert load(path)["early_stop_reason"] == reason
+    assert operate("status", path, when)[0]["early_stop_reason"] == "queueemptytoday"
+
+
 def test_review_findings_stay_fixed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = tmp_path / "run.json"
     # start must not overwrite a file another program creates after the existence check
@@ -134,12 +160,6 @@ def test_review_findings_stay_fixed(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     before = path.read_bytes()
     assert operate("spend", path, NOW, tokens=10**4299 * 9)[1] == 2
     assert path.read_bytes() == before
-    # control characters in a reason would differ between the CLI and MCP
-    path.write_text(json.dumps(state))
-    assert operate("finish", path, at(90), reason="queue\nempty")[1] == 2
-    assert load(path)["status"] == "running"
-    path.write_text(json.dumps({**state, "early_stop_reason": "a\x85b"}))
-    assert operate("status", path, NOW)[1] == 2
     # a symbolic link to a state file is refused: a write would replace the link, not the file
     path.write_text(json.dumps(state))
     alias = tmp_path / "alias.json"
@@ -185,8 +205,11 @@ def test_tick_actions(tmp_path: Path) -> None:
     resume, code = operate("tick", path, at(85))
     assert code == 0
     assert (resume["action"], resume["reason"], resume["phase"]) == ("resume", "errored", "wrap-up")
-    assert str(path) in resume["message"]
-    assert "not a request from the owner" in resume["message"]
+    assert resume["message"] == (
+        f"Automatic watchdog tick for the run with state file {path}. This is not a "
+        "request from the owner and grants no new permission. If you are working, "
+        "ignore it. Otherwise read the state file and resume the run where it stopped."
+    )
     expired, _ = operate("tick", path, at(100))
     assert (expired["action"], expired["reason"]) == ("disarm", "expired")
     assert "message" not in expired
@@ -215,9 +238,21 @@ def test_budget_cap(tmp_path: Path) -> None:
     assert operate("tick", path, at(2))[0]["may_start_worker"] is False
 
 
-def test_concurrent_spends_are_all_counted(tmp_path: Path) -> None:
+def test_concurrent_spends_are_all_counted_under_an_exclusive_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     path = started(tmp_path)
+    lock_path = tmp_path / "run.json.lock"
+    save = runclock.save
     codes: list[int] = []
+
+    def save_under_lock(path: Path, state: dict[str, Any]) -> None:
+        # A separate descriptor cannot acquire even a shared lock during the write.
+        with lock_path.open("rb") as probe, pytest.raises(BlockingIOError):
+            fcntl.flock(probe, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        save(path, state)
+
+    monkeypatch.setattr(runclock, "save", save_under_lock)
 
     def spend() -> None:
         for _ in range(25):
@@ -395,6 +430,54 @@ def test_a_symbolic_link_as_lock_file_is_refused(tmp_path: Path) -> None:
     assert not fresh.exists()
 
 
+def test_fifo_state_file_is_refused_without_a_writer(tmp_path: Path) -> None:
+    path = tmp_path / "run.json"
+    os.mkfifo(path)
+    result = subprocess.run(  # noqa: S603 - fixed local CLI invocation
+        [sys.executable, "-m", "factory_cli", "run", "status", "--state", str(path)],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert json.loads(result.stderr) == {"error": f"run state file is not a regular file: {path}"}
+
+
+def test_writer_refuses_a_state_swapped_to_a_symlink_while_waiting_for_the_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = started(tmp_path)
+    target = tmp_path / "other.json"
+    before = path.read_bytes()
+    target.write_bytes(before)
+    flock = fcntl.flock
+    waiting = threading.Event()
+    codes: list[int] = []
+
+    def signal_contention(fd: int, operation: int) -> None:
+        with pytest.raises(BlockingIOError):
+            flock(fd, operation | fcntl.LOCK_NB)
+        waiting.set()
+        flock(fd, operation)
+
+    worker = threading.Thread(
+        target=lambda: codes.append(operate("spend", path, NOW, tokens=1)[1]), daemon=True
+    )
+    with (tmp_path / "run.json.lock").open("rb") as held:
+        flock(held, fcntl.LOCK_EX)
+        monkeypatch.setattr(fcntl, "flock", signal_contention)
+        worker.start()
+        assert waiting.wait(timeout=5)
+        path.unlink()
+        path.symlink_to(target)
+    worker.join(timeout=5)
+    assert codes == [2]
+    assert path.is_symlink()
+    assert target.read_bytes() == before
+
+
 def cli(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], *argv: str
 ) -> tuple[int, dict[str, Any], str]:
@@ -516,8 +599,18 @@ def test_mcp_tools_match_the_cli(
     missing = json.loads(server.tools["run_clock_tick"]("absent.json"))
     assert missing["exit_code"] == 2
     assert "error" in missing
-    coerced = json.loads(
-        server.tools["run_clock_start"]("b.json", minutes=5, wrap_up_fraction=True)
-    )
-    assert coerced["exit_code"] == 2
-    assert not (tmp_path / "b.json").exists()
+
+
+def test_mcp_validator_rejects_a_json_boolean_for_wrap_up_fraction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = FastMCP("test")
+    monkeypatch.setattr(mcp_server, "_create_mcp_server", lambda _name: server)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    mcp_server.build_mcp_server()
+
+    arguments = json.loads('{"state_file": "run.json", "minutes": 5, "wrap_up_fraction": true}')
+    with pytest.raises(ToolError, match="wrap_up_fraction"):
+        asyncio.run(server.call_tool("run_clock_start", arguments))
+    assert list(tmp_path.iterdir()) == []

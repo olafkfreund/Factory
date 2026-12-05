@@ -9,6 +9,8 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
+import stat
 import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -18,6 +20,8 @@ from typing import Any
 
 STATUSES = ("running", "idle", "errored", "finished")
 MARKS = STATUSES[:3]
+# Same ranges as the MCP serializer's control-character filter.
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 RESUME_MESSAGE = (
     "Automatic watchdog tick for the run with state file {path}. This is not a "
     "request from the owner and grants no new permission. If you are working, "
@@ -59,14 +63,8 @@ _RULES: dict[str, Callable[[Any], bool]] = {
     "status": lambda v: isinstance(v, str) and v in STATUSES,
     "token_budget": lambda v: v is None or (_is_int(v) and v >= 0),
     "tokens_spent": lambda v: _is_int(v) and v >= 0,
-    "early_stop_reason": lambda v: isinstance(v, str) and not _has_control(v),
+    "early_stop_reason": lambda v: isinstance(v, str),
 }
-
-
-def _has_control(text: str) -> bool:
-    """True for a character the MCP serializer drops, which would break CLI/MCP parity."""
-    # Same ranges as transport._CONTROL_RE (C0, DEL and C1).
-    return any(ord(char) < ord(" ") or "\x7f" <= char <= "\x9f" for char in text)
 
 
 def validate(state: Any) -> dict[str, Any]:
@@ -85,9 +83,18 @@ def validate(state: Any) -> dict[str, Any]:
 
 def load(path: Path) -> dict[str, Any]:
     try:
-        state = json.loads(path.read_bytes())
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
     except FileNotFoundError:
         raise RunClockError(f"run state file not found: {path}") from None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise RunClockError(f"run state file is not a regular file: {path}")
+        with open(fd, "rb", closefd=False) as source:
+            data = source.read()
+    finally:
+        os.close(fd)
+    try:
+        state = json.loads(data)
     except ValueError:
         raise RunClockError(f"run state file is not valid JSON: {path}") from None
     return validate(state)
@@ -160,6 +167,7 @@ def _view(state: dict[str, Any], now: datetime) -> dict[str, Any]:
     left = (_when(state["deadline"], "deadline") - now).total_seconds()
     return {
         **{name: state[name] for name in _RULES},
+        "early_stop_reason": _CONTROL_RE.sub("", state["early_stop_reason"]),
         "phase": phase(state, now),
         "seconds_left": max(0, int(left)),
         "may_start_worker": may_start_worker(state),
@@ -238,8 +246,6 @@ def _finish(path: Path, now: datetime, options: dict[str, Any]) -> tuple[dict[st
     reason = options["reason"]
     if not isinstance(reason, str):
         raise RunClockError("reason must be text")
-    if _has_control(reason):
-        raise RunClockError("reason must not contain control characters")
     with _locked(path):
         state = load(path)
         if state["status"] == "finished":
@@ -305,11 +311,8 @@ def operate(  # noqa: PLR0913 - mirrors the run commands
         path = Path(state_file).absolute()
         if path.name.endswith(".lock"):
             raise RunClockError("a run state file name must not end in .lock")
-        if _has_control(str(path)):
+        if _CONTROL_RE.search(str(path)):
             raise RunClockError("a run state path must not contain control characters")
-        if operation != "start" and path.is_symlink():
-            # load() would follow the link but save() would replace the link itself.
-            raise RunClockError(f"a run state file must not be a symbolic link: {path}")
         if now.tzinfo is None:
             raise RunClockError("now has no UTC offset")
         if operation not in _OPERATIONS:
