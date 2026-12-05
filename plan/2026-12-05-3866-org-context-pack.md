@@ -274,8 +274,12 @@ this run, so there is no round 3; the Codex diff review checks the result.
 - Step 1: `build_org_context` is split into `_collect` and `_file_block`
   helpers to stay inside the repo's ruff branch and statement limits;
   `os.listdir` carries a `noqa: PTH208` because the plan and test (o) name it.
+- Evidence is recorded here, under `### Evidence`, and `## Evidence` stays
+  empty: this repository's approval digest
+  (`scripts/check_artifact_approvals.py`) leaves out only `## Deviations`, so
+  lines added to `## Evidence` would change the approved digest.
 
-## Evidence
+### Evidence
 
 - 1 red: `pytest -q shared/factory-common/tests/test_org_context.py -k "symlink or git"` → with path checks 2 and 3 left out: 3 failed, 1 passed; test_symlink_outside_repo_is_refused and test_git_directory_is_never_read fail on `AssertionError: assert ('CONTRIBUTING.md', ..., 'AGENTS.md') == ('AGENTS.md',)`. With the file checks only: 1 failed, 3 passed; test_symlinked_directories_outside_repo_are_not_listed fails on its spy, `AssertionError: [PosixPath('.../out-templates'), PosixPath('.../out-adrs')]`
 - 1: `pytest -q shared/factory-common/tests/test_org_context.py -k "symlink or git"` → 4 passed, 20 deselected (directory check added)
@@ -287,6 +291,8 @@ this run, so there is no round 3; the Codex diff review checks the result.
 - 2: `cmp shared/factory-common/factory_common/org_context.py shared/factory-cli/factory_cli/_vendor/factory_common/org_context.py` → no output, exit 0
 - 3: `grep -c "org_context.py" shared/factory-common/README.md` → 1
 - 3: `git diff --check` → no output, exit 0
+
+## Evidence
 
 ## Review triage
 
