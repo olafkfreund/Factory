@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: a91594f63d8ed3fd
+intent_digest: a810f11da4467e1f
 issue: 3866
 intent: intent/2026-12-05-3866-org-context-pack.md
 ---
