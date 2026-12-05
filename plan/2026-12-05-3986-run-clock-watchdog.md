@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 6f21efba20b70f71
+spec_digest: ca8eb61bd54fbc65
 issue: 3986
 spec: spec/2026-12-05-3986-run-clock-watchdog.md
 coders:
