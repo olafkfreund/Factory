@@ -9,10 +9,12 @@ from typing import Any, cast
 
 import pytest
 
+from scripts.e2e import run
 from scripts.e2e.cost import Budget
+from scripts.e2e.evidence import STAGE_FIELDS, safe_fields
 from scripts.e2e.github import GitHub
-from scripts.e2e.journey import Journey
-from scripts.e2e.run import main, selected
+from scripts.e2e.journey import Journey, validate
+from scripts.e2e.run import main, selected, wip_squashed
 from scripts.e2e.services import Services
 from scripts.e2e.stages import LiveOperations, Operations, build
 from scripts.e2e.surfaces import mcp
@@ -462,6 +464,74 @@ def test_p1_question_journey_ends_after_merge() -> None:
 def test_question_variant_excludes_arm_ablation_and_other_projects(journey: Journey) -> None:
     with pytest.raises(ValueError, match="invalid journey"):
         journey.run({}, Budget(cast(Any, None)), "lane", readback=lambda _stage, result: result)
+
+
+_WIP = {"commit": {"message": "wip: paused for question q1"}}
+_SHA = "a" * 40
+
+
+def test_wip_squashed_requires_no_pause_commit() -> None:
+    merge = {"commit": {"message": "feat: add the feed (#1)"}}
+    assert wip_squashed([merge]) is True
+    assert wip_squashed([merge, _WIP]) is False
+
+
+def _live_row(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, journey_run: Any) -> dict[str, Any]:
+    def github_request(_self: object, _method: str, path: str) -> object:
+        if "/pulls" in path:
+            pull = {"number": 1, "merged": True, "merge_commit_sha": _SHA}
+            return (
+                [pull] if path.endswith("state=all") else {**pull, "merged_by": {"login": "x[bot]"}}
+            )
+        if path.endswith("/check-runs"):
+            return {"check_runs": [{"name": "tests", "conclusion": "success", "head_sha": _SHA}]}
+        assert "/commits?sha=main" in path, path
+        return [_WIP]
+
+    monkeypatch.setattr("socket.socket.connect", lambda *_: pytest.fail("network call"))
+    monkeypatch.setattr(
+        run, "LiveOperations", lambda *_: SimpleNamespace(probes={}, hidden_skip_reason=None)
+    )
+    monkeypatch.setattr(run, "build", lambda *_: {})
+    monkeypatch.setattr(Services, "_request", lambda *_args: {})
+    monkeypatch.setattr(GitHub, "request", github_request)
+    monkeypatch.setattr(Journey, "run", journey_run)
+    [row] = run.run_live([Journey("P1", "cli", "Claude", 1, ask_human=True)], "campaign", tmp_path)
+    return row
+
+
+def test_s4_readback_reports_unsquashed_pause_commit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    row = _live_row(
+        monkeypatch,
+        tmp_path,
+        lambda _self, *_args, readback, **_kwargs: {"stage_results": {"S4": readback("S4", {})}},
+    )
+    observed = row["stage_results"]["S4"]
+    assert observed["merged_by_service"] and observed["checks_green"]
+    assert observed["question_variant"] is True and observed["squashed"] is False
+    with pytest.raises(AssertionError, match="merge evidence incomplete"):
+        validate("S4", {}, "P1", observed)
+
+
+def test_failed_question_journey_row_keeps_ask_human(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def fail(_self: object, *_args: object, **_kwargs: object) -> dict[str, Any]:
+        raise AssertionError("P1 never delivered its factual answer")
+
+    row = _live_row(monkeypatch, tmp_path, fail)
+    assert row["status"] == "failed" and row["ask_human"] is True
+
+
+def test_evidence_keeps_question_flags_and_drops_answer_text() -> None:
+    stage = {"answer_delivered": True, "squashed": True, "question_id": "q1", "answer": "e2e-x"}
+    assert safe_fields(stage, STAGE_FIELDS) == {
+        "answer_delivered": True,
+        "squashed": True,
+        "question_id": "q1",
+    }
 
 
 def test_question_variants_are_opt_in() -> None:

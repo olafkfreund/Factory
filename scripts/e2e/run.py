@@ -162,6 +162,14 @@ def _p1_verdict_evidence(
     }
 
 
+def wip_squashed(commits: list[dict[str, Any]]) -> bool:
+    """No pause checkpoint commit survived the merge on the default branch."""
+    return not any(
+        str(row.get("commit", {}).get("message", "")).startswith("wip: paused for question")
+        for row in commits
+    )
+
+
 def s3_models(usage: dict[str, Any], head_sha: str) -> dict[str, Any]:
     """Coder and reviewer identities from the usage payload (plan step 8, D7)."""
     phases = usage.get("phaseModels") or {}
@@ -558,18 +566,22 @@ def selected(journeys: list[str], slice_name: str | None) -> list[Journey]:
             Journey("P5", "cli", "Claude", 1),
         ]
     result = []
+    plain_parts = len(("project", "surface", "repeat"))
     for item in journeys:
         parts = item.split(":")
         if (
-            len(parts) != len(("project", "surface", "repeat"))
+            len(parts) not in {plain_parts, plain_parts + 1}
             or parts[0] not in {"P1", "P5"}
             or parts[1] not in {"cli", "mcp"}
+            or (len(parts) > plain_parts and parts[plain_parts] != "ask-human")
         ):
-            raise ValueError("journey must be P1|P5:cli|mcp:repeat")
+            raise ValueError("journey must be P1|P5:cli|mcp:repeat[:ask-human]")
         repeat = int(parts[2])
         if repeat < 1:
             raise ValueError("repeat must be positive")
-        result.append(Journey(parts[0], parts[1], "Claude", repeat))
+        result.append(
+            Journey(parts[0], parts[1], "Claude", repeat, ask_human=len(parts) > plain_parts)
+        )
     return result
 
 
@@ -590,7 +602,15 @@ def planned_calls(journey: Journey) -> list[str]:
     label = f"{journey.project} {journey.surface} #{journey.repeat}"
     if journey.arm:
         label += f" [{journey.arm}]"
-    return [f"{label}: {stage} {descriptions[stage]}" for stage in STAGES]
+    stages = STAGES
+    if journey.ask_human:
+        label += " [ask-human]"
+        descriptions["S2"] = "guarded AIFactory quick task create and start"
+        descriptions["S3"] = (
+            "poll AIF task and questions; answer over MCP (P1) or one merger sweep (P5)"
+        )
+        stages = STAGES[: 3 if journey.project == "P5" else 4]
+    return [f"{label}: {stage} {descriptions[stage]}" for stage in stages]
 
 
 def normal_traceability(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1197,12 +1217,13 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                     operations._dispatch_pending = False
                 return {"contradiction": finding, "no_merge": not merged}
 
-            def readback(  # noqa: PLR0911, PLR0912, PLR0915
+            def readback(  # noqa: PLR0911, PLR0912, PLR0913, PLR0915
                 stage: str,
                 surface: dict[str, Any],
                 operations: LiveOperations = operations,
                 name: str = name,
                 project: str = journey.project,
+                ask_human: bool = journey.ask_human,
             ) -> dict[str, Any]:
                 if stage == "S1":
                     live_repo = operations.github.read_repo(f"olafkfreund/{name}")
@@ -1226,6 +1247,11 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                         "cards": 1,
                     }
                 if stage == "S2":
+                    if ask_human:
+                        task = services.read_resource(
+                            "aifactory", "task", str(surface.get("task_id", ""))
+                        )
+                        return {**surface, "question_task": bool(task)}
                     session = (
                         services.read_resource(
                             "pfactory", "session", str(surface.get("session_id", ""))
@@ -1287,6 +1313,24 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                     task = services.read_resource("aifactory", "task", task_id) or {}
                     if task.get("id") != task_id:
                         raise RuntimeError("AIF task read-back mismatch")
+                    if ask_human and project == "P5":
+                        status = (
+                            "needs_input"
+                            if task.get("reviewReason") == "needs_input"
+                            else task.get("status")
+                        )
+                        return {**surface, "status": status}
+                    if ask_human and project == "P1":
+                        answer = surface.get("answer")
+                        return {
+                            **surface,
+                            "terminal": surface.get("status") == "completed"
+                            and task.get("status") in {"done", "human_review"}
+                            and task.get("reviewReason") != "needs_input",
+                            "answer_delivered": isinstance(answer, str)
+                            and answer in str(services.task_logs(task_id)),
+                            "question_answered": surface.get("question_answered"),
+                        }
                     if pilot:
                         operations.pilot["aif_runtime_readback"] = task
                     if pilot and project == "P5" and surface.get("status") == "needs_you":
@@ -1329,6 +1373,11 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                 if stage == "S4":
                     pr = github.pull_request(f"olafkfreund/{name}")
                     sha = pr.get("merge_commit_sha")
+                    squashed = (
+                        wip_squashed(github.default_branch_commits(f"olafkfreund/{name}"))
+                        if ask_human and project == "P1" and sha
+                        else None
+                    )
                     checks = github.check_runs(f"olafkfreund/{name}", str(sha))
                     successful = [
                         row
@@ -1352,6 +1401,8 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                         ),
                         "merged_head": sha,
                         "checked_head": sha if successful else None,
+                        "squashed": squashed,
+                        "question_variant": ask_human,
                     }
                 if stage == "S5":
                     verdict = services.verdict(str(surface["spec_id"]))
@@ -1467,6 +1518,7 @@ def run_live(  # noqa: PLR0912, PLR0913, PLR0915
                     "surface": journey.surface,
                     "model": journey.model,
                     "repeat": journey.repeat,
+                    **({"ask_human": True} if journey.ask_human else {}),
                     "status": "cap_confirmed"
                     if str(exc) == "journey cap reached; remote stop confirmed"
                     else "failed",
@@ -1541,6 +1593,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
         runs = selected(args.journey, args.slice)
     except ValueError as exc:
         parser.error(str(exc))
+    if any(run.project == "P5" and run.ask_human for run in runs) and len(runs) != 1:
+        parser.error("P5 ask-human merger sweep requires a campaign with only that journey")
     pilot = args.slice == "acceptance-pilot"
     if pilot:
         if args.cap_test or args.cap_usd > CAMPAIGN_CAP_USD:
@@ -1594,6 +1648,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     "surface",
                     "model",
                     "repeat",
+                    "ask_human",
                     "status",
                     "failure",
                     "failure_detail",
@@ -1627,8 +1682,9 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912, PLR0915
                     "repeat": run.repeat,
                     "status": "planned",
                     **({"pilot": {"arm": run.arm}} if pilot else {}),
+                    **({"ask_human": True} if run.ask_human else {}),
                 },
-                {"project", "surface", "model", "repeat", "status", "pilot"},
+                {"project", "surface", "model", "repeat", "status", "pilot", "ask_human"},
             )
         )
     path = args.evidence_root / args.campaign / "run.meta.json"
