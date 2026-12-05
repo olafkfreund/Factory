@@ -272,6 +272,9 @@ class _Operations:
         return lambda *_args: None
 
 
+_QUESTIONS = _Operations.questions
+
+
 def _stage3(
     project: str, needs_approval: bool | None = False, wrong_log: bool = False
 ) -> tuple[dict[str, Any], _Operations]:
@@ -330,6 +333,59 @@ def test_answer_resume_wait_respects_deadline(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(_Operations, "task", lambda _self, _task_id: {"status": "needs_input"})
     with pytest.raises(TimeoutError, match="resume deadline"):
         _stage3("P1")
+
+
+def _live_task(execution: dict[str, Any]) -> dict[str, Any]:
+    operations = LiveOperations.__new__(LiveOperations)
+    operations.journey = Journey("P5", "cli", "Claude", 1, ask_human=True)
+    operations.services = cast(
+        Any,
+        SimpleNamespace(
+            read_resource=lambda *_args: {"status": "human_review", "reviewReason": "needs_input"},
+            task_status=lambda _identity: execution,
+        ),
+    )
+    return operations.task("a1:spec")
+
+
+def test_live_task_reports_confirmed_pause_as_needs_input() -> None:
+    assert _live_task({"is_running": False, "queued": False})["status"] == "needs_input"
+
+
+def test_live_task_without_execution_status_is_not_a_pause() -> None:
+    # A missing status must neither authorise the merger sweep nor count as completed.
+    assert _live_task({})["status"] == "human_review"
+
+
+def _extra_questions(self: _Operations, count: int) -> list[dict[str, Any]]:
+    first = _QUESTIONS(self, "")
+    return first + [{**first[0], "id": f"q-extra-{n}"} for n in range(count)]
+
+
+def test_p5_rejects_run_budget_overrun_after_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        _Operations, "questions", lambda self, _task_id: _extra_questions(self, 3 * self.ticks)
+    )
+    with pytest.raises(AssertionError, match="run budget"):
+        _stage3("P5")
+
+
+def test_p1_rejects_second_question_at_completion(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        _Operations, "questions", lambda self, _task_id: _extra_questions(self, self.answered)
+    )
+    with pytest.raises(AssertionError, match="more than its one question"):
+        _stage3("P1")
+
+
+def test_live_tf_task_ids_use_project_scoped_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    operations = LiveOperations.__new__(LiveOperations)
+    operations.services = Services({})
+    rows = [{"project_id": "t1", "spec_id": "spec-1"}]
+    monkeypatch.setattr(operations.services, "_request", lambda *_args: {"tasks": rows})
+    assert operations.tf_task_ids("t1") == {"spec-1"}
+    with pytest.raises(RuntimeError, match="scoped task listing"):
+        operations.tf_task_ids("t2")
 
 
 def test_question_variants_are_opt_in() -> None:

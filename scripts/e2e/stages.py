@@ -4,6 +4,7 @@ The driver supplies service-specific operations. Unknown live routes are deliber
 left unbound rather than inferred from a similar portal's API.
 """
 
+import secrets
 import shutil
 import subprocess
 import sys
@@ -36,7 +37,7 @@ from scripts.e2e.services import (
     matches_task,
 )
 from scripts.e2e.surfaces.cli import CLI, CLI_ROOT
-from scripts.e2e.surfaces.mcp import invoke
+from scripts.e2e.surfaces.mcp import answer_question as mcp_answer_question, invoke
 
 Stage = Callable[[float, Callable[..., object]], dict[str, Any]]
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "e2e" / "fixtures"
@@ -363,11 +364,65 @@ class LiveOperations:
                 and self.services.contradiction("S3", detail)
             ):
                 return {**detail, "status": "needs_you"}
+            if (
+                detail.get("status") == "human_review"
+                and detail.get("reviewReason") == "needs_input"
+            ):
+                # A pause needs positive proof of idleness; a missing status is not proof.
+                if execution.get("is_running") is False and execution.get("queued") is False:
+                    return {**detail, "status": "needs_input"}
+                return detail
             if detail.get("status") in {"done", "human_review"}:
                 return {**detail, "status": "completed"}
             if detail.get("status") == "backlog":
                 return {**detail, "status": "cancelled"}
         return detail
+
+    def create_question_task(self, project: str, project_id: str) -> dict[str, Any]:
+        spec = next((self.workspace / "spec").glob("*.md")).read_text(encoding="utf-8")
+        if project == "P1":
+            spec += (
+                "\n## External feed decision\n"
+                "The upstream feed needs an owner supplied identifier for its example. "
+                "The repository cannot determine this identifier. Before coding, ask "
+                "the owner with ask_human for a free-text identifier, without choices. "
+                "Use the exact answer in the final task notes.\n"
+            )
+        created = self.services.create_question_task(project_id, f"E2E {project} question", spec)
+        if not created.get("id"):
+            raise RuntimeError("AIFactory question task returned no ID")
+        return created
+
+    def start_task(self, task_id: str) -> dict[str, Any]:
+        return self.services.start_task(task_id)
+
+    def questions(self, task_id: str) -> list[dict[str, Any]]:
+        return self.services.questions(task_id)
+
+    def answer_question(self, task_id: str, qid: str, answer: str) -> dict[str, Any]:
+        question = next((q for q in self.questions(task_id) if q.get("id") == qid), None)
+        if (
+            question is None
+            or question.get("task_id") != task_id
+            or question.get("needs_approval") is not False
+        ):
+            raise AssertionError("approval question requires the human portal")
+        return mcp_answer_question(task_id, qid, answer, cwd=self.workspace)
+
+    def merger_tick(self) -> dict[str, Any]:
+        return self.services.merger_tick()
+
+    def branch_commit(self, full_name: str, branch: str) -> dict[str, Any]:
+        return self.github.branch_commit(full_name, branch)
+
+    def pull_requests(self, full_name: str) -> list[dict[str, Any]]:
+        return self.github.pull_requests(full_name)
+
+    def task_logs(self, task_id: str) -> dict[str, Any]:
+        return self.services.task_logs(task_id)
+
+    def tf_task_ids(self, project_id: str) -> set[str]:
+        return {str(row.get("spec_id") or "") for row in self.services.tf_runs(project_id)}
 
     def pull_request(self, full_name: str, _task_id: str) -> dict[str, Any]:
         return self.github.pull_request(full_name)
@@ -1126,6 +1181,15 @@ class Operations(Protocol):
     def probe_c(self, full_name: str) -> dict[str, Any]: ...
     def probe_e(self, full_name: str) -> dict[str, Any]: ...
     def task(self, identity: str) -> dict[str, Any]: ...
+    def create_question_task(self, project: str, project_id: str) -> dict[str, Any]: ...
+    def start_task(self, task_id: str) -> dict[str, Any]: ...
+    def questions(self, task_id: str) -> list[dict[str, Any]]: ...
+    def answer_question(self, task_id: str, qid: str, answer: str) -> dict[str, Any]: ...
+    def merger_tick(self) -> dict[str, Any]: ...
+    def branch_commit(self, full_name: str, branch: str) -> dict[str, Any]: ...
+    def pull_requests(self, full_name: str) -> list[dict[str, Any]]: ...
+    def task_logs(self, task_id: str) -> dict[str, Any]: ...
+    def tf_task_ids(self, project_id: str) -> set[str]: ...
     def pull_request(self, full_name: str, task_id: str) -> dict[str, Any]: ...
     def checks_green(self, full_name: str, sha: str) -> bool: ...
     def test(
@@ -1138,6 +1202,9 @@ class Operations(Protocol):
 
 
 GITHUB_POLL_S = 30
+AIF_POLL_S = 1
+QUESTION_BUDGET_PER_RUN = 3
+QUESTION_BUDGET_PER_TASK = 10
 
 
 def build(  # noqa: PLR0915
@@ -1220,8 +1287,33 @@ def build(  # noqa: PLR0915
             "cards": 1,
         }
 
-    def s2(deadline: float, poll: Callable[..., object]) -> dict[str, Any]:
+    def s2(deadline: float, poll: Callable[..., object]) -> dict[str, Any]:  # noqa: PLR0912
         poll()
+        if journey.ask_human:
+            created = guard.mutate(
+                "aifactory",
+                "project",
+                state["aifactory_project"],
+                lambda: operations.create_question_task(
+                    journey.project, state["aifactory_project"]
+                ),
+            )
+            if not isinstance(created, dict) or not created.get("id"):
+                raise RuntimeError("question task creation returned no ID")
+            task_id = str(created["id"])
+            state["task_id"] = task_id
+            guard.registry.append(
+                "task", task_id, state["repo_node_id"], service="aifactory", unverified=True
+            )
+            guard.create_resource(
+                "task",
+                "aifactory",
+                state["repo_node_id"],
+                lambda: operations.read_resource("aifactory", "task", task_id),
+            )
+            guard.mutate("aifactory", "task", task_id, lambda: operations.start_task(task_id))
+            poll(task_id)
+            return {"task_id": task_id, "question_task": True}
         if journey.arm and journey.project == "P5":
             rejected = pilot.pre_emit_stop(state["full_name"])
             if rejected is not None:
@@ -1288,24 +1380,144 @@ def build(  # noqa: PLR0915
             state["correlation_key"] = str(result["correlation_key"])
         return result
 
-    def s3(deadline: float, poll: Callable[..., object]) -> dict[str, Any]:
+    def s3(  # noqa: PLR0912, PLR0915
+        deadline: float, poll: Callable[..., object]
+    ) -> dict[str, Any]:
         task_id = state["task_id"]
+        answered: str | None = None
+        answered_qid: str | None = None
         while True:
             poll(task_id)
             task = operations.task(task_id)
-            if task.get("status") in {"completed", "failed", "cancelled", "stopped", "needs_you"}:
+            questions = operations.questions(task_id) if journey.ask_human else []
+            if len(questions) > QUESTION_BUDGET_PER_TASK:
+                raise AssertionError("question task budget exceeded")
+            if journey.ask_human and task.get("status") == "needs_input" and answered is None:
+                open_questions = [q for q in questions if q.get("status") == "open"]
+                if not 1 <= len(questions) <= QUESTION_BUDGET_PER_RUN:
+                    raise AssertionError("question run budget exceeded")
+                if journey.project == "P1" and len(open_questions) != 1:
+                    raise AssertionError("expected exactly one open question")
+                if (
+                    journey.project == "P5"
+                    and not 1 <= len(open_questions) <= QUESTION_BUDGET_PER_RUN
+                ):
+                    raise AssertionError("expected one to three open questions")
+                if any(q.get("task_id") != task_id for q in questions):
+                    raise AssertionError("question belongs to another task")
+                if any(q.get("needs_approval") is not False for q in open_questions):
+                    raise AssertionError("approval question requires the human portal")
+                question = open_questions[0]
+                if journey.project == "P5":
+                    if not any(
+                        "11.76" in str(q.get("question") or "").lower()
+                        and any(
+                            phrase in str(q.get("question") or "").lower()
+                            for phrase in ("11.75", "additiv", "net + vat")
+                        )
+                        for q in open_questions
+                    ):
+                        raise AssertionError("P5 question did not cite the contradiction")
+                    before = operations.tf_task_ids(state["tfactory_project"])
+                    if before:
+                        raise AssertionError("paused work already reached TFactory")
+                    # The one prod write that is not resource-scoped: exactly once, no retry.
+                    sweep_result = operations.merger_tick()
+                    if (
+                        not isinstance(sweep_result, dict)
+                        or "results" not in sweep_result
+                        or ("dry_run" in sweep_result and sweep_result["dry_run"] is not False)
+                    ):
+                        raise AssertionError("merger sweep did not run live")
+                    after = operations.task(task_id)
+                    after_questions = operations.questions(task_id)
+                    if after.get("status") != "needs_input" or not any(
+                        q.get("id") == question["id"] and q.get("status") == "open"
+                        for q in after_questions
+                    ):
+                        raise AssertionError("merger tick changed the paused question")
+                    if len(after_questions) > QUESTION_BUDGET_PER_TASK:
+                        raise AssertionError("question task budget exceeded")
+                    if not 1 <= len(after_questions) <= QUESTION_BUDGET_PER_RUN:
+                        raise AssertionError("question run budget exceeded")
+                    if operations.pull_requests(state["full_name"]):
+                        raise AssertionError("merger opened a PR for paused work")
+                    if operations.tf_task_ids(state["tfactory_project"]) != before:
+                        raise AssertionError("paused work reached TFactory")
+                    slug = task_id.partition(":")[2]
+                    commit = operations.branch_commit(state["full_name"], f"aifactory/{slug}")
+                    message = str(commit.get("commit", {}).get("message", ""))
+                    if f"wip: paused for question {question['id']}" not in message:
+                        raise AssertionError("WIP checkpoint missing on task branch")
+                    return {
+                        **after,
+                        "task_id": task_id,
+                        "question_id": question["id"],
+                        "expected_stop": True,
+                    }
+                if question.get("choices") is not None:
+                    raise AssertionError("expected a free-text question")
+                answered = "e2e-answer-" + secrets.token_hex(6)
+                answered_qid = str(question["id"])
+                response = guard.mutate(
+                    "aifactory",
+                    "task",
+                    task_id,
+                    lambda qid=answered_qid, answer=answered: operations.answer_question(
+                        task_id, qid, answer
+                    ),
+                )
+                result_question = response.get("question") if isinstance(response, dict) else None
+                if not isinstance(result_question, dict) or any(
+                    result_question.get(key) != value
+                    for key, value in (
+                        ("status", "answered"),
+                        ("channel", "mcp"),
+                        ("answer", answered),
+                    )
+                ):
+                    raise AssertionError("MCP answer response did not confirm exact answer")
+                poll(task_id)
+            if task.get("status") in {
+                "completed",
+                "failed",
+                "cancelled",
+                "stopped",
+                "needs_you",
+                "needs_input",
+            }:
+                if task.get("status") == "needs_input":
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("AIF answer resume deadline reached")
+                    time.sleep(AIF_POLL_S)
+                    continue
+                if answered and (
+                    len(questions) != 1 or str(questions[0].get("id")) != answered_qid
+                ):
+                    raise AssertionError("P1 task has more than its one question")
+                if answered and answered not in str(operations.task_logs(task_id)):
+                    raise AssertionError("exact answer absent from resumed task logs")
                 if journey.arm and task.get("status") == "completed":
                     pilot._build_finished = True
-                return {**task, "task_id": task_id}
+                return {
+                    **task,
+                    "task_id": task_id,
+                    "answer": answered,
+                    "question_answered": bool(answered),
+                }
             if time.monotonic() >= deadline:
                 poll(task_id)
                 raise TimeoutError("AIF task deadline reached")
-            time.sleep(1)
+            time.sleep(AIF_POLL_S)
 
     def s4(deadline: float, poll: Callable[..., object]) -> dict[str, Any]:
         while True:
             poll(state.get("task_id"))
-            pr = operations.pull_request(state["full_name"], state["task_id"])
+            pr = (
+                {}
+                if journey.ask_human and not operations.pull_requests(state["full_name"])
+                else operations.pull_request(state["full_name"], state["task_id"])
+            )
             if (
                 pr.get("merged")
                 and pr.get("merge_commit_sha")

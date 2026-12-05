@@ -36,6 +36,7 @@ class Journey:
     repeat: int
     ablation: bool = False
     arm: str | None = None
+    ask_human: bool = False
 
     def run(  # noqa: PLR0912, PLR0913, PLR0915
         self,
