@@ -403,8 +403,14 @@ Designer's measurements, 2026-12-05, on scratch copies of `origin/dev`
 - application image on a 3.15 base → `ERROR: Failed building wheel for real_ladybug` (`cmake: not found`), both repos
 - application image on the 3.14 probe base (TFactory without `Dockerfile:87`) → builds, both repos
 - step 6 block on a scratch copy of TFactory: `origin/dev` version → `Main Dockerfile still contains a Chainguard package-index operation`; with the insert → exit 0, diff is the `FROM` line and line 87 only
+- implementers' runs: PFactory PR olafkfreund/PFactory#1167, TFactory PRs olafkfreund/TFactory#1753 (T1) and #1754 (T2, draft); base build exit 0, `Python 3.14.10`, no `py3.14-pip`, `openssl-4.0-libcrypto/-libssl 4.0.4-r0`, application image builds on the probe base in both repos; `origin/dev` base fails `unable to select packages`; pytest tests/test_security_refresh.py: PFactory 6 passed, T1 6 passed, T2 one failure (the new test) by design; actionlint clean; ruff clean; step 6 block on a scratch copy exit 0, raised floor exits with the package-index error
+- step 8: `gh pr view` shows `autoMergeRequest: null`, `state: OPEN` for TFactory#1695 and PFactory#1151 (comments added)
 - step 3 test on the `origin/dev` Dockerfiles → TFactory fails with `['apk add']`, PFactory passes
 
 ## Review triage
 
-None yet.
+Codex diff review, 2026-12-05, one round per repo (P1: PFactory, T1: TFactory).
+
+- P1 medium, CONFIRMED: the guard misses exec-form `RUN ["apk", "add", ...]`. Not fixed: no Dockerfile here uses exec form for apk; the spec D5 scope is the shell form. Noted for a later hardening.
+- P1 low, CONFIRMED: `docker/base.Dockerfile:72` still said green bumps auto-merge. Fixed in P1 (extra commit, comment only).
+- T1: steps 4-6 CONFIRMED (digest, floors, pattern, step 6 block incl. raised-floor red check). One UNVERIFIED: the sandbox had no Docker access; the builds are in Evidence below.
