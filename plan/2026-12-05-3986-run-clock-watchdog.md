@@ -259,6 +259,9 @@ diff review covers them.
   All six are listed; `wrap_up_fraction: true` and `minutes: true` are
   rejected by the SDK's validation; start, refused finish (`exit_code` 1),
   spend and tick return the same objects as the CLI.
+- Step 4: `grep -c` for `lib/clock.mjs`, `lib/watchdog.mjs` and
+  `lib/spend.mjs` in `NOTICE`: 1 each; `grep -c "tick is unproven"
+  shared/factory-cli/README.md`: 1.
 
 ### Review triage
 
