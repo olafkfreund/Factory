@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 59ac917b972af889
+spec_digest: 8cf5c4419d30dcdf
 issue: 3866
 spec: spec/2026-12-05-3866-org-context-pack.md
 coders:
