@@ -391,7 +391,8 @@ The Evidence section has the designer's Docker measurements.
 
 ## Deviations
 
-None yet.
+- P1 gained one comment-only commit (`docker/base.Dockerfile:72`, stale auto-merge note) after the diff review. No other deviation.
+- Evidence and Review triage are inside the approved digest (only this section is excluded), so the plan was re-approved after they were filled.
 
 ## Evidence
 
