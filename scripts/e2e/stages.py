@@ -4,6 +4,7 @@ The driver supplies service-specific operations. Unknown live routes are deliber
 left unbound rather than inferred from a similar portal's API.
 """
 
+import functools
 import secrets
 import shutil
 import subprocess
@@ -1345,14 +1346,18 @@ def build(  # noqa: PLR0915
                 service="pfactory",
                 unverified=True,
             )
-        task_id = result.get("task_id")
-        if task_id:
-            state["task_id"] = str(task_id)
+        created_task_id = result.get("task_id")
+        if created_task_id:
+            state["task_id"] = str(created_task_id)
             guard.registry.append(
-                "task", str(task_id), state["repo_node_id"], service="aifactory", unverified=True
+                "task",
+                str(created_task_id),
+                state["repo_node_id"],
+                service="aifactory",
+                unverified=True,
             )
             if not journey.arm:
-                poll(str(task_id))
+                poll(str(created_task_id))
         for service, kind, field in (
             ("pfactory", "session", "session_id"),
             ("aifactory", "task", "task_id"),
@@ -1374,8 +1379,8 @@ def build(  # noqa: PLR0915
                         "rejected",
                         "discarded",
                     }
-        if journey.arm and task_id:
-            poll(str(task_id))
+        if journey.arm and created_task_id:
+            poll(str(created_task_id))
         if result.get("correlation_key"):
             state["correlation_key"] = str(result["correlation_key"])
         return result
@@ -1475,9 +1480,7 @@ def build(  # noqa: PLR0915
                     "aifactory",
                     "task",
                     task_id,
-                    lambda qid=answered_qid, answer=answered: operations.answer_question(
-                        task_id, qid, answer
-                    ),
+                    functools.partial(operations.answer_question, task_id, answered_qid, answered),
                 )
                 result_question = response.get("question") if isinstance(response, dict) else None
                 if not isinstance(result_question, dict) or any(

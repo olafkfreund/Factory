@@ -602,7 +602,7 @@ def planned_calls(journey: Journey) -> list[str]:
     label = f"{journey.project} {journey.surface} #{journey.repeat}"
     if journey.arm:
         label += f" [{journey.arm}]"
-    stages = STAGES
+    stages: tuple[str, ...] = STAGES
     if journey.ask_human:
         label += " [ask-human]"
         descriptions["S2"] = "guarded AIFactory quick task create and start"
