@@ -188,16 +188,18 @@ def check_plan(
             number, content = int(item[1]), item[3]
             ran = _COMMAND.findall(content)
             cited = []
-            known = False
             for token in _tokens(content):
                 with contextlib.suppress(VerificationError):
                     cited += [token] if is_file(verification.path_key(token)) else []
-                known = known or bool(_HEX.fullmatch(token) and is_commit(token))
             commands += ran
             files += cited
             evidence.setdefault(number, []).append(line)
             if not item[2]:
-                checkable = bool(ran or cited or known or _NUMBER.search(content))
+                # Commits are asked last: check_tree's lookup budget is spent only on
+                # lines that nothing else closes.
+                checkable = bool(ran or cited or _NUMBER.search(content)) or any(
+                    _HEX.fullmatch(token) and is_commit(token) for token in _tokens(content)
+                )
                 closing.setdefault(number, []).append((content, checkable))
     blockers: list[str] = []
     warnings: list[str] = []
@@ -257,7 +259,7 @@ def check_tree(tree: Tree, slug: str) -> dict[str, Any]:
         # One Git process per distinct token, and a cap: the plan is PR-controlled text.
         if sha not in asked:
             if len(asked) >= _COMMIT_LOOKUPS:
-                return False
+                return False  # shortcut: fails closed past the cap; raise it if real plans hit it
             try:
                 git_bytes(tree.root, "cat-file", "-e", f"{sha}^{{commit}}")
             except VerificationError:

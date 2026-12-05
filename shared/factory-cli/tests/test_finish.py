@@ -124,6 +124,15 @@ def test_outcomes_are_counted_and_may_contain_an_arrow() -> None:
         ]
 
 
+def test_commits_are_looked_up_only_when_nothing_else_closes_the_line() -> None:
+    asked: list[str] = []
+    evidence = "- 1: `pytest` → ok at abcdef1 abcdef2\n- 2: merged as abcdef3\n"
+    result = check_plan(
+        plan(evidence, steps="1. One\n2. Two\n"), no, lambda sha: asked.append(sha) is None
+    )
+    assert (result["blockers"], asked) == ([], ["abcdef3"])
+
+
 def test_warnings_do_not_block() -> None:
     result = check_plan(
         plan(
