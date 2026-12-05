@@ -261,9 +261,28 @@ this run, so there is no round 3; the Codex diff review checks the result.
 
 ## Deviations
 
-None yet.
+- Step 1: the `[truncated: ...]` line is also written when redaction made a
+  body longer than `cap` (a placeholder can be longer than the secret it
+  replaces), not only when more than `cap` bytes were read. Without it a body
+  could be cut with no marker.
+- Step 1: `json.dumps(..., default=...)` redacts the `str()` of a non-JSON
+  value instead of passing it through bare `str`; test (v) is unchanged.
+- Step 1: `text` ends with one newline after `</org-context>`.
+- Step 1: test (o) asserts the `os.listdir` spy twice, once straight after the
+  first build, so the red run with only the file checks fails on the spy
+  itself and not on the later `docs/decisions` assertion.
+- Step 1: `build_org_context` is split into `_collect` and `_file_block`
+  helpers to stay inside the repo's ruff branch and statement limits;
+  `os.listdir` carries a `noqa: PTH208` because the plan and test (o) name it.
 
 ## Evidence
+
+- 1 red: `pytest -q shared/factory-common/tests/test_org_context.py -k "symlink or git"` → with path checks 2 and 3 left out: 3 failed, 1 passed; test_symlink_outside_repo_is_refused and test_git_directory_is_never_read fail on `AssertionError: assert ('CONTRIBUTING.md', ..., 'AGENTS.md') == ('AGENTS.md',)`. With the file checks only: 1 failed, 3 passed; test_symlinked_directories_outside_repo_are_not_listed fails on its spy, `AssertionError: [PosixPath('.../out-templates'), PosixPath('.../out-adrs')]`
+- 1: `pytest -q shared/factory-common/tests/test_org_context.py -k "symlink or git"` → 4 passed, 20 deselected (directory check added)
+- 1: `pytest -q shared/factory-common/tests/test_org_context.py` → 24 passed
+- 1: `ruff check shared/factory-common/factory_common/org_context.py shared/factory-common/tests/test_org_context.py` → All checks passed!
+- 1: `ruff format --check shared/factory-common/factory_common/org_context.py shared/factory-common/tests/test_org_context.py` → 2 files already formatted
+- 1: `mypy --strict shared/factory-common/factory_common/org_context.py shared/factory-common/tests/test_org_context.py` → Success: no issues found in 2 source files
 
 ## Review triage
 
