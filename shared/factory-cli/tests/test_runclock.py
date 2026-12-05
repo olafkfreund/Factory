@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from factory_cli.__main__ import main
 from factory_cli.runclock import (
     RunClockError,
     finish_refusal,
@@ -351,3 +352,80 @@ def test_a_symbolic_link_as_lock_file_is_refused(tmp_path: Path) -> None:
     (tmp_path / "new" / "run.json.lock").symlink_to(other)
     assert operate("start", fresh, NOW, minutes=5)[1] == 2
     assert not fresh.exists()
+
+
+def cli(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], *argv: str
+) -> tuple[int, dict[str, Any], str]:
+    """Run `factory run ...`; returns the exit code, the one JSON object and its stream."""
+    code = main(["run", *argv], cwd=tmp_path, env={}, home=tmp_path)
+    captured = capsys.readouterr()
+    stream = "err" if captured.err else "out"
+    assert not (captured.out and captured.err)
+    return code, json.loads(captured.err or captured.out), stream
+
+
+def test_cli_start_status_tick_and_relative_state(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "elsewhere").mkdir()
+    monkeypatch.chdir(tmp_path / "elsewhere")
+    code, result, stream = cli(
+        tmp_path, capsys, "start", "--state", "run.json", "--minutes", "100", "--token-budget", "5"
+    )
+    assert (code, stream) == (0, "out")
+    assert (result["phase"], result["status"], result["token_budget"]) == ("work", "running", 5)
+    assert (tmp_path / "run.json").is_file()
+    assert list((tmp_path / "elsewhere").iterdir()) == []
+
+    code, result, _ = cli(tmp_path, capsys, "status", "--state", "run.json")
+    assert code == 0
+    assert 5900 < result["seconds_left"] <= 6000
+    assert cli(tmp_path, capsys, "mark", "--state", "run.json", "idle")[1]["status"] == "idle"
+    code, result, stream = cli(tmp_path, capsys, "tick", "--state", "run.json")
+    assert (code, stream, result["action"]) == (0, "out", "resume")
+    assert result["state_file"] == str(tmp_path / "run.json")
+    code, result, _ = cli(tmp_path, capsys, "spend", "--state", "run.json", "5")
+    assert (code, result["may_start_worker"]) == (0, False)
+
+
+def test_cli_bad_start_prints_a_json_error_and_writes_no_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for extra in (
+        [],
+        ["--minutes", "100000000000000000000"],
+        ["--minutes", "5", "--deadline", "x"],
+    ):
+        code, result, stream = cli(tmp_path, capsys, "start", "--state", "run.json", *extra)
+        assert (code, stream) == (2, "err")
+        assert set(result) == {"error"}
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_cli_fill_gate_refuses_with_exit_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert (
+        cli(tmp_path, capsys, "start", "--state", "run.json", "--minutes", "100", "--fill")[0] == 0
+    )
+    code, result, stream = cli(tmp_path, capsys, "finish", "--state", "run.json")
+    assert (code, stream) == (1, "err")
+    assert result["finished"] is False
+    code, result, stream = cli(
+        tmp_path, capsys, "finish", "--state", "run.json", "--reason", "queue empty"
+    )
+    assert (code, stream, result["finished"]) == (0, "out", True)
+
+
+def test_cli_syntax_errors_exit_2_and_need_no_portal_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for argv in (
+        ["status"],
+        ["start", "--state", "r.json", "--minutes", "x"],
+        ["mark", "--state", "r.json", "finished"],
+    ):
+        assert main(["run", *argv], cwd=tmp_path, env={}, home=tmp_path) == 2
+        assert "usage:" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == []

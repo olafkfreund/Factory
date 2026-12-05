@@ -233,6 +233,12 @@ diff review covers them.
   a state path that is a dangling symbolic link; `operate` refuses a `now`
   without an offset and an unknown operation with error 2. Fields other than
   the eight are kept and ignored.
+- Step 2: adding the `_add_run_parser(sub)` call made `build_parser` 51
+  statements (`PLR0915`, limit 50). Instead of a waiver, the existing
+  `_add_verify_parser(sub)` call became `_add_local_parsers(sub)`, a
+  two-line helper that calls both. `_dispatch_command` gained no return and
+  no waiver. The import also takes `MARKS` for the `mark` choices. The step's
+  check lists `test_factory_cli.py` first, for the import reason above.
 
 ### Evidence
 
@@ -243,6 +249,9 @@ diff review covers them.
   `nix develop -c pytest -q shared/factory-cli/tests/`: 169 passed, exit 0;
   `ruff check shared/factory-cli`, `ruff format --check shared/factory-cli`
   and `mypy --strict shared/factory-cli/factory_cli`: exit 0 each.
+- Step 2: `nix develop -c pytest -q shared/factory-cli/tests/test_factory_cli.py
+  shared/factory-cli/tests/test_runclock.py`: 132 passed, exit 0; ruff check,
+  ruff format --check and mypy --strict as above: exit 0 each.
 
 ### Review triage
 
