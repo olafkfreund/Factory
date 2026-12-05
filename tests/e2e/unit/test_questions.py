@@ -9,6 +9,7 @@ from typing import Any, cast
 
 import pytest
 
+from scripts.e2e.cost import Budget
 from scripts.e2e.github import GitHub
 from scripts.e2e.journey import Journey
 from scripts.e2e.run import main, selected
@@ -386,6 +387,81 @@ def test_live_tf_task_ids_use_project_scoped_runs(monkeypatch: pytest.MonkeyPatc
     assert operations.tf_task_ids("t1") == {"spec-1"}
     with pytest.raises(RuntimeError, match="scoped task listing"):
         operations.tf_task_ids("t2")
+
+
+_S1 = {
+    "registered": True,
+    "branch_protection": True,
+    "projects": {"aifactory": 1, "pfactory": 1, "tfactory": 1},
+    "cards": 1,
+}
+_S2 = {"task_id": "a1:spec", "question_task": True}
+# An ordinary finished build: valid S3 evidence, but not a stop for a question.
+_BUILT = {
+    "task_id": "a1:spec",
+    "terminal": True,
+    "green": True,
+    "code_diff": True,
+    "plan_files_only": True,
+    "review_recorded": True,
+    "reviewer_model": "a",
+    "coder_model": "b",
+    "runtime_models": True,
+}
+
+
+def _run_journey(project: str, observed: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    def stop(_task: str) -> dict[str, Any]:
+        raise AssertionError("a finished ask-human journey must not stop its task")
+
+    # Only the listed stages exist: reaching a later one raises KeyError.
+    stages = {name: (lambda _deadline, _poll, row=row: row) for name, row in observed.items()}
+    return Journey(project, "cli", "Claude", 1, ask_human=True).run(
+        cast(Any, stages),
+        Budget(cast(Any, None)),
+        "lane",
+        readback=lambda _stage, result: result,
+        remote=(stop, stop),
+    )
+
+
+def test_p5_question_journey_ends_as_expected_stop_after_s3() -> None:
+    paused = {"task_id": "a1:spec", "status": "needs_input", "question_id": "q1"}
+    result = _run_journey("P5", {"S1": _S1, "S2": _S2, "S3": {**paused, "expected_stop": True}})
+    assert result["expected_stop"] is True and result["ask_human"] is True
+    assert list(result["stage_results"]) == ["S1", "S2", "S3"]
+    with pytest.raises(AssertionError, match="did not stop for a question"):
+        _run_journey("P5", {"S1": _S1, "S2": _S2, "S3": _BUILT})
+
+
+def test_p1_question_journey_ends_after_merge() -> None:
+    answered = {"task_id": "a1:spec", "status": "completed", "terminal": True}
+    merged = {"merged_by_service": True, "checks_green": True}
+    stages = {
+        "S1": _S1,
+        "S2": _S2,
+        "S3": {**answered, "answer_delivered": True, "question_answered": True},
+        "S4": {**merged, "squashed": True, "question_variant": True},
+    }
+    result = _run_journey("P1", stages)
+    not_run = {"status": "not_run", "reason": "ask-human variant ends after merge"}
+    assert result["stage_results"]["S5"] == result["stage_results"]["X"] == not_run
+    assert result["ask_human"] is True and "expected_stop" not in result
+    with pytest.raises(AssertionError, match="not squashed"):
+        _run_journey("P1", {**stages, "S4": {**merged, "triple_linked": True}})
+
+
+@pytest.mark.parametrize(
+    "journey",
+    [
+        Journey("P1", "cli", "Claude", 1, ablation=True, ask_human=True),
+        Journey("P1", "cli", "Claude", 1, arm="pilot", ask_human=True),
+        Journey("P2", "cli", "Claude", 1, ask_human=True),
+    ],
+)
+def test_question_variant_excludes_arm_ablation_and_other_projects(journey: Journey) -> None:
+    with pytest.raises(ValueError, match="invalid journey"):
+        journey.run({}, Budget(cast(Any, None)), "lane", readback=lambda _stage, result: result)
 
 
 def test_question_variants_are_opt_in() -> None:
