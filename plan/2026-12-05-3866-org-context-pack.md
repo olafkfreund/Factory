@@ -285,6 +285,8 @@ this run, so there is no round 3; the Codex diff review checks the result.
 - 1: `mypy --strict shared/factory-common/factory_common/org_context.py shared/factory-common/tests/test_org_context.py` → Success: no issues found in 2 source files
 - 2: `pytest -q shared/factory-cli/tests/test_factory_cli.py -k vendored_factory_common_matches_canonical` → 1 passed, 86 deselected
 - 2: `cmp shared/factory-common/factory_common/org_context.py shared/factory-cli/factory_cli/_vendor/factory_common/org_context.py` → no output, exit 0
+- 3: `grep -c "org_context.py" shared/factory-common/README.md` → 1
+- 3: `git diff --check` → no output, exit 0
 
 ## Review triage
 
