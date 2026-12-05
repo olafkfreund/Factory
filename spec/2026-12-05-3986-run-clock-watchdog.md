@@ -1,7 +1,5 @@
 ---
-status: approved
-approved_digest: 65dc3eb2f66f955e
-intent_digest: 5891b931bc2a1756
+status: draft
 issue: 3986
 intent: intent/2026-12-05-3986-run-clock-watchdog.md
 ---
@@ -44,6 +42,8 @@ file, so a reader never sees half a file. Commands that change the file
 (`start`, `mark`, `finish`, `spend`) hold an exclusive `fcntl.flock` on
 `<state file>.lock` for the read-change-write, so two workers reporting spend
 at once do not lose an update. `status` and `tick` only read and take no lock.
+A state path is refused when its file name ends in `.lock` or it contains a
+control character, and a lock file that is a symbolic link is refused.
 
 ### Pure functions
 
@@ -67,6 +67,9 @@ tests need no clock patching.
 All print one JSON object. Exit code 0 is success, 1 is a finish refused by
 the fill gate, 2 is bad input or a missing or invalid state file (the same
 value as `EXIT_PRECONDITION`). Errors go to stderr like the verify commands.
+The one exception is argument syntax that argparse itself rejects (a missing
+`--state`, a word where a number belongs): that exits 2 with argparse's usage
+text, as every other `factory` command does.
 
 | CLI | MCP tool | Behaviour |
 | --- | -------- | --------- |
