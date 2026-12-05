@@ -287,6 +287,12 @@ this run, so there is no round 3; the Codex diff review checks the result.
 - Step 1, after the Codex diff review: a section that would hold only the
   `[omitted, ...]` line (no body, no ADR title, no branch rules) is not
   built; the function returns `None`, as the decision above says.
+- Step 1, after Codex diff review round 2: a file is read to
+  `cap + REDACT_OVERLAP + 64` bytes, not `cap + REDACT_OVERLAP`. A pattern
+  that needs the text after a secret (the `@` of URL userinfo) did not match
+  a secret ending on the last overlap byte, and its head reached the prompt.
+- Step 1, after Codex diff review round 2: the trailing newlines dropped from
+  a rendered body are no longer charged to `max_bytes`.
 - Step 2 was repeated after these fixes (byte copy of the module).
 
 ### Evidence
@@ -303,6 +309,9 @@ this run, so there is no round 3; the Codex diff review checks the result.
 - 2 (diff review fixes): `cmp` of the module and its vendored copy → no output, exit 0; `pytest -q shared/factory-cli/tests/test_factory_cli.py -k vendored_factory_common_matches_canonical` → 1 passed
 - 3: `grep -c "org_context.py" shared/factory-common/README.md` → 1
 - 3: `git diff --check` → no output, exit 0
+- 1 red (round 2): `pytest -q shared/factory-common/tests/test_org_context.py -k "last_overlap or not_charged"` → before the fix: test_secret_ending_on_the_last_overlap_byte_is_redacted fails on `AssertionError: assert 'synthetic-p...ord-fragment' not in '<org-contex...g-context>\n'`
+- 1 (round 2): `pytest -q shared/factory-common/tests/test_org_context.py` → 29 passed; ruff check, ruff format --check, mypy --strict → clean
+- 2 (round 2): vendored copy repeated; `cmp` exit 0, `-k vendored_factory_common_matches_canonical` → 1 passed
 
 ### Review triage (diff)
 
@@ -312,6 +321,11 @@ this run, so there is no round 3; the Codex diff review checks the result.
 - codex-diff r1 F3 max_bytes=0 returns a section holding only the omitted line => fixed (shared/factory-common/factory_common/org_context.py)
 - codex-diff r1 F4 `## Evidence` is empty, evidence is under Deviations => not changed: recorded deviation, the approval digest covers `## Evidence`
 - codex-diff r1 F5 intent and spec are outside `files:` => refuted: artifact stages, the diff since plan approval holds only listed paths
+- codex-diff r2: 4 findings
+- codex-diff r2 F1 [high] a URL-userinfo password ending on the last overlap byte leaks its head => fixed (shared/factory-common/factory_common/org_context.py)
+- codex-diff r2 F2 the second redaction pass over the encoded JSON can make two branch-rule keys equal => not changed: the rendered text keeps both pairs and is prompt text, never parsed back; dropping the pass would lose key/value redaction
+- codex-diff r2 F3 dropped trailing newlines are charged to max_bytes => fixed (shared/factory-common/factory_common/org_context.py)
+- codex-diff r2 F4 evidence and diff triage sit under Deviations => not changed: same as r1 F4
 
 ## Evidence
 

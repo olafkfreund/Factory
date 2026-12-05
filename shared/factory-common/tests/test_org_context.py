@@ -374,3 +374,25 @@ def test_nothing_included_returns_none(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     _write(repo, "AGENTS.md", "agents\n")
     assert build_org_context(repo, {}, 0) is None
+
+
+def test_secret_ending_on_the_last_overlap_byte_is_redacted(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    limit = org_context.MAX_FILE_BYTES + org_context.REDACT_OVERLAP
+    prefix = "." * (org_context.MAX_FILE_BYTES - 90) + "\nhttps://example-user:"
+    marker = "synthetic-" + "password-fragment"
+    password = marker + "z" * (limit - len(prefix) - len(marker))
+    # The pattern needs the "@" after the password, one byte past the overlap.
+    _write(repo, "CONTRIBUTING.md", prefix + password + "@example.invalid\n")
+    result = build_org_context(repo)
+    assert result is not None
+    assert marker not in result.text
+
+
+def test_dropped_trailing_newlines_are_not_charged_to_the_total(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _write(repo, "CONTRIBUTING.md", "x\n\n\n")
+    _write(repo, "CLAUDE.md", "y")
+    result = build_org_context(repo, None, 4)
+    assert result is not None
+    assert result.sources == ("CONTRIBUTING.md", "CLAUDE.md")

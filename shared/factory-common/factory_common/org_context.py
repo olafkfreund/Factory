@@ -42,6 +42,9 @@ MAX_BRANCH_RULES_BYTES = 4_000
 REDACT_OVERLAP = 512  # extra bytes read past a cut so a secret crossing it is redacted whole
 
 _TITLE_CHARS = 120
+# Read past the overlap too: a pattern can need the text after a secret (the "@" of
+# URL userinfo) to match one that ends on the last overlap byte.
+_PATTERN_CONTEXT = 64
 
 _HEADER = (
     "<org-context>\n"
@@ -241,7 +244,8 @@ def _file_block(kind: str, rel: str, text: str, cap: int, more: bool) -> tuple[s
     if was_cut or more:
         lines.append(f"[truncated: {rel} cut at {cap} bytes]")
     lines.append("</file>")
-    return "\n".join(lines), len(body.encode("utf-8"))
+    # The trailing newlines dropped above are not charged to the total either.
+    return "\n".join(lines), len(body.rstrip("\n").encode("utf-8"))
 
 
 def build_org_context(
@@ -269,7 +273,8 @@ def build_org_context(
         per_file = MAX_ADR_BYTES if is_adr else MAX_FILE_BYTES
         cap = min(per_file, left)
         # An ADR is read even with nothing left: its title is still listed.
-        data = _read(path, (per_file if is_adr else cap) + REDACT_OVERLAP) if cap or is_adr else b""
+        limit = (per_file if is_adr else cap) + REDACT_OVERLAP + _PATTERN_CONTEXT
+        data = _read(path, limit) if cap or is_adr else b""
         if data is None:
             continue
         text = data.decode("utf-8", errors="replace")
