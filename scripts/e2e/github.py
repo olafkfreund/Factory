@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeGuard, cast
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from scripts.e2e.config import GITHUB_TOKEN_FILE
@@ -18,6 +19,7 @@ from scripts.e2e.config import GITHUB_TOKEN_FILE
 HTTP_NOT_FOUND = 404
 SHA_LENGTH = 40
 COMMIT_FILES_PAGE_SIZE = 100
+COMMITS_PAGE_SIZE = 100
 
 
 HTTP_FORBIDDEN = 403
@@ -156,6 +158,31 @@ class GitHub:
         return cast(
             list[dict[str, Any]], self.request("GET", f"/repos/{full_name}/pulls?state=all")
         )
+
+    def branch_commit(self, full_name: str, branch: str) -> dict[str, Any]:
+        if not full_name.startswith("olafkfreund/") or not branch.startswith("aifactory/"):
+            raise ValueError("unsafe repository or task branch")
+        return cast(
+            dict[str, Any],
+            self.request("GET", f"/repos/{full_name}/commits/{quote(branch, safe='')}"),
+        )
+
+    def default_branch_commits(self, full_name: str) -> list[dict[str, Any]]:
+        if not full_name.startswith("olafkfreund/"):
+            raise ValueError("unsafe owner")
+        commits: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            rows = self.request(
+                "GET",
+                f"/repos/{full_name}/commits?sha=main&per_page={COMMITS_PAGE_SIZE}&page={page}",
+            )
+            if not isinstance(rows, list):
+                raise RuntimeError("GitHub commits have an unknown shape")
+            commits.extend(rows)
+            if len(rows) < COMMITS_PAGE_SIZE:
+                return commits
+            page += 1
 
     def pull_request(self, full_name: str) -> dict[str, Any]:
         pulls = self.pull_requests(full_name)

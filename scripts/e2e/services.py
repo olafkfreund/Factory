@@ -478,6 +478,55 @@ class Services:
             raise RuntimeError("AIFactory scoped task listing unavailable")
         return {str(row["id"]) for row in rows} if rows else set()
 
+    def questions(self, task_id: str) -> list[dict[str, Any]]:
+        response = self._request("aifactory", "GET", f"/api/tasks/{_segment(task_id)}/questions")
+        if (
+            not isinstance(response, dict)
+            or not isinstance(response.get("questions"), list)
+            or set(response) - {"questions", "task_id", "review_reason"}
+            or ("task_id" in response and response["task_id"] != task_id)
+        ):
+            raise RuntimeError("AIFactory questions have an unknown shape")
+        return cast(list[dict[str, Any]], response["questions"])
+
+    def create_question_task(self, project_id: str, title: str, description: str) -> dict[str, Any]:
+        return cast(
+            dict[str, Any],
+            self._request(
+                "aifactory",
+                "POST",
+                f"/api/projects/{_segment(project_id)}/tasks",
+                {
+                    "title": title,
+                    "description": description,
+                    "metadata": {"mode": "quick", "requireReviewBeforeCoding": False},
+                },
+            ),
+        )
+
+    def start_task(self, task_id: str) -> dict[str, Any]:
+        return cast(
+            dict[str, Any],
+            self._request(
+                "aifactory",
+                "POST",
+                f"/api/tasks/{_segment(task_id)}/start",
+                {"mode": "quick", "auto_handover_tfactory": True},
+            ),
+        )
+
+    def merger_tick(self) -> dict[str, Any]:
+        return cast(
+            dict[str, Any],
+            self._request("aifactory", "POST", "/api/maintenance/merger/run?dry_run=false"),
+        )
+
+    def task_logs(self, task_id: str) -> dict[str, Any]:
+        return cast(
+            dict[str, Any],
+            self._request("aifactory", "GET", f"/api/tasks/{_segment(task_id)}/logs") or {},
+        )
+
     def tf_runs(self, project_id: str) -> list[dict[str, Any]]:
         result = self._request(
             "tfactory", "GET", f"/api/tfactory/tasks?project_id={_segment(project_id)}"
