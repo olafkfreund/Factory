@@ -219,11 +219,30 @@ diff review covers them.
 
 ## Deviations
 
-None yet.
+- Step 1 check: `pytest -q shared/factory-cli/tests/test_runclock.py` run alone
+  from the repository root cannot import `factory_cli` (only
+  `test_factory_cli.py` puts the package on `sys.path`; `test_verification.py`
+  alone fails the same way on `main`). The file follows `test_verification.py`
+  and adds no path code. Run alone it is checked from the package directory:
+  `cd shared/factory-cli && nix develop -c python -m pytest -q tests/test_runclock.py`.
+  Together with the rest of the directory the plan's command works unchanged.
+- Step 1, small additions inside the approved decisions: the changing commands
+  read the state file once before they open the lock, so a mistyped path leaves
+  no `.lock` file behind; `start` checks that the parent directory exists
+  before it opens the lock (clearer error, same exit 2); `start` also refuses
+  a state path that is a dangling symbolic link; `operate` refuses a `now`
+  without an offset and an unknown operation with error 2. Fields other than
+  the eight are kept and ignored.
 
 ### Evidence
 
-None yet.
+- Step 1 red: `cd shared/factory-cli && nix develop -c python -m pytest -q tests/test_runclock.py`
+  before `runclock.py` existed: `ModuleNotFoundError: No module named
+  'factory_cli.runclock'`, 1 error during collection, exit 2.
+- Step 1 green: the same command: 41 passed, exit 0. From the root:
+  `nix develop -c pytest -q shared/factory-cli/tests/`: 169 passed, exit 0;
+  `ruff check shared/factory-cli`, `ruff format --check shared/factory-cli`
+  and `mypy --strict shared/factory-cli/factory_cli`: exit 0 each.
 
 ### Review triage
 
