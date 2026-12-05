@@ -59,8 +59,13 @@ _RULES: dict[str, Callable[[Any], bool]] = {
     "status": lambda v: isinstance(v, str) and v in STATUSES,
     "token_budget": lambda v: v is None or (_is_int(v) and v >= 0),
     "tokens_spent": lambda v: _is_int(v) and v >= 0,
-    "early_stop_reason": lambda v: isinstance(v, str),
+    "early_stop_reason": lambda v: isinstance(v, str) and not _has_control(v),
 }
+
+
+def _has_control(text: str) -> bool:
+    """True for a character the MCP serializer drops, which would break CLI/MCP parity."""
+    return any(ord(char) < ord(" ") or char == "\x7f" for char in text)
 
 
 def validate(state: Any) -> dict[str, Any]:
@@ -87,13 +92,21 @@ def load(path: Path) -> dict[str, Any]:
     return validate(state)
 
 
-def save(path: Path, state: dict[str, Any]) -> None:
+def save(path: Path, state: dict[str, Any], *, new: bool = False) -> None:
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
         temp = Path(out.name)
         try:
             out.write((json.dumps(state, indent=2) + "\n").encode())
             out.close()
-            temp.replace(path)
+            if new:
+                # link() fails when the path exists, so a file another program
+                # created after the caller's check is never overwritten.
+                try:
+                    os.link(temp, path)
+                except FileExistsError:
+                    raise RunClockError(f"run state file already exists: {path}") from None
+            else:
+                temp.replace(path)
         finally:
             temp.unlink(missing_ok=True)
 
@@ -181,7 +194,7 @@ def _start(path: Path, now: datetime, options: dict[str, Any]) -> tuple[dict[str
     with _locked(path, new=True):
         if path.is_symlink() or path.exists():
             raise RunClockError(f"run state file already exists: {path}")
-        save(path, state)
+        save(path, state, new=True)
     return _view(state, now), 0
 
 
@@ -224,8 +237,12 @@ def _finish(path: Path, now: datetime, options: dict[str, Any]) -> tuple[dict[st
     reason = options["reason"]
     if not isinstance(reason, str):
         raise RunClockError("reason must be text")
+    if _has_control(reason):
+        raise RunClockError("reason must not contain control characters")
     with _locked(path):
         state = load(path)
+        if state["status"] == "finished":
+            return {**_view(state, now), "finished": True}, 0
         if reason.strip():
             state["early_stop_reason"] = reason
         refusal = finish_refusal(state, now)
@@ -287,12 +304,13 @@ def operate(  # noqa: PLR0913 - mirrors the run commands
         path = Path(state_file).absolute()
         if path.name.endswith(".lock"):
             raise RunClockError("a run state file name must not end in .lock")
-        if any(ord(char) < ord(" ") or char == "\x7f" for char in str(path)):
+        if _has_control(str(path)):
             raise RunClockError("a run state path must not contain control characters")
         if now.tzinfo is None:
             raise RunClockError("now has no UTC offset")
         if operation not in _OPERATIONS:
             raise RunClockError(f"unknown run operation: {operation}")
         return _OPERATIONS[operation](path, now, options)
-    except (RunClockError, OSError, OverflowError) as exc:
+    # ValueError covers RunClockError and a number too large to write as JSON.
+    except (ValueError, OSError, OverflowError, RecursionError) as exc:
         return {"error": str(exc)}, 2

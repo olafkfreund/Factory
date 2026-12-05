@@ -263,6 +263,34 @@ diff review covers them.
   `lib/spend.mjs` in `NOTICE`: 1 each; `grep -c "tick is unproven"
   shared/factory-cli/README.md`: 1.
 
+- Step 5: 174 passed before the diff review; ruff check, ruff format --check,
+  mypy --strict and `check_artifact_approvals.py --slug`: no findings.
+  `graphify update .` was not run: the worktree's graph is not staged and
+  the run was told to save tokens.
+- After the review fixes: `cd shared/factory-cli && nix develop -c python -m
+  pytest -q tests/test_runclock.py`: 47 passed; ruff check, ruff format
+  --check and mypy --strict: no findings.
+
 ### Review triage
 
-None yet.
+Codex diff review, round 1 (NOT READY), four findings, all confirmed and fixed
+in `runclock.py` with one regression test (`test_review_findings_stay_fixed`
+and an added case in the repeat-finish test):
+
+1. `start` could overwrite a file another program created between the
+   existence check and the write. Fixed: `start` now publishes the new file
+   with `os.link`, which fails when the path exists.
+2. A repeated `finish` ran the fill gate again and could return exit 1 after a
+   clock step back. Fixed: a finished run returns its view with exit 0 before
+   the gate and writes nothing.
+3. A state file nested too deep (`RecursionError`) and a counter too large to
+   write (`ValueError`) escaped `operate`. Fixed: both return a JSON error
+   with exit 2.
+4. A control character in the reason was kept by the CLI and dropped by the
+   MCP serializer. Fixed with the rule already used for paths: `finish`
+   refuses such a reason, and a state file holding one is invalid. README
+   says so. This narrows the `early_stop_reason` rule from "string" to
+   "string without control characters".
+
+Not changed: the MCP SDK accepts the whole number `1` for `wrap_up_fraction`
+(reviewer's note, not a finding); the value is still validated as a fraction.

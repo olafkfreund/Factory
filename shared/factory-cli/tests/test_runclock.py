@@ -108,6 +108,38 @@ def test_finish_with_a_reason_is_allowed_and_can_be_repeated(tmp_path: Path) -> 
     again, code = operate("finish", path, at(11))
     assert code == 0
     assert again["early_stop_reason"] == "queue empty"
+    # A finished run stays finished even when the clock steps back into the work phase.
+    path.write_text(json.dumps({**load(path), "early_stop_reason": ""}))
+    again, code = operate("finish", path, at(5))
+    assert (code, again["finished"]) == (0, True)
+
+
+def test_review_findings_stay_fixed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / "run.json"
+    # start must not overwrite a file another program creates after the existence check
+    monkeypatch.setattr(Path, "exists", lambda _self: False)
+    path.write_text("another writer")
+    assert operate("start", path, NOW, minutes=5)[1] == 2
+    assert path.read_text() == "another writer"
+    assert [item.name for item in tmp_path.iterdir() if item != path] == ["run.json.lock"]
+    monkeypatch.undo()
+    # a state file nested too deep for the JSON parser is an error, not a crash
+    path.write_text("[" * 100_000)
+    assert operate("status", path, NOW)[1] == 2
+    path.unlink()
+    # a counter too large to write back as JSON is an error and changes nothing
+    started(tmp_path)
+    state = load(path)
+    path.write_text(json.dumps({**state, "tokens_spent": 10**4299}))
+    before = path.read_bytes()
+    assert operate("spend", path, NOW, tokens=10**4299 * 9)[1] == 2
+    assert path.read_bytes() == before
+    # control characters in a reason would differ between the CLI and MCP
+    path.write_text(json.dumps(state))
+    assert operate("finish", path, at(90), reason="queue\nempty")[1] == 2
+    assert load(path)["status"] == "running"
+    path.write_text(json.dumps({**state, "early_stop_reason": "a\nb"}))
+    assert operate("status", path, NOW)[1] == 2
 
 
 def test_finish_without_a_reason_in_wrap_up_and_with_fill_off(tmp_path: Path) -> None:
