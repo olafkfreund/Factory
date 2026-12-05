@@ -1,7 +1,5 @@
 ---
-status: approved
-approved_digest: a91594f63d8ed3fd
-intent_digest: a810f11da4467e1f
+status: draft
 issue: 3866
 intent: intent/2026-12-05-3866-org-context-pack.md
 ---
@@ -23,6 +21,7 @@ MAX_TOTAL_BYTES = 64_000     # all file bodies together
 MAX_ISSUE_TEMPLATES = 10
 MAX_ADRS = 50
 MAX_BRANCH_RULES_BYTES = 4_000
+REDACT_OVERLAP = 512         # extra bytes read past a cut so a secret crossing it is redacted whole
 
 @dataclass(frozen=True)
 class OrgContext:
@@ -32,7 +31,7 @@ class OrgContext:
 
 def build_org_context(
     repo_dir: Path,
-    branch_rules: Mapping[str, object] | None = None,
+    branch_rules: dict[str, object] | None = None,
     max_bytes: int = MAX_TOTAL_BYTES,
 ) -> OrgContext | None: ...
 ```
@@ -68,22 +67,33 @@ silently, as if missing:
 3. No component of the resolved relative path is `.git`.
 4. The resolved path is a regular file.
 
-The file is opened with `O_NOFOLLOW | O_NONBLOCK` on the resolved path and at
-most `cap + 1` bytes are read, so a large file is never loaded whole and a
-path swapped for a symlink or FIFO after the check fails to open. `OSError`
-and `RuntimeError` (symlink loop on older Pythons) mean "skip".
+A directory that is listed (`.github/ISSUE_TEMPLATE`, the ADR directory) must
+pass checks 2 and 3 itself and be a directory before it is listed; each file
+in it then passes all four checks on its own.
+
+The file is opened with `O_NOFOLLOW | O_NONBLOCK` on the resolved path, the
+open descriptor must be a regular file (`fstat`), and at most
+`cap + REDACT_OVERLAP` bytes are read, so a large file is never loaded whole
+and a path swapped for a symlink or FIFO after the check fails to open.
+`OSError` and `RuntimeError` (symlink loop on older Pythons) mean "skip".
 
 ### Bounds
 
-- A body is cut at its per-file cap, or at what is left of `max_bytes` if that
-  is smaller. A cut body ends with the line
-  `[truncated: <path> cut at <n> bytes]`.
+- Redaction comes before every cut. The bytes read (up to
+  `cap + REDACT_OVERLAP`) are decoded and passed through `redact()`, and only
+  then cut to `cap` bytes, so a secret that starts before the cut and ends
+  within the overlap is replaced whole and no fragment of it is kept. The same
+  order holds for ADR titles and the branch-rules JSON.
+- `cap` for a body is its per-file cap, or what is left of `max_bytes` if that
+  is smaller. A body is marked cut when more than `cap` bytes were read; it
+  then ends with the line `[truncated: <path> cut at <n> bytes]`.
 - When nothing is left of `max_bytes`, later files are not included. Their
   paths go into one line `[omitted, total limit reached: <path>, <path>]`.
-- `max_bytes` counts file body bytes as read. The header, tags, markers, the
+- `max_bytes` counts the body bytes kept after redaction and the cut. The header, tags, markers, the
   ADR title list and the branch rules are outside it; they are bounded by the
   count limits and `MAX_BRANCH_RULES_BYTES`.
-- Bytes are decoded as UTF-8 with `errors="replace"`.
+- Bytes are decoded as UTF-8 with `errors="replace"`; a cut that lands inside
+  a character drops that character.
 
 ### Rendering
 
@@ -130,7 +140,11 @@ outside this text.
 
 `branch_rules` is whatever dict the caller already holds (AIFactory builds one
 from branch protection and required checks in its PR endgame). The builder
-does not interpret it; it renders it as sorted JSON. No provider API method is
+does not interpret it; it renders it as sorted JSON. The supported shape is
+JSON-like data as decoded from an API response: a `dict` with string keys at
+every level. Other values are rendered with `str()`. A dict whose keys cannot
+be sorted makes `json.dumps` raise `TypeError`; that is the caller's own input
+and the error is not caught. Repository content never makes the builder raise. No provider API method is
 added: `shared/factory-github/providers/protocol.py` has none for branch
 protection and adding one is out of scope.
 
@@ -186,8 +200,13 @@ protection and adding one is out of scope.
   unknown shape that is committed to a repository document reaches the prompt,
   as it already does for `CLAUDE.md` today.
 - A file changed between the path check and the open is covered by
-  `O_NOFOLLOW` for the final component only. A caller that builds the context
-  while an agent is writing in the same checkout accepts that window.
+  `O_NOFOLLOW` for the final component only; a parent directory swapped for a
+  symlink in that window is not. Whoever can do that already writes in the
+  checkout while the context is built, so callers build the context before an
+  agent starts in the checkout. The adoption issues carry this rule.
+- A secret longer than `REDACT_OVERLAP` past a cut, or in a shape `redact()`
+  matches only as a header (a PEM private key body), is not fully removed.
+  The same holds for the same text anywhere `redact()` is used today.
 - Service repositories that pin `factory_common` by `.hub-sha` see the new
   file at their next re-pin. That is the adoption follow-up, not a break.
 
@@ -195,13 +214,19 @@ protection and adding one is out of scope.
 
 - `pytest -q shared/factory-common/tests/test_org_context.py` with `tmp_path`
   repositories covers: all kinds found and ordered; candidate precedence;
-  per-file and total truncation with their markers; a symlink leaving the
-  checkout refused and one staying inside accepted; a `.git` path refused; a
-  forged closing tag escaped; a secret-shaped string redacted; the digest
-  stable across two builds and changed by a file edit and by a `branch_rules`
-  edit; an empty repository returning `None`; branch rules alone returning a
-  section.
+  per-file, ADR, branch-rules and total truncation with their markers; the
+  issue-template and ADR count limits; ADR titles kept when the total limit
+  dropped the bodies; a symlink leaving the checkout refused, for a file and
+  for a listed directory, and one staying inside accepted; a `.git` path
+  refused; a forged closing tag escaped; a secret-shaped string redacted,
+  including one that crosses a cut; the digest equal to the SHA-256 of the
+  text, stable across two builds and changed by a file edit and by a
+  `branch_rules` edit; an empty repository returning `None`; branch rules
+  alone returning a section.
 - `pytest -q shared/factory-common/tests shared/factory-cli/tests/test_factory_cli.py`
   stays green, including the vendor drift test.
 - `ruff check`, `ruff format --check` and `mypy --strict` pass on the new
   module and test.
+- The red evidence for the heavy step is an assertion failure of the
+  symlink-escape test against a reader without the path check, not an import
+  error.
