@@ -1409,15 +1409,21 @@ def build(  # noqa: PLR0915
                     raise AssertionError("approval question requires the human portal")
                 question = open_questions[0]
                 if journey.project == "P5":
-                    if not any(
-                        "11.76" in str(q.get("question") or "").lower()
-                        and any(
-                            phrase in str(q.get("question") or "").lower()
-                            for phrase in ("11.75", "additiv", "net + vat")
-                        )
-                        for q in open_questions
-                    ):
+                    contradiction = next(
+                        (
+                            q
+                            for q in open_questions
+                            if "11.76" in str(q.get("question") or "").lower()
+                            and any(
+                                phrase in str(q.get("question") or "").lower()
+                                for phrase in ("11.75", "additiv", "net + vat")
+                            )
+                        ),
+                        None,
+                    )
+                    if contradiction is None:
                         raise AssertionError("P5 question did not cite the contradiction")
+                    question = contradiction
                     before = operations.tf_task_ids(state["tfactory_project"])
                     if before:
                         raise AssertionError("paused work already reached TFactory")
@@ -1491,9 +1497,8 @@ def build(  # noqa: PLR0915
                         raise TimeoutError("AIF answer resume deadline reached")
                     time.sleep(AIF_POLL_S)
                     continue
-                if answered and (
-                    len(questions) != 1 or str(questions[0].get("id")) != answered_qid
-                ):
+                # The list route is empty once the task is no longer paused.
+                if answered and any(str(q.get("id")) != answered_qid for q in questions):
                     raise AssertionError("P1 task has more than its one question")
                 if answered and answered not in str(operations.task_logs(task_id)):
                     raise AssertionError("exact answer absent from resumed task logs")
@@ -1503,6 +1508,7 @@ def build(  # noqa: PLR0915
                     **task,
                     "task_id": task_id,
                     "answer": answered,
+                    "question_id": answered_qid,
                     "question_answered": bool(answered),
                 }
             if time.monotonic() >= deadline:

@@ -484,7 +484,7 @@ class Services:
             not isinstance(response, dict)
             or not isinstance(response.get("questions"), list)
             or set(response) - {"questions", "task_id", "review_reason"}
-            or ("task_id" in response and response["task_id"] != task_id)
+            or response.get("task_id") != task_id
         ):
             raise RuntimeError("AIFactory questions have an unknown shape")
         return cast(list[dict[str, Any]], response["questions"])
