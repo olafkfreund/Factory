@@ -64,7 +64,9 @@ PFactory (default branch `dev`); Factory gets only the three documents.
   TFactory#1695 and PFactory#1151. They are not merged or closed.
 - **TFactory `Dockerfile:87`** (`RUN apk add … openssl-4.0 …`) is removed
   by the base workflow in its pin PR, not by hand.
-- **Guard test** in `tests/test_security_refresh.py` in both repos. In
+- **Guard test** in `tests/test_security_refresh.py` in both repos, the
+  same text in both: no `apk add|upgrade|del` and no `FROM … cgr.dev/` in
+  the root `Dockerfile`, comments dropped, continued lines joined. In
   TFactory it goes in a second, draft PR that is red until the pin PR is
   merged.
 - Three PRs: **P1** (PFactory, steps 1-3), **T1** (TFactory, steps 4-6),
@@ -84,6 +86,11 @@ git -C /mnt/code/Source-home/GitHub/TFactory fetch -q origin dev
 git -C /mnt/code/Source-home/GitHub/TFactory worktree add -b fix/3880-base-rebuild $S/tf origin/dev
 git -C /mnt/code/Source-home/GitHub/TFactory worktree add -b test/3880-dockerfile-guard $S/tf-guard origin/dev
 ```
+
+One implementer owns each branch and does its steps in order, one commit
+per step: steps 1-3 (`$S/pf`), steps 4-6 (`$S/tf`), step 7
+(`$S/tf-guard`). Nobody else stages or commits in that worktree. Steps 8
+and 9 belong to the lead.
 
 Traps for every step:
 
@@ -157,18 +164,33 @@ Traps for every step:
    # --- application image (Factory#3880) ------------------------------------
    # Release builds must not pull from Chainguard. Wolfi packages are installed
    # in docker/base.Dockerfile; the root Dockerfile starts from the GHCR base.
-   _COMMENT = re.compile(r"^\s*#.*$", re.M)
    _PACKAGE_INDEX = re.compile(
-       r"\bapk\s+(?:add|upgrade|del)\b|^\s*FROM\s+cgr\.dev/", re.M | re.I
+       r"\bapk\s+(?:add|upgrade|del)\b|^\s*FROM\s+(?:--\S+\s+)*cgr\.dev/",
+       re.M | re.I,
    )
 
 
+   def _instructions(dockerfile: str) -> str:
+       """The Dockerfile without comment lines, continuations joined."""
+       lines = [ln for ln in dockerfile.splitlines() if not ln.lstrip().startswith("#")]
+       return re.sub(r"\\[ \t]*\n", " ", "\n".join(lines))
+
+
    def test_the_application_dockerfile_does_not_touch_the_package_index():
-       text = _COMMENT.sub("", (_ROOT / "Dockerfile").read_text())
-       # Not vacuous: the scan read a real Dockerfile and the pattern can match.
+       # Not vacuous: the pattern matches each form, and the scan read a real file.
+       for bad in (
+           "RUN apk add --no-cache curl\n",
+           "RUN apk \\\n    # why\n    add curl\n",
+           "RUN apk upgrade\n",
+           "RUN apk del pip\n",
+           "FROM cgr.dev/chainguard/python:latest-dev AS runtime\n",
+           "FROM --platform=$BUILDPLATFORM cgr.dev/chainguard/python AS runtime\n",
+       ):
+           assert _PACKAGE_INDEX.search(_instructions(bad)), bad
+       assert not _PACKAGE_INDEX.search(_instructions("# RUN apk add curl\n"))
+       text = _instructions((_ROOT / "Dockerfile").read_text())
        assert re.search(r"^FROM \S+ AS runtime$", text, re.M)
-       assert _PACKAGE_INDEX.search("RUN apk add --no-cache curl\n")
-       assert _PACKAGE_INDEX.search("FROM cgr.dev/chainguard/python:latest-dev AS runtime\n")
+
        hits = [m.group(0).strip() for m in _PACKAGE_INDEX.finditer(text)]
        assert not hits, (
            f"root Dockerfile touches the Chainguard package index: {hits}. "
@@ -178,17 +200,21 @@ Traps for every step:
 
    → verify: `apps/backend/.venv/bin/pytest tests/test_security_refresh.py -q`
    passes; `grep -nE 'apk (add|upgrade|del)|^FROM cgr\.dev' Dockerfile` is
-   empty; red check: append `RUN apk add --no-cache curl` to a scratch
-   copy of `Dockerfile`, point `_ROOT` at it (or run the regex on it) and
-   see the test fail. Then run `ruff check` and `ruff format --check` on
-   the file, push, open **P1** against `dev` titled
+   empty. Red check: in a scratch copy of the tree, append
+   `RUN apk add --no-cache curl` to `Dockerfile` and run the same pytest
+   command there; the new test fails and names `apk add`. Run
+   `ruff format` and `ruff check` on the file with the repo's own config
+   (PFactory's line length is 100, so `ruff format` may rejoin lines of
+   the block above: keep what it produces). Only when steps 1, 2 and 3
+   are committed and their checks pass: push, and open **P1** against
+   `dev` titled
    `fix(image): runtime base builds again on Python 3.14; guard the root Dockerfile (Factory#3880)`.
-   Deps: none (same branch as steps 1 and 2)
-   Traps: comments must be stripped: PFactory `Dockerfile` lines 17, 67,
-   69, 236 and 279 mention `cgr.dev` and `apk`. PFactory's copy of this
-   file has no `_COMMENT` yet (TFactory's has). The file has a mypy and
-   ruff ratchet on changed files (`ratchet ruff + mypy` is a required
-   check).
+   Deps: 1 and 2 before the push (same branch)
+   Traps: comments must be dropped: PFactory `Dockerfile` lines 17, 67,
+   69, 236 and 279 mention `cgr.dev` and `apk`. Do not reuse or add a
+   module-level `_COMMENT`: the test brings `_instructions`. The file is
+   under a ruff and mypy ratchet on changed files (`ratchet ruff + mypy`
+   is a required check).
 
 4. TFactory `docker/base.Dockerfile` (worktree `$S/tf`): the same three
    edits as step 1. Line 2 digest; the two floors after line 81
@@ -224,7 +250,7 @@ Traps for every step:
    # TFactory#1738 patched OpenSSL in the application image until a base
    # with the floors was pinned. This is that pin: drop the line (Factory#3880).
    content = re.sub(
-       r"^RUN apk add --no-cache 'openssl-4\.0-libcrypto>=[^']+' 'openssl-4\.0-libssl>=[^']+'\n",
+       r"^RUN apk add --no-cache 'openssl-4\.0-libcrypto>=4\.0\.4-r0' 'openssl-4\.0-libssl>=4\.0\.4-r0'\n",
        '',
        content,
        flags=re.MULTILINE,
@@ -244,9 +270,13 @@ Traps for every step:
    original) shows only those two changes. Red check: the same run with
    the block from `origin/dev` exits with
    `Main Dockerfile still contains a Chainguard package-index operation`.
-   Then push and open **T1** against `dev` titled
-   `fix(image): runtime base builds again on Python 3.14 (Factory#3880)`.
-   Deps: none (same branch as steps 4 and 5)
+   Second red check: in another scratch copy change both floors on
+   `Dockerfile:87` to `4.0.5-r0`; the new block must also exit with that
+   message, because the pattern matches today's line only and a raised
+   floor has to reach the base first. Only when steps 4, 5 and 6 are
+   committed and their checks pass: push, and open **T1** against `dev`
+   titled `fix(image): runtime base builds again on Python 3.14 (Factory#3880)`.
+   Deps: 4 and 5 before the push (same branch)
    Traps: the block is inside a YAML `run: |` scalar and a quoted heredoc:
    keep the indentation, and do not use `${{ }}` in it. Do not edit
    `Dockerfile` in T1: with the base pinned today (`runtime-20261124-fa46950`,
@@ -255,8 +285,9 @@ Traps for every step:
    on the PR.
 
 7. TFactory `tests/test_security_refresh.py` (worktree `$S/tf-guard`,
-   branch `test/3880-dockerfile-guard`): append the test from step 3
-   without its `_COMMENT` line (TFactory defines `_COMMENT` on line 39).
+   branch `test/3880-dockerfile-guard`): append the block from step 3,
+   unchanged. Run `ruff format` on the file (TFactory's line length is 88,
+   which the block already fits).
    → verify: `apps/backend/.venv/bin/pytest tests/test_security_refresh.py -q`
    shows exactly one failure, the new test, naming `apk add`. On a scratch
    copy without `Dockerfile:87` the whole file passes. Push and open
@@ -277,7 +308,10 @@ Traps for every step:
    shows `autoMergeRequest: null` and `state: OPEN` for both.
    Deps: none
    Traps: do not merge, close or rebase them (`@dependabot` commands
-   included). Undo with `gh pr merge --auto --squash <n>`.
+   included). Undo with `gh pr merge --auto --squash <n>`. Until P1 and
+   T1 are merged the old workflow arms a bump again on every Dependabot
+   `synchronize`: run the verify command again as the last thing before
+   step 9, and see Post-merge 1.
 
 9. Factory (worktree `$S/wt`, branch `fix/3880-base-rebuild-guard`): fill
    `## Evidence` and `## Review triage` below with the results of steps
@@ -294,16 +328,22 @@ Traps for every step:
 
 Owner or coordinator, in this order. No agent merges.
 
-1. Merge P1. The `Runtime base image` run on PFactory `dev` goes green and
+1. Before and after merging P1 and T1, check that the two Dependabot
+   bumps are open and not armed:
+   `gh pr view 1695 -R olafkfreund/TFactory --json autoMergeRequest,state`
+   and `gh pr view 1151 -R olafkfreund/PFactory --json autoMergeRequest,state`.
+   If one is armed, `gh pr merge --disable-auto <n> -R <repo>`. Once P1
+   and T1 are on `dev` the workflow no longer arms them.
+2. Merge P1. The `Runtime base image` run on PFactory `dev` goes green and
    opens `chore(deps): pin PFactory runtime base …`. Merge it when its CI
    is green.
-2. Merge T1. The same in TFactory; its pin PR also deletes `Dockerfile:87`.
+3. Merge T1. The same in TFactory; its pin PR also deletes `Dockerfile:87`.
    Check that in the diff, then merge it when CI is green.
-3. Update T2 from `dev`, mark it ready, merge when green.
-4. If a pin PR fails Trivy, add the floor it names to
+4. Update T2 from `dev`, mark it ready, merge when green.
+5. If a pin PR fails Trivy, add the floor it names to
    `docker/base.Dockerfile` in a new PR. Releases keep building from the
    last pinned base meanwhile.
-5. Leave TFactory#1695 and PFactory#1151 open until Factory#4000.
+6. Leave TFactory#1695 and PFactory#1151 open until Factory#4000.
 
 ## Tests
 
@@ -324,7 +364,28 @@ Auto-merge on the Dependabot PRs: `gh pr merge --auto --squash <n>`.
 
 ## Draft review
 
-Pending.
+Codex plan review, 2026-12-05, `codex exec --sandbox read-only`, one
+round. Verdict on the first draft: NOT READY, four findings, all
+confirmed and all fixed in this text. No second round was run.
+
+| # | Finding | Status | What changed |
+| - | ------- | ------ | ------------ |
+| 1 | High. The step 6 pattern matched any version, so it would delete a line whose floor had been raised above what the base carries. | confirmed | Step 6 matches today's line exactly, versions included; a second red check covers a raised floor. Spec D4 says the same. |
+| 2 | High. The guard missed `FROM --platform=… cgr.dev/…` and an `apk add` split over a continued line. | confirmed | Step 3 joins continued lines, allows flags before the image, and asserts each form. Spec D5 was revised and approved again. |
+| 3 | Medium. Steps 3 and 6 opened a PR with `Deps: none` while sharing a branch with two other steps. | confirmed | One owner per branch, steps in order, push only after all three; Deps lines corrected. |
+| 4 | Medium. The current workflow arms a Dependabot bump again on `synchronize`, after step 8. | confirmed | Step 8 is checked again before step 9; Post-merge 1 checks before and after the merges. |
+
+The review also confirmed, from git objects: the current and previous
+digests on `docker/base.Dockerfile:2` in both repos; that the new
+auto-merge pattern accepts root and runner Dockerfiles and rejects the
+base; `actionlint` clean on the three workflows as proposed; and the
+step 6 behaviour on TFactory's `Dockerfile`. It noted that the first
+draft's test block failed `ruff format --check`; the block above is
+formatted at line length 88.
+
+Not verified by the review (no Docker or GitHub access in its sandbox):
+image contents, build results, Trivy, live PR state, required checks.
+The Evidence section has the designer's Docker measurements.
 
 ## Deviations
 
@@ -338,9 +399,9 @@ Designer's measurements, 2026-12-05, on scratch copies of `origin/dev`
 - base on `dev`: `docker build --target runtime -` → `ERROR: unable to select packages: python-3.14-3.14.10_git20261202-r0: conflicts: python-3.15-3.15.2_git20261120-r0`, both repos
 - base on digest `96cb9c15…` with the OpenSSL floors → builds, `Python 3.14.10`, `openssl-4.0-libcrypto-4.0.4-r0`, both repos
 - application image on a 3.15 base → `ERROR: Failed building wheel for real_ladybug` (`cmake: not found`), both repos
-- TFactory application image on the 3.14 probe base, without `Dockerfile:87` → builds
+- application image on the 3.14 probe base (TFactory without `Dockerfile:87`) → builds, both repos
 - step 6 block on a scratch copy of TFactory: `origin/dev` version → `Main Dockerfile still contains a Chainguard package-index operation`; with the insert → exit 0, diff is the `FROM` line and line 87 only
-- step 3 pattern on the `origin/dev` Dockerfiles → TFactory `['apk add']`, PFactory `[]`
+- step 3 test on the `origin/dev` Dockerfiles → TFactory fails with `['apk add']`, PFactory passes
 
 ## Review triage
 
