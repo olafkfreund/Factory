@@ -1386,12 +1386,18 @@ def build(  # noqa: PLR0915
         task_id = state["task_id"]
         answered: str | None = None
         answered_qid: str | None = None
+        p1_question_ids: set[str] = set()
         while True:
             poll(task_id)
             task = operations.task(task_id)
             questions = operations.questions(task_id) if journey.ask_human else []
             if len(questions) > QUESTION_BUDGET_PER_TASK:
                 raise AssertionError("question task budget exceeded")
+            if journey.ask_human and journey.project == "P1":
+                # The list route can hide earlier questions after the pause.
+                p1_question_ids.update(str(q.get("id")) for q in questions)
+                if len(questions) > 1 or len(p1_question_ids) > 1:
+                    raise AssertionError("P1 task has more than its one question")
             if journey.ask_human and task.get("status") == "needs_input" and answered is None:
                 open_questions = [q for q in questions if q.get("status") == "open"]
                 if not 1 <= len(questions) <= QUESTION_BUDGET_PER_RUN:
@@ -1477,6 +1483,7 @@ def build(  # noqa: PLR0915
                 if not isinstance(result_question, dict) or any(
                     result_question.get(key) != value
                     for key, value in (
+                        ("id", answered_qid),
                         ("status", "answered"),
                         ("channel", "mcp"),
                         ("answer", answered),
@@ -1497,9 +1504,6 @@ def build(  # noqa: PLR0915
                         raise TimeoutError("AIF answer resume deadline reached")
                     time.sleep(AIF_POLL_S)
                     continue
-                # The list route is empty once the task is no longer paused.
-                if answered and any(str(q.get("id")) != answered_qid for q in questions):
-                    raise AssertionError("P1 task has more than its one question")
                 if answered and answered not in str(operations.task_logs(task_id)):
                     raise AssertionError("exact answer absent from resumed task logs")
                 if journey.arm and task.get("status") == "completed":

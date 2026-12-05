@@ -47,7 +47,18 @@ def test_question_route_uses_task_scoped_payload(monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.parametrize(
-    "response", [[], {}, {"items": []}, {"questions": None}, {"questions": [], "extra": 1}]
+    "response",
+    [
+        [],
+        {},
+        {"items": []},
+        {"questions": None},
+        {"questions": [], "extra": 1},
+        pytest.param({"questions": [], "review_reason": None}, id="missing-task-id"),
+        pytest.param(
+            {"questions": [], "review_reason": None, "task_id": "other-task"}, id="wrong-task-id"
+        ),
+    ],
 )
 def test_question_route_rejects_other_shapes(
     monkeypatch: pytest.MonkeyPatch, response: object
@@ -195,6 +206,7 @@ class _Operations:
         self.needs_approval = needs_approval
         self.wrong_log = wrong_log
         self.answered = False
+        self.answered_qid = ""
         self.answer = ""
         self.ticks = 0
 
@@ -244,12 +256,13 @@ class _Operations:
             question["needs_approval"] = self.needs_approval
         return [question]
 
-    def answer_question(self, _task_id: str, _qid: str, answer: str) -> dict[str, str]:
+    def answer_question(self, _task_id: str, qid: str, answer: str) -> dict[str, Any]:
         assert answer.startswith("e2e-answer-") and len(answer) == 23
         self.answer = answer
         self.answered = True
+        self.answered_qid = qid
         result = CONTRACT["mcp"]["answer_question"]["result"].copy()
-        result["question"] = {**result["question"], "answer": answer}
+        result["question"] = {**result["question"], "id": qid, "answer": answer}
         return result
 
     def task_logs(self, _task_id: str) -> dict[str, str]:
@@ -293,18 +306,56 @@ def _stage3(
     return stages["S3"](1e12, lambda *_args: None), operations
 
 
-def test_p5_pause_survives_write_merger_tick() -> None:
+@pytest.mark.parametrize("contradiction_survives", [True, False])
+def test_p5_pause_survives_write_merger_tick(
+    monkeypatch: pytest.MonkeyPatch, contradiction_survives: bool
+) -> None:
+    contradiction_id = CONTRACT["list"]["response"]["body"]["questions"][0]["id"]
+    unrelated_id = CONTRACT["list"]["response"]["body"]["questions"][1]["id"]
+
+    def questions(self: _Operations, task_id: str) -> list[dict[str, Any]]:
+        (contradiction,) = _QUESTIONS(self, task_id)
+        unrelated = {
+            **contradiction,
+            "id": unrelated_id,
+            "question": "What should the file be called?",
+        }
+        if self.ticks and not contradiction_survives:
+            return [unrelated]
+        return [unrelated, contradiction]
+
+    def branch_commit(_self: _Operations, _full_name: str, _branch: str) -> dict[str, Any]:
+        qid = contradiction_id if contradiction_survives else unrelated_id
+        return {"commit": {"message": f"wip: paused for question {qid}"}}
+
+    monkeypatch.setattr(_Operations, "questions", questions)
+    monkeypatch.setattr(_Operations, "branch_commit", branch_commit)
+    if not contradiction_survives:
+        with pytest.raises(AssertionError, match="merger tick changed the paused question"):
+            _stage3("P5")
+        return
     result, operations = _stage3("P5")
     assert result["status"] == "needs_input"
     assert result["expected_stop"] is True
+    assert result["question_id"] == contradiction_id
     assert operations.ticks == 1
 
 
-def test_p1_answers_and_proves_exact_inbox_delivery() -> None:
+def test_p1_answers_and_proves_exact_inbox_delivery(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        _Operations,
+        "questions",
+        lambda self, task_id: (
+            CONTRACT["list_empty"]["response"]["body"]["questions"]
+            if self.answered
+            else _QUESTIONS(self, task_id)
+        ),
+    )
     result, operations = _stage3("P1")
     assert result["status"] == "completed"
     assert result["answer"] == operations.answer
     assert operations.answered
+    assert result["question_id"] == operations.answered_qid
     assert operations.answer in str(operations.task_logs(""))
 
 
@@ -378,6 +429,40 @@ def test_p1_rejects_second_question_at_completion(monkeypatch: pytest.MonkeyPatc
         _Operations, "questions", lambda self, _task_id: _extra_questions(self, self.answered)
     )
     with pytest.raises(AssertionError, match="more than its one question"):
+        _stage3("P1")
+
+
+def test_p1_rejects_expired_second_question_at_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    open_question, expired, *_ = CONTRACT["list"]["response"]["body"]["questions"]
+    empty = CONTRACT["list_empty"]["response"]["body"]["questions"]
+
+    def questions(self: _Operations, task_id: str) -> list[dict[str, Any]]:
+        if self.answered:
+            return cast(list[dict[str, Any]], empty)
+        return [
+            {**open_question, "task_id": task_id, "choices": None},
+            {**expired, "task_id": task_id},
+        ]
+
+    monkeypatch.setattr(_Operations, "questions", questions)
+    with pytest.raises(AssertionError, match="more than its one question"):
+        _stage3("P1")
+
+
+def test_p1_rejects_mcp_acknowledgement_for_another_question(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answer_question = _Operations.answer_question
+    wrong_id = CONTRACT["mcp"]["answer_question"]["result"]["question"]["id"]
+
+    def mismatched_answer(self: _Operations, task_id: str, qid: str, answer: str) -> dict[str, Any]:
+        assert qid != wrong_id
+        result = answer_question(self, task_id, qid, answer)
+        result["question"]["id"] = wrong_id
+        return result
+
+    monkeypatch.setattr(_Operations, "answer_question", mismatched_answer)
+    with pytest.raises(AssertionError, match="MCP answer response did not confirm exact answer"):
         _stage3("P1")
 
 
