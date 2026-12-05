@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_digest: d8a8836a9b089c47
+approved_digest: 791f079887ebe2b3
 spec_digest: 470cfc571f8e4558
 issue: 3880
 spec: spec/2026-12-05-3880-base-rebuild-guard.md
