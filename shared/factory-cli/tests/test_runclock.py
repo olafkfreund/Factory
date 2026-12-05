@@ -497,7 +497,8 @@ def test_mcp_tools_match_the_cli(
     assert json.loads(server.tools["run_clock_status"]("run.json"))["status"] == "running"
     assert json.loads(server.tools["run_clock_mark"]("run.json", "idle"))["status"] == "idle"
     tick = json.loads(server.tools["run_clock_tick"]("run.json"))
-    assert (tick.pop("exit_code"), tick["action"]) == (0, "resume")
+    exit_code = tick.pop("exit_code")
+    assert (exit_code, tick["action"]) == (0, "resume")
     assert cli(tmp_path, capsys, "tick", "--state", "run.json") == (0, tick, "out")
 
     spent = json.loads(server.tools["run_clock_spend"]("run.json", 7))

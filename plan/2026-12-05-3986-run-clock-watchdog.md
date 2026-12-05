@@ -239,6 +239,9 @@ diff review covers them.
   two-line helper that calls both. `_dispatch_command` gained no return and
   no waiver. The import also takes `MARKS` for the `mark` choices. The step's
   check lists `test_factory_cli.py` first, for the import reason above.
+- After the PR opened: CodeQL flagged `tick.pop("exit_code")` inside an
+  `assert` in `test_runclock.py` (side effect in an assert). The pop moved to
+  its own line; the test checks the same values.
 
 ### Evidence
 
