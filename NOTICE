@@ -7,6 +7,10 @@ from lib/mutate.mjs at that revision. The bounded state checker adapts the
 exploration approach from skills/100x/assets/property-checker.mjs at the same
 revision.
 
+The run clock, fill gate, watchdog tick and token budget cap in
+shared/factory-cli/factory_cli/runclock.py adapt lib/clock.mjs,
+lib/watchdog.mjs and lib/spend.mjs at the same revision.
+
 MIT License
 
 Copyright (c) 2026 Dead Internet Studios
