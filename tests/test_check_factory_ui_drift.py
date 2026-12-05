@@ -244,5 +244,7 @@ def test_pipeline_strip_wraps_below_640px() -> None:
     assert strip.get("flex-wrap") == "wrap"
     assert strip.get("height") == "auto"
     assert strip.get("padding-block") == "var(--f-space-2)"
+    # A shorthand in the same rules could undo the longhands this test reads.
+    assert not {"flex-flow", "padding"} & strip.keys()
     assert _declarations(narrow, ".f-strip__connector").get("display") == "none"
     assert _declarations(css.split("@media", 1)[0], ".f-strip").get("height") == "64px"
