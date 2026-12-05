@@ -167,8 +167,8 @@ def _adr_title(text: str, name: str) -> str:
     for line in text.splitlines():
         if line.startswith("# "):
             title = redact(line[2:].strip())[:_TITLE_CHARS].strip()
-            return _escape(title) or name
-    return name
+            return _escape(title) or name[:_TITLE_CHARS]
+    return name[:_TITLE_CHARS]
 
 
 def _redact_strings(value: object) -> object:
@@ -176,7 +176,16 @@ def _redact_strings(value: object) -> object:
     if isinstance(value, str):
         return redact(value)
     if isinstance(value, dict):
-        return {_redact_strings(key): _redact_strings(item) for key, item in value.items()}
+        out: dict[object, object] = {}
+        # Sorted, so the suffix a key gets does not depend on insertion order.
+        for key, item in sorted(value.items(), key=lambda pair: str(pair[0])):
+            base = new = _redact_strings(key)
+            count = 1
+            while new in out:  # two keys redacted to the same text: keep both
+                count += 1
+                new = f"{base} ({count})"
+            out[new] = _redact_strings(item)
+        return out
     if isinstance(value, (list, tuple)):
         return [_redact_strings(item) for item in value]
     return value
@@ -281,10 +290,10 @@ def build_org_context(
         blocks.insert(
             titles_at, "\n".join([f'<adr-titles dir="{adr_dir}">', *titles, "</adr-titles>"])
         )
+    if not (sources or titles or branch_rules):
+        return None  # an omitted-only section tells an agent nothing
     if omitted:
         blocks.append(f"[omitted, total limit reached: {', '.join(omitted)}]")
-    if not blocks:
-        return None
 
     text = "\n\n".join([_HEADER, *blocks]) + "\n</org-context>\n"
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()

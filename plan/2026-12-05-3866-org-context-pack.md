@@ -278,6 +278,16 @@ this run, so there is no round 3; the Codex diff review checks the result.
   empty: this repository's approval digest
   (`scripts/check_artifact_approvals.py`) leaves out only `## Deviations`, so
   lines added to `## Evidence` would change the approved digest.
+- Step 1, after the Codex diff review: two `branch_rules` keys that redact to
+  the same text no longer overwrite each other. Keys are visited in sorted
+  order and a repeated redacted key gets a ` (2)`, ` (3)` suffix, so every
+  rule is kept and the digest does not depend on insertion order.
+- Step 1, after the Codex diff review: the file name used as an ADR title is
+  cut to 120 characters like a heading; the row's leading file name is whole.
+- Step 1, after the Codex diff review: a section that would hold only the
+  `[omitted, ...]` line (no body, no ADR title, no branch rules) is not
+  built; the function returns `None`, as the decision above says.
+- Step 2 was repeated after these fixes (byte copy of the module).
 
 ### Evidence
 
@@ -289,8 +299,19 @@ this run, so there is no round 3; the Codex diff review checks the result.
 - 1: `mypy --strict shared/factory-common/factory_common/org_context.py shared/factory-common/tests/test_org_context.py` → Success: no issues found in 2 source files
 - 2: `pytest -q shared/factory-cli/tests/test_factory_cli.py -k vendored_factory_common_matches_canonical` → 1 passed, 86 deselected
 - 2: `cmp shared/factory-common/factory_common/org_context.py shared/factory-cli/factory_cli/_vendor/factory_common/org_context.py` → no output, exit 0
+- 1 (diff review fixes): `pytest -q shared/factory-common/tests/test_org_context.py` → 27 passed; ruff check, ruff format --check and mypy --strict on both files pass
+- 2 (diff review fixes): `cmp` of the module and its vendored copy → no output, exit 0; `pytest -q shared/factory-cli/tests/test_factory_cli.py -k vendored_factory_common_matches_canonical` → 1 passed
 - 3: `grep -c "org_context.py" shared/factory-common/README.md` → 1
 - 3: `git diff --check` → no output, exit 0
+
+### Review triage (diff)
+
+- codex-diff r1: 5 findings
+- codex-diff r1 F1 [high] branch-rule keys that redact to the same text overwrite each other; digest depends on insertion order => fixed (shared/factory-common/factory_common/org_context.py)
+- codex-diff r1 F2 file-name fallback for an ADR title is not cut to 120 characters => fixed (shared/factory-common/factory_common/org_context.py)
+- codex-diff r1 F3 max_bytes=0 returns a section holding only the omitted line => fixed (shared/factory-common/factory_common/org_context.py)
+- codex-diff r1 F4 `## Evidence` is empty, evidence is under Deviations => not changed: recorded deviation, the approval digest covers `## Evidence`
+- codex-diff r1 F5 intent and spec are outside `files:` => refuted: artifact stages, the diff since plan approval holds only listed paths
 
 ## Evidence
 

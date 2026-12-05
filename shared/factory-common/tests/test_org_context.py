@@ -349,3 +349,28 @@ def test_secret_shaped_file_names_are_skipped(tmp_path: Path, max_bytes: int) ->
     if max_bytes == 0:
         assert ctx.sources == ()
         assert "[omitted, total limit reached: docs/adr/0001-plain.md]" in ctx.text
+
+
+def test_redacted_keys_that_collide_are_all_kept(tmp_path: Path) -> None:
+    other = "ghp_" + "ZyXwVuTs9876" * 3
+    ctx = _build(tmp_path / "missing", {TOKEN: "first-rule", other: "second-rule"})
+    assert "first-rule" in ctx.text
+    assert "second-rule" in ctx.text
+    assert _no_part_of(TOKEN, ctx.text)
+    assert _no_part_of(other, ctx.text)
+    swapped = _build(tmp_path / "missing", {other: "second-rule", TOKEN: "first-rule"})
+    assert swapped.digest == ctx.digest
+
+
+def test_untitled_adr_file_name_is_cut_like_a_title(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    name = "a" * 130 + ".md"
+    _write(repo, f"docs/adr/{name}", "no heading here\n")
+    ctx = _build(repo)
+    assert f"- {name}: {'a' * 120}\n" in ctx.text
+
+
+def test_nothing_included_returns_none(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    _write(repo, "AGENTS.md", "agents\n")
+    assert build_org_context(repo, {}, 0) is None
