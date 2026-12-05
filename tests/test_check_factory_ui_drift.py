@@ -9,6 +9,7 @@ checked-in canonical components under ``shared/factory-ui/``.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 # scripts/ is put on sys.path by tests/conftest.py.
@@ -210,3 +211,40 @@ def test_cfactory_partial_pin_requires_existing_controls(tmp_path: Path) -> None
         "PortalSwitcher.tsx" in problem
         for problem in gate.check_service("cfactory", portal, canonical)
     )
+
+
+def _media_blocks(css: str, query: str) -> list[str]:
+    blocks = []
+    for match in re.finditer(re.escape(f"@media {query}") + r"\s*\{", css):
+        depth, end = 1, match.end()
+        while depth:
+            depth += {"{": 1, "}": -1}.get(css[end], 0)
+            end += 1
+        blocks.append(css[match.end() : end - 1])
+    return blocks
+
+
+def _declarations(css: str, selector: str) -> dict[str, str]:
+    """Merge every rule for ``selector`` in source order; the last value wins."""
+    found: dict[str, str] = {}
+    for body in re.findall(rf"(?m)^\s*{re.escape(selector)}\s*\{{([^}}]*)\}}", css):
+        for declaration in body.split(";"):
+            name, colon, value = declaration.partition(":")
+            if colon:
+                found[name.strip()] = value.strip()
+    return found
+
+
+def test_pipeline_strip_wraps_below_640px() -> None:
+    """At 390px an unwrapped strip made the page 758px wide (Factory#3876)."""
+    raw = (_REPO_ROOT / "shared/factory-ui/shell.css").read_text(encoding="utf-8")
+    css = re.sub(r"/\*.*?\*/", "", raw, flags=re.DOTALL)
+    narrow = "\n".join(_media_blocks(css, "(max-width: 639px)"))
+    strip = _declarations(narrow, ".f-strip")
+    assert strip.get("flex-wrap") == "wrap"
+    assert strip.get("height") == "auto"
+    assert strip.get("padding-block") == "var(--f-space-2)"
+    # A shorthand in the same rules could undo the longhands this test reads.
+    assert not {"flex-flow", "padding"} & strip.keys()
+    assert _declarations(narrow, ".f-strip__connector").get("display") == "none"
+    assert _declarations(css.split("@media", 1)[0], ".f-strip").get("height") == "64px"
