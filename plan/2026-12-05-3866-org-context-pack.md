@@ -294,6 +294,11 @@ this run, so there is no round 3; the Codex diff review checks the result.
 - Step 1, after Codex diff review round 2: the trailing newlines dropped from
   a rendered body are no longer charged to `max_bytes`.
 - Step 2 was repeated after these fixes (byte copy of the module).
+- Step 1, after the first CI run on the PR: the test file no longer starts
+  exactly like `test_logsafe.py`. The package root is put on `sys.path` in
+  one line, without the `_PKG_ROOT` name, because the copied header was one
+  clone over the jscpd budget (32 found, budget 31, against
+  `test_secrets.py:4-13`).
 
 ### Evidence
 

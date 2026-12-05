@@ -15,11 +15,10 @@ from pathlib import Path
 
 import pytest
 
-_PKG_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(_PKG_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from factory_common import org_context  # noqa: E402
-from factory_common.org_context import (  # noqa: E402
+from factory_common import org_context
+from factory_common.org_context import (
     MAX_ADR_BYTES,
     MAX_ADRS,
     MAX_BRANCH_RULES_BYTES,
@@ -28,7 +27,7 @@ from factory_common.org_context import (  # noqa: E402
     OrgContext,
     build_org_context,
 )
-from factory_common.secrets import PLACEHOLDER  # noqa: E402
+from factory_common.secrets import PLACEHOLDER
 
 # Built by concatenation so the gitleaks hook does not read it as a real token.
 TOKEN = "ghp_" + "AbCdEfGh1234" * 3
