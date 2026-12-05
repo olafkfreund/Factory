@@ -6,6 +6,7 @@ import inspect
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -237,20 +238,13 @@ def test_cli_exit_codes_and_summary(repo: Path, capsys: pytest.CaptureFixture[st
 def test_mcp_tool_takes_only_a_slug_and_writes_nothing(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    class Stub:
-        def __init__(self) -> None:
-            self.tools: dict[str, Any] = {}
-
-        def add_tool(self, fn: Any, *, name: str, description: str) -> None:
-            _ = description
-            self.tools[name] = fn
-
-    server = Stub()
+    tools: dict[str, Any] = {}
+    server = SimpleNamespace(add_tool=lambda fn, *, name, **_: tools.update({name: fn}))
     monkeypatch.setattr(mcp_server, "_create_mcp_server", lambda _name: server)
     monkeypatch.chdir(repo)
     mcp_server.build_mcp_server()
     monkeypatch.chdir(repo.parent)
-    tool = server.tools["finish_check"]
+    tool = tools["finish_check"]
     assert list(inspect.signature(tool).parameters) == ["slug"]
     # A newer mtime on unchanged content is what makes a plain `git status` rewrite the index.
     os.utime(repo / "scripts/a.py", (2_000_000_000, 2_000_000_000))
