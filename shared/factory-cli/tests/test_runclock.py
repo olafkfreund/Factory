@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from factory_cli import mcp_server
 from factory_cli.__main__ import main
 from factory_cli.runclock import (
     RunClockError,
@@ -429,3 +430,53 @@ def test_cli_syntax_errors_exit_2_and_need_no_portal_key(
         assert main(["run", *argv], cwd=tmp_path, env={}, home=tmp_path) == 2
         assert "usage:" in capsys.readouterr().err
     assert list(tmp_path.iterdir()) == []
+
+
+def test_mcp_tools_match_the_cli(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Stub:
+        def __init__(self) -> None:
+            self.tools: dict[str, Any] = {}
+
+        def add_tool(self, fn: Any, *, name: str, description: str) -> None:
+            assert description
+            self.tools[name] = fn
+
+    server = Stub()
+    monkeypatch.setattr(mcp_server, "_create_mcp_server", lambda _name: server)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    mcp_server.build_mcp_server()
+    (tmp_path / "elsewhere").mkdir()
+    monkeypatch.chdir(tmp_path / "elsewhere")
+
+    begun = json.loads(server.tools["run_clock_start"]("run.json", minutes=100, fill=True))
+    assert (begun["exit_code"], begun["phase"], begun["fill"]) == (0, "work", True)
+    assert (tmp_path / "run.json").is_file()
+    assert json.loads(server.tools["run_clock_status"]("run.json"))["status"] == "running"
+    assert json.loads(server.tools["run_clock_mark"]("run.json", "idle"))["status"] == "idle"
+    tick = json.loads(server.tools["run_clock_tick"]("run.json"))
+    assert (tick.pop("exit_code"), tick["action"]) == (0, "resume")
+    assert cli(tmp_path, capsys, "tick", "--state", "run.json") == (0, tick, "out")
+
+    spent = json.loads(server.tools["run_clock_spend"]("run.json", 7))
+    assert spent == {
+        "tokens_spent": 7,
+        "token_budget": None,
+        "may_start_worker": True,
+        "exit_code": 0,
+    }
+    refused = json.loads(server.tools["run_clock_finish"]("run.json"))
+    assert (refused["exit_code"], refused["finished"]) == (1, False)
+    done = json.loads(server.tools["run_clock_finish"]("run.json", "queue empty"))
+    assert (done["exit_code"], done["finished"]) == (0, True)
+
+    missing = json.loads(server.tools["run_clock_tick"]("absent.json"))
+    assert missing["exit_code"] == 2
+    assert "error" in missing
+    coerced = json.loads(
+        server.tools["run_clock_start"]("b.json", minutes=5, wrap_up_fraction=True)
+    )
+    assert coerced["exit_code"] == 2
+    assert not (tmp_path / "b.json").exists()

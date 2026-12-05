@@ -252,6 +252,13 @@ diff review covers them.
 - Step 2: `nix develop -c pytest -q shared/factory-cli/tests/test_factory_cli.py
   shared/factory-cli/tests/test_runclock.py`: 132 passed, exit 0; ruff check,
   ruff format --check and mypy --strict as above: exit 0 each.
+- Step 3: `nix develop -c pytest -q shared/factory-cli/tests/`: 174 passed,
+  exit 0; ruff check, ruff format --check and mypy --strict: exit 0 each. Not
+  in the plan, run once by hand: the six tools through the real SDK in the
+  dev shell (`mcp.server.fastmcp.FastMCP`, `list_tools` and `call_tool`).
+  All six are listed; `wrap_up_fraction: true` and `minutes: true` are
+  rejected by the SDK's validation; start, refused finish (`exit_code` 1),
+  spend and tick return the same objects as the CLI.
 
 ### Review triage
 
