@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: ca8eb61bd54fbc65
+intent_digest: 5891b931bc2a1756
 issue: 3986
 intent: intent/2026-12-05-3986-run-clock-watchdog.md
 ---
