@@ -64,7 +64,10 @@ from `origin/main` at `c181055`; re-read the lines before editing, because
   `finally` (the pattern in `verification.py:499-509`). The commands that
   change the file (`start`, `mark`, `finish`, `spend`) hold
   `fcntl.flock(LOCK_EX)` on `<state file>.lock` around read-change-write.
-  `status` and `tick` only read and take no lock.
+  `status` and `tick` only read and take no lock. A state path whose file
+  name ends in `.lock` is refused with error 2 by every operation, so one
+  run's lock file can never be another run's state file (a replace would swap
+  the locked inode).
 - Pure functions, `now` always a timezone-aware `datetime` passed in:
   - `phase(state, now) -> str`: `expired` when `now >= deadline`; `wrap-up`
     when `now >= started_at + (deadline - started_at) * wrap_up_fraction`;
@@ -80,8 +83,15 @@ from `origin/main` at `c181055`; re-read the lines before editing, because
   `operate(operation, state_file, now, **options) -> tuple[dict[str, Any], int]`
   with keyword-only options `deadline: str | None`, `minutes: int | None`,
   `fill: bool`, `token_budget: int | None`, `wrap_up_fraction: float`,
-  `status: str`, `reason: str`, `tokens: int`. It catches `RunClockError`
-  and `OSError` and returns `({"error": <text>}, 2)`.
+  `status: str`, `reason: str`, `tokens: int`. It catches `RunClockError`,
+  `OSError` and `OverflowError` (a huge `minutes` overflows `timedelta`) and
+  returns `({"error": <text>}, 2)`.
+- Argument syntax that argparse rejects (a missing `--state`, a non-integer
+  `--minutes`, an unknown `mark` value) exits 2 with argparse's usage text,
+  as every other `factory` command does (`__main__.py:331-335`). The spec's
+  "one JSON object" covers every call that reaches `operate`. To keep as much
+  as possible on the JSON side, `--deadline` and `--minutes` are two plain
+  optional arguments and `operate` rejects "neither" and "both".
 - Exit codes: 0 success; 1 finish refused by the fill gate; 2 bad input or a
   missing or invalid state file (equal to `EXIT_PRECONDITION`, `submit.py:36`).
 - Operations and their results:
@@ -112,19 +122,19 @@ from `origin/main` at `c181055`; re-read the lines before editing, because
 
 ## Steps
 
-1. `shared/factory-cli/factory_cli/runclock.py` (new) and `shared/factory-cli/tests/test_runclock.py` (new): write the tests first and keep the failing collection output for the red evidence line. Implement `RunClockError`, `load(path)`, `save(path, state)`, the four pure functions and `operate` exactly as decided above. Tests call the pure functions and `operate` with a fixed `now` (for example `datetime(2026, 1, 1, tzinfo=UTC)`) and a 100-minute run so that 80% is a whole minute: `work` at 79 min 59 s, `wrap-up` at 80 min, `expired` at 100 min; fill refusal in `work` (exit 1, file bytes unchanged), allowed with a reason, allowed without a reason in `wrap-up` and with `fill` off; tick `resume` for `idle` and `errored`, `noop` for `running`, `disarm` for `finished` and for an idle run past its deadline; budget true below, false at and above the cap, true with no cap; exit 2 for a missing file, invalid JSON, a missing field, `true` as `tokens_spent`, a second `start` on the same path, a deadline without offset, `mark` on a finished run and a spend of 0; and two `spend` calls from two threads both counted → verify by `nix develop -c pytest -q shared/factory-cli/tests/test_runclock.py`
+1. `shared/factory-cli/factory_cli/runclock.py` (new) and `shared/factory-cli/tests/test_runclock.py` (new): write the tests first and keep the failing collection output for the red evidence line. Implement `RunClockError`, `load(path)`, `save(path, state)`, the four pure functions and `operate` exactly as decided above. Tests call the pure functions and `operate` with a fixed `now` (for example `datetime(2026, 1, 1, tzinfo=UTC)`) and a 100-minute run so that 80% is a whole minute: `work` at 79 min 59 s, `wrap-up` at 80 min, `expired` at 100 min; fill refusal in `work` (exit 1, file bytes unchanged), allowed with a reason, allowed without a reason in `wrap-up` and with `fill` off; tick `resume` for `idle` and `errored`, `noop` for `running`, `disarm` for `finished` and for an idle run past its deadline; budget true below, false at and above the cap, true with no cap; exit 2 for a missing file, invalid JSON, a missing field, `true` as `tokens_spent`, a second `start` on the same path, `start` with neither and with both of deadline and minutes, `minutes=10**20`, a deadline without offset, a state path named `run.json.lock`, `mark` on a finished run and a spend of 0, and after each of these the state file has the same bytes as before or is still absent; and two `spend` calls from two threads both counted → verify by `nix develop -c pytest -q shared/factory-cli/tests/test_runclock.py`
    Deps: none
    Traps: stdlib only, and do not import `mcp` or `pydantic` here (`test_mcp_is_imported_only_in_mcp_server_module`, `tests/test_factory_cli.py:1066`). Ruff's baseline (`standards/ruff.toml`) applies: `DTZ` forbids naive datetimes, so use `datetime.now(UTC)` only in the callers and `datetime.fromisoformat` plus a `tzinfo is None` check when parsing; `PTH` wants `pathlib`; `PLR0913` allows 5 arguments, so `operate` takes its options keyword-only with `# noqa: PLR0913 - mirrors the run commands` as `mcp_server.py:169` does; `PLR0911` allows 6 returns and `PLR0912` 12 branches per function, so give each operation its own small function and let `operate` pick one from a dict. `isinstance(True, int)` is true: reject bool explicitly for the integer and number fields. mypy runs `--strict`: type the state as `dict[str, Any]`. Create the lock file with `Path.open("a")`; never lock the state file itself, because `replace` swaps its inode. Do not create parent directories; a missing parent is an error 2. The plain `python3` on PATH lacks `pydantic`, so run the tests through `nix develop -c`.
 
-2. `shared/factory-cli/factory_cli/__main__.py`: add `from factory_cli.runclock import operate as run_clock_operate` after line 28 (keep isort order); add `_add_run_parser(sub)` directly after `_add_verify_parser` (after line 70) with `run` and the six subcommands above (`dest="operation", required=True`; every subcommand takes `--state` as required; `start` puts `--deadline` and `--minutes` in a required mutually exclusive group, `--minutes`, `--token-budget` and the `spend` positional are `type=int`, `--wrap-up-fraction` is `type=float, default=0.8`; `mark` takes a positional with `choices`); call it after line 129; in `_dispatch_command` (lines 222-236) handle `cmd == "run"` in the same early block as `verify`, before any portal key is resolved: resolve `Path(args.state)` against `rt.cwd or Path.cwd()`, call `run_clock_operate(args.operation, path, datetime.now(UTC), ...)` with the options read by `getattr(args, name, default)`, then share the existing `_emit(json.dumps(result), err=code != 0)` and `return code`. Add CLI tests to `tests/test_runclock.py` that drive `main(["run", ...], cwd=tmp_path, env={}, home=tmp_path)` with `capsys`: start then status, a refused finish (exit 1, JSON on stderr), tick, and a relative `--state` landing under `cwd` → verify by `nix develop -c pytest -q shared/factory-cli/tests/test_runclock.py shared/factory-cli/tests/test_factory_cli.py`
+2. `shared/factory-cli/factory_cli/__main__.py`: add `from factory_cli.runclock import operate as run_clock_operate` after line 28 (keep isort order); add `_add_run_parser(sub)` directly after `_add_verify_parser` (after line 70) with `run` and the six subcommands above (`dest="operation", required=True`; every subcommand takes `--state` as required; `start` takes `--deadline` and `--minutes` as plain optional arguments (no argparse group; `operate` rejects neither and both with a JSON error), `--minutes`, `--token-budget` and the `spend` positional are `type=int`, `--wrap-up-fraction` is `type=float, default=0.8`; `mark` takes a positional with `choices`); call it after line 129; in `_dispatch_command` (lines 222-236) handle `cmd == "run"` in the same early block as `verify`, before any portal key is resolved: resolve `Path(args.state)` against `rt.cwd or Path.cwd()`, call `run_clock_operate(args.operation, path, datetime.now(UTC), ...)` with the options read by `getattr(args, name, default)`, then share the existing `_emit(json.dumps(result), err=code != 0)` and `return code`. Add CLI tests to `tests/test_runclock.py` that drive `main(["run", ...], cwd=tmp_path, env={}, home=tmp_path)` with `capsys`: start then status, `start` without a deadline and with `--minutes 100000000000000000000` (each exit 2 with a JSON `error` on stderr and no file), a refused finish (exit 1, JSON on stderr), tick, and a relative `--state` landing under `cwd` → verify by `nix develop -c pytest -q shared/factory-cli/tests/test_runclock.py shared/factory-cli/tests/test_factory_cli.py`
    Deps: 1
    Traps: `_dispatch_command` already has 6 `return` statements and a `PLR0912` waiver; a seventh return fails `PLR0911`. Put the run call in a helper `_run_clock(args, rt) -> tuple[dict[str, Any], int]` and reach it from the existing verify block (`if cmd in ("verify", "run"):` with the verify body under `if cmd == "verify":`), so no return is added. If `PLR0915` (50 statements) then fires, move the whole verify-and-run block into one helper instead of adding a waiver. argparse errors already become exit 2 in `main` (lines 331-335). `_portals_for_command` must not be reached for `run`. `factory card run` is a different command; do not touch it. Keep the edit additive: #3985 is likely to add its own lines in the same places.
 
-3. `shared/factory-cli/factory_cli/mcp_server.py`: import `operate as run_clock_operate` after line 27; add a module-level helper `_add_run_clock_tools(server: McpServerProtocol, cwd: Path) -> None` before `build_mcp_server` (line 184) that defines and registers `run_clock_start(state_file, deadline=None, minutes=None, fill=False, token_budget=None, wrap_up_fraction=0.8)`, `run_clock_status(state_file)`, `run_clock_mark(state_file, status)`, `run_clock_tick(state_file)`, `run_clock_finish(state_file, reason="")` and `run_clock_spend(state_file, tokens)`; each resolves `state_file` against `cwd`, calls `run_clock_operate` with `datetime.now(UTC)` and returns `dump_mcp_json({**result, "exit_code": code})`; integer parameters are `StrictInt` (or `StrictInt | None`) like `verify_mutate` (line 199). Call the helper once from `build_mcp_server` after line 236 with `verify_cwd`. In `shared/factory-cli/tests/test_factory_cli.py:1990-2010` add the six names to the pinned set. Add one test to `tests/test_runclock.py` in the style of `test_mcp_binds_to_startup_checkout` (`tests/test_verification.py:165-181`): build the server with a stub, start a run through `run_clock_start`, mark it idle and assert `run_clock_tick` returns `action == "resume"` and `exit_code == 0`, and that a tick on a missing file returns `exit_code == 2` → verify by `nix develop -c pytest -q shared/factory-cli/tests/`
+3. `shared/factory-cli/factory_cli/mcp_server.py`: import `operate as run_clock_operate` after line 27; add a module-level helper `_add_run_clock_tools(server: McpServerProtocol, cwd: Path) -> None` before `build_mcp_server` (line 184) that defines and registers `run_clock_start(state_file, deadline=None, minutes=None, fill=False, token_budget=None, wrap_up_fraction=0.8)`, `run_clock_status(state_file)`, `run_clock_mark(state_file, status)`, `run_clock_tick(state_file)`, `run_clock_finish(state_file, reason="")` and `run_clock_spend(state_file, tokens)`; each resolves `state_file` against `cwd`, calls `run_clock_operate` with `datetime.now(UTC)` and returns `dump_mcp_json({**result, "exit_code": code})`; integer parameters are `StrictInt` (or `StrictInt | None`) like `verify_mutate` (line 199). Call the helper once from `build_mcp_server` after line 236 with `verify_cwd`. In `shared/factory-cli/tests/test_factory_cli.py:1990-2010` add the six names to the pinned set. Add one test to `tests/test_runclock.py` in the style of `test_mcp_binds_to_startup_checkout` (`tests/test_verification.py:165-181`): build the server with a stub, start a run through `run_clock_start`, mark it idle, assert `run_clock_tick` returns `action == "resume"` and `exit_code == 0`, assert that the tool's object without `exit_code` equals the JSON that `main(["run", "tick", "--state", ...])` prints for the same file, and that a tick on a missing file returns `exit_code == 2` → verify by `nix develop -c pytest -q shared/factory-cli/tests/`
    Deps: 1
-   Traps: the pinned-set test (`test_factory_cli.py:1990`) fails until the six names are added; change only that set in that file. `run_clock_start` has 6 parameters: add `# noqa: PLR0913` with a reason, as line 251 does. Keep the tools in the helper so `build_mcp_server` gains one statement. The module docstring's tool list (lines 3-6) does not list the verify tools either; leave it. Do not add a path allowlist: run-state files live outside the checkout by design, and the spec accepts that risk because `start` never overwrites and the changing commands validate first.
+   Traps: the pinned-set test (`test_factory_cli.py:1990`) fails until the six names are added; change only that set in that file. `run_clock_start` has 6 parameters: add `# noqa: PLR0913` with a reason, as line 251 does. Keep the tools in the helper so `build_mcp_server` gains one statement. The module docstring's tool list (lines 3-6) does not list the verify tools either; leave it. Do not add a path allowlist: run-state files live outside the checkout by design, and the spec accepts that risk because `start` never overwrites and the changing commands validate first. The tools are tested through a stub server like the verify tools; argument validation by the MCP SDK (`StrictInt`) is not exercised by this plan.
 
-4. `NOTICE:8` and `shared/factory-cli/README.md` (end of file, after line 209): in `NOTICE`, after the paragraph ending "revision." on line 8 and before "MIT License", add one paragraph: "The run clock, fill gate, watchdog tick and token budget cap in shared/factory-cli/factory_cli/runclock.py adapt lib/clock.mjs, lib/watchdog.mjs and lib/spend.mjs at the same revision." (wrapped at the file's width). In the README add `## Run clock and watchdog` with: the six commands in one `sh` block, the phases and the 80% default, the fill gate and `--reason`, what the caller does with `resume`, `noop` and `disarm` and with an exit 2, the budget cap and that spend is self-reported, the exit codes, the MCP tool names, and this sentence: "The watchdog tick is unproven: it has not yet revived a real bulk run. Do not rely on it, and do not schedule it for live runs, until the owner has proven it on one bulk run (Factory#3986)." → verify by `grep -c "lib/clock.mjs, lib/watchdog.mjs" NOTICE` (1) and `grep -c "tick is unproven" shared/factory-cli/README.md` (1)
+4. `NOTICE:8` and `shared/factory-cli/README.md` (end of file, after line 209): in `NOTICE`, after the paragraph ending "revision." on line 8 and before "MIT License", add one paragraph: "The run clock, fill gate, watchdog tick and token budget cap in shared/factory-cli/factory_cli/runclock.py adapt lib/clock.mjs, lib/watchdog.mjs and lib/spend.mjs at the same revision." (wrapped at the file's width). In the README add `## Run clock and watchdog` with: the six commands in one `sh` block, the phases and the 80% default, the fill gate and `--reason`, what the caller does with `resume`, `noop` and `disarm` and with an exit 2, the budget cap and that spend is self-reported, the exit codes, the MCP tool names, and this sentence: "The watchdog tick is unproven: it has not yet revived a real bulk run. Do not rely on it, and do not schedule it for live runs, until the owner has proven it on one bulk run (Factory#3986)." → verify by `grep -c "lib/clock.mjs" NOTICE`, `grep -c "lib/watchdog.mjs" NOTICE` and `grep -c "lib/spend.mjs" NOTICE` (1 each) and `grep -c "tick is unproven" shared/factory-cli/README.md` (1)
    Deps: none
    Traps: do not duplicate the MIT text or the source URL; the existing entry covers the same upstream and revision. #3985 may add its own NOTICE paragraph next to this one: add a paragraph, do not rewrite the existing one. README prose only; no change to other sections.
 
@@ -141,7 +151,7 @@ from `origin/main` at `c181055`; re-read the lines before editing, because
 - `nix develop -c pytest -q shared/factory-cli/tests/` passes, including the new `test_runclock.py` and the widened tool-name set.
 - `nix develop -c ruff check shared/factory-cli`, `ruff format --check shared/factory-cli` and `mypy --strict shared/factory-cli/factory_cli` pass (the CI job in `.github/workflows/contracts.yml:172-178` runs the same four).
 - `python3 -I scripts/check_artifact_approvals.py --slug 2026-12-05-3986-run-clock-watchdog` passes.
-- By hand, once: `factory run start --state /tmp/x/run.json --minutes 100 --fill`, `factory run finish --state /tmp/x/run.json` exits 1, and with `--reason "queue empty"` exits 0.
+- By hand, once, with the branch's code: `d=$(mktemp -d)`, then from `shared/factory-cli` run `nix develop -c python3 -m factory_cli run start --state "$d/run.json" --minutes 100 --fill`; `... run finish --state "$d/run.json"` exits 1, and with `--reason "queue empty"` exits 0.
 
 ## Rollback
 
@@ -151,7 +161,31 @@ that nothing else reads.
 
 ## Draft review
 
-Pending.
+Codex (`codex exec --sandbox read-only`, reviewer contract), 2026-12-05.
+
+Round 1: NOT READY, 4 findings, all marked CONFIRMED by the reviewer.
+
+- F1 (high) `<state>.lock` can itself be another run's state file, so a
+  replace swaps the locked inode and a spend update can be lost. Fixed: a
+  state path ending in `.lock` is refused; step 1 tests it.
+- F2 (high) a huge `minutes` raises `OverflowError` outside the exit-2
+  contract, and argparse errors print usage text, not JSON. Fixed:
+  `operate` catches `OverflowError`; deadline and minutes are plain options
+  checked in `operate`; the plan now states that remaining argparse syntax
+  errors exit 2 with usage text like every other `factory` command; steps 1
+  and 2 test both paths.
+- F3 (medium) the checks did not compare CLI and MCP tick payloads, did not
+  go through the MCP SDK, and checked unchanged bytes only for the fill
+  refusal. Fixed in part: step 3 compares the full tick payloads and step 1
+  asserts unchanged or absent state after every rejected write. Not taken:
+  a test through the MCP SDK; the existing verify tools are tested with the
+  same stub and the plan now says SDK validation is not exercised.
+- F4 (medium) the NOTICE grep passed without `lib/spend.mjs`, and the smoke
+  test used a fixed `/tmp` path. Fixed: three greps; `mktemp -d` and the
+  branch's module.
+- The reviewer left "128 tests passed" unverified (it only collected them).
+  The planner ran the suite, ruff and mypy through `nix develop` on
+  `c181055`: 128 passed, no findings.
 
 ## Deviations
 
