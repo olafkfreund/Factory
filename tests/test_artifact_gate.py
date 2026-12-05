@@ -466,6 +466,18 @@ def test_finish_cites_the_committed_blob_not_the_working_file(repo: Path) -> Non
         assert [line for line in lines if line.startswith("finish: cites")] == [committed]
 
 
+def test_finish_bounds_what_it_hashes(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    base = _finish_chain(repo, "- 1: `pytest` → passed, see src/app.py and src/big.py\n")
+    _code(repo)
+    _write(repo, "src/big.py", "#" * (1024 * 1024 + 1))
+    env = _env(repo, base, HEAD_REF="feat/2-other", HEAD_SHA=_commit(repo))
+    code, lines = gate.run(env)
+    assert code == 0, lines
+    assert "finish: cites src/big.py not hashed (larger than 1 MiB)" in lines
+    monkeypatch.setattr(gate, "_FINISH_CITES", 1)
+    assert "finish: 1 more cited file(s) not hashed" in gate.run(env)[1]
+
+
 def _declare(repo: Path, files: str) -> None:
     """Give the plan a scope, re-approve it and commit it as the PR's base."""
     plan = repo / _PLAN

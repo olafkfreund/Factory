@@ -33,7 +33,8 @@ _NUMBER = re.compile(r"(?<![\w./-])\d+(?:\.\d+)?(?:%(?!\w))?(?![\w/%-]|\.\w)")
 _REVIEWER = re.compile(r"(\S+) \((\S+)\)")
 _SECTION_LEVELS = 3
 _MISSING_SHOWN = 5
-_PLAN_LIMIT = 1024 * 1024
+BLOB_LIMIT = 1024 * 1024
+_COMMIT_LOOKUPS = 64
 _STEP_QUOTE = 120
 
 
@@ -50,6 +51,10 @@ def _outcome(tail: str) -> str:
     String tests, not one backtracking pattern: the gate runs this on text a
     pull request controls, so it has to stay linear.
     """
+    # A deferral that ends the line wins, so earlier outcome text cannot mask it.
+    last = tail.rfind(" => ")
+    if last >= 0 and _DEFERRED.fullmatch(tail, last + len(" => ")):
+        return "deferred"
     at = tail.find(" => ")
     while at >= 0:
         start = at + len(" => ")
@@ -61,8 +66,6 @@ def _outcome(tail: str) -> str:
             return "fixed"
         if tail.startswith("rejected: ", start) and len(tail) > start + len("rejected: "):
             return "rejected"
-        if _DEFERRED.fullmatch(tail, start):
-            return "deferred"
         at = tail.find(" => ", start)
     return ""
 
@@ -130,6 +133,8 @@ def _triage(
     for line in lines:
         declared, finding = _ROUND.fullmatch(line), _FINDING.fullmatch(line)
         if declared:
+            if (declared[1], declared[2]) in rounds:
+                blockers.append(f"{declared[1]} r{declared[2]}: duplicate round line")
             rounds[declared[1], declared[2]] = int(declared[3] or 0)
         elif finding:
             kind = _outcome(finding[4])
@@ -229,22 +234,37 @@ def check_plan(
     }
 
 
+def blob_size(tree: Tree, path: str) -> int:
+    """Size of a committed regular file, asked of Git without reading the blob."""
+    mode, blob = tree.entries.get(path, ("", ""))
+    if mode not in verification.REGULAR:
+        raise VerificationError(f"missing regular file {path}")
+    return int(git_bytes(tree.root, "cat-file", "-s", blob))
+
+
 def check_tree(tree: Tree, slug: str) -> dict[str, Any]:
     """Judge ``plan/<slug>.md`` as committed in *tree*; reads Git objects only."""
     if tree.commit is None:
         raise VerificationError("the finish check judges a commit, not working files")
+    if blob_size(tree, f"plan/{slug}.md") > BLOB_LIMIT:
+        raise VerificationError(f"plan/{slug}.md is larger than 1 MiB")
     raw = tree.read(f"plan/{slug}.md")
     if raw is None:
         raise VerificationError(f"missing regular file plan/{slug}.md")
-    if len(raw) > _PLAN_LIMIT:
-        raise VerificationError(f"plan/{slug}.md is larger than 1 MiB")
+    asked: dict[str, bool] = {}
 
     def is_commit(sha: str) -> bool:
-        try:
-            git_bytes(tree.root, "cat-file", "-e", f"{sha}^{{commit}}")
-        except VerificationError:
-            return False
-        return True
+        # One Git process per distinct token, and a cap: the plan is PR-controlled text.
+        if sha not in asked:
+            if len(asked) >= _COMMIT_LOOKUPS:
+                return False
+            try:
+                git_bytes(tree.root, "cat-file", "-e", f"{sha}^{{commit}}")
+            except VerificationError:
+                asked[sha] = False
+            else:
+                asked[sha] = True
+        return asked[sha]
 
     result = check_plan(
         raw.decode("utf-8"),

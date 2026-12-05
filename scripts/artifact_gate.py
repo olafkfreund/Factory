@@ -284,6 +284,9 @@ def _scope(env: Mapping[str, str], head: Path, slug: str, plan: str) -> tuple[st
     return f"{title}: {len(found)} finding(s)", [f"scope: {f}" for f in found]
 
 
+_FINISH_CITES = 32
+
+
 def _finish(env: Mapping[str, str], head: Path, slug: str) -> list[str]:
     """The finish section. Report only: whatever fails here, the verdict stands.
 
@@ -300,10 +303,16 @@ def _finish(env: Mapping[str, str], head: Path, slug: str) -> list[str]:
 
         tree = verification.Tree(head, env["HEAD_SHA"])
         result = finish.check_tree(tree, slug)
+        files = result["files"]
+        # Bounded: the cited paths and their blobs are chosen by the pull request.
         cites = [
             f"finish: cites {path} {gate_evidence.digest_bytes(tree.read(path) or b'')}"
-            for path in result["files"]
+            if finish.blob_size(tree, path) <= finish.BLOB_LIMIT
+            else f"finish: cites {path} not hashed (larger than 1 MiB)"
+            for path in files[:_FINISH_CITES]
         ]
+        if len(files) > _FINISH_CITES:
+            cites.append(f"finish: {len(files) - _FINISH_CITES} more cited file(s) not hashed")
     except (ImportError, ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
         return [f"{title}: unavailable — {type(exc).__name__}"]
     blockers, warnings = result["blockers"], result["warnings"]

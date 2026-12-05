@@ -89,6 +89,15 @@ def test_each_checkable_form_closes_a_step(text: str) -> None:
         ("- codex r1: 1 finding\n- codex r1 F1 no outcome\n", "codex r1 F1: no valid outcome"),
         ("- codex r1 F1 thing => fixed (x)\n", "codex r1: findings without a round line"),
         (
+            "- codex r1: 1 finding\n- codex r1: not obtained (quota)\n",
+            "codex r1: duplicate round line",
+        ),
+        (
+            "- codex r1: 1 finding\n"
+            "- codex r1 F1 [blocker] thing => rejected: duplicate => deferred: #12\n",
+            "codex r1 F1: a [blocker] finding cannot be deferred",
+        ),
+        (
             "- codex r1: 1 finding\n- codex r1 F1 [blocker] thing => deferred: #12\n",
             "codex r1 F1: a [blocker] finding cannot be deferred",
         ),
