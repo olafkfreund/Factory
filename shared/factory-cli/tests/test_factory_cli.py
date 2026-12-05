@@ -2007,6 +2007,12 @@ def test_canary_redaction_everywhere_and_mcp_tools_registration(
         "verify_run",
         "verify_mutate",
         "model_check",
+        "run_clock_start",
+        "run_clock_status",
+        "run_clock_mark",
+        "run_clock_tick",
+        "run_clock_finish",
+        "run_clock_spend",
     }
     submit_fn = recorded_tools["factory_submit"][0]
     assert inspect.signature(submit_fn).parameters["dry_run"].default is True
