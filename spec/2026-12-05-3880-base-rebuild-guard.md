@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 470cfc571f8e4558
+intent_digest: ae0322d0bd5b68d3
 issue: 3880
 intent: intent/2026-12-05-3880-base-rebuild-guard.md
 ---
