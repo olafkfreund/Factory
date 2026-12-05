@@ -1,7 +1,5 @@
 ---
-status: approved
-approved_digest: ad7303a2fe711e74
-intent_digest: ae0322d0bd5b68d3
+status: draft
 issue: 3880
 intent: intent/2026-12-05-3880-base-rebuild-guard.md
 ---
@@ -76,8 +74,8 @@ step (`.github/workflows/base-image.yml:98-99`) exits with
 it sees `RUN apk add`. Left alone, the workflow would push the new base
 and then fail without opening a pin PR.
 
-So the rewrite step deletes that one line before its check: one `re.subn`
-on the exact line, anchored at line start, placed between the
+So the rewrite step deletes that one line before its check: one `re.sub`
+on the exact line as it is today, versions included, placed between the
 `content.replace(...)` that ends on line 97 and the check on line 98. The
 pin PR then carries the new digest and the removal together, and its CI
 proves the image passes without the line. The substitution matches
@@ -89,16 +87,19 @@ PFactory needs no such change: its main `Dockerfile` has no `apk` command.
 
 One test in `tests/test_security_refresh.py`,
 `test_the_application_dockerfile_does_not_touch_the_package_index`. It
-reads the root `Dockerfile`, drops comment lines, and asserts there is no
-match for `\bapk\s+(add|upgrade|del)\b` and no line matching
-`^\s*FROM\s+cgr\.dev/` (ignoring case).
+reads the root `Dockerfile`, drops comment lines, joins lines that end in
+a backslash, and asserts there is no `apk add`, `apk upgrade` or
+`apk del`, and no `FROM` whose image is on `cgr.dev`, with or without
+`--platform=` style flags before the image (ignoring case). The test
+first proves its pattern on each of those forms, including an `apk add`
+split across lines.
 
 That file is the fit: it already holds text-only Dockerfile policy tests,
 it runs in a required job (`backend (ruff + pytest)`:
 `pytest tests/ -m "not slow"`, `ci.yml:87` in TFactory, `ci.yml:105` in
-PFactory), and it needs no Docker daemon. TFactory's copy already has the
-comment pattern `_COMMENT`; PFactory's does not, so the PFactory test
-defines the same pattern locally. Comments must be dropped: PFactory's
+PFactory), and it needs no Docker daemon. The test is the same text in
+both repos and brings its own comment handling. Comments must be
+dropped: PFactory's
 `Dockerfile` mentions `cgr.dev/chainguard/python` and `apk` in comments
 (lines 17, 67, 69, 236, 279).
 
@@ -146,9 +147,13 @@ from `dev` and turns green. Agents merge nothing.
 - **New Trivy findings on the rebuilt base.** They show on the pin PR,
   not on P1 or T1. The answer is another floor in `docker/base.Dockerfile`.
 - **T2 is red until the pin lands.** Stated in its description.
-- **D4 pattern misses** because line 87 was edited meanwhile: the
-  workflow fails with the existing message, no pin PR opens, nothing
-  reaches `dev`.
+- **D4 pattern misses** because line 87 was edited meanwhile, for
+  example to a higher floor: intended. The workflow fails with the
+  existing message, no pin PR opens, nothing reaches `dev`, and the base
+  gets the new floor first.
+- **A Dependabot bump is armed again before P1 or T1 merges.** The
+  current workflow arms on every `synchronize`. Both PRs are checked
+  again after the merges.
 - **Other teams in this wave edit the same files.** `Dockerfile` and
   `ci.yml` are not touched by P1 or T1; `tests/test_security_refresh.py`
   gets one appended test.
