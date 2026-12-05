@@ -1,7 +1,5 @@
 ---
-status: approved
-approved_digest: e1e7cd5c26c44ba8
-intent_digest: a810f11da4467e1f
+status: draft
 issue: 3866
 intent: intent/2026-12-05-3866-org-context-pack.md
 ---
@@ -62,7 +60,9 @@ A candidate is used only when all of these hold; otherwise it is skipped
 silently, as if missing:
 
 1. Its repo-relative path matches `[A-Za-z0-9._/ -]+`, so a file name cannot
-   forge markup in the section.
+   forge markup in the section, and `factory_common.secrets.contains_secret()`
+   is false for it, so a secret-shaped file name never reaches a tag, a title
+   row or a marker.
 2. `(repo_dir / rel).resolve()` is inside `repo_dir.resolve()`. A symlink that
    stays inside the checkout is allowed (`AGENTS.md -> CLAUDE.md` is common);
    one that leaves it is refused.
@@ -142,7 +142,11 @@ outside this text.
 
 `branch_rules` is whatever dict the caller already holds (AIFactory builds one
 from branch protection and required checks in its PR endgame). The builder
-does not interpret it; it renders it as sorted JSON. The supported shape is
+does not interpret it; it renders it as sorted JSON. Every string in it (keys
+and values, at any depth of dicts, lists and tuples) is passed through
+`redact()` before JSON encoding, because encoding turns a tab or newline
+inside a credential pattern into an escape sequence the redactor no longer
+matches; the encoded text is redacted once more before the cut. The supported shape is
 JSON-like data as decoded from an API response: a `dict` with string keys at
 every level. Other values are rendered with `str()`. A dict whose keys cannot
 be sorted makes `json.dumps` raise `TypeError`; that is the caller's own input
@@ -220,8 +224,10 @@ protection and adding one is out of scope.
   issue-template and ADR count limits; ADR titles kept when the total limit
   dropped the bodies; a symlink leaving the checkout refused, for a file and
   for a listed directory, and one staying inside accepted; a `.git` path
-  refused; a forged closing tag escaped; a secret-shaped string redacted,
-  including one that crosses a cut; the digest equal to the SHA-256 of the
+  refused; a refused directory never listed (a spy on the listing call); a
+  secret-shaped file name skipped; a forged closing tag escaped; a
+  secret-shaped string redacted, including one that crosses a cut and one in
+  a branch-rules value with a tab inside the pattern; the digest equal to the SHA-256 of the
   text, stable across two builds and changed by a file edit and by a
   `branch_rules` edit; an empty repository returning `None`; branch rules
   alone returning a section.
@@ -229,6 +235,7 @@ protection and adding one is out of scope.
   stays green, including the vendor drift test.
 - `ruff check`, `ruff format --check` and `mypy --strict` pass on the new
   module and test.
-- The red evidence for the heavy step is an assertion failure of the
-  symlink-escape test against a reader without the path check, not an import
-  error.
+- The red evidence for the heavy step is an assertion failure, not an import
+  error: the symlink-escape tests against a reader without the file path
+  check, and the directory spy test against a reader without only the
+  directory check.
