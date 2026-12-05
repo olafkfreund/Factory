@@ -408,6 +408,12 @@
   overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap;
 }
+.f-project-switcher__role {
+  color: var(--f-text-muted); font-size: var(--f-text-caption);
+  line-height: var(--f-leading-caption); text-transform: capitalize;
+  border: 1px solid currentColor; border-radius: 999px; padding: 0 6px;
+  margin-left: auto; white-space: nowrap;
+}
 .f-project-switcher__check {
   color: var(--f-accent); font-family: var(--f-font-mono);
   font-size: var(--f-text-caption); line-height: var(--f-leading-caption);
