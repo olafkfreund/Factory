@@ -3,18 +3,13 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-_SHARED = Path(__file__).resolve().parents[1] / "shared" / "factory-github"
-if str(_SHARED) not in sys.path:
-    sys.path.insert(0, str(_SHARED))
-
 httpx = pytest.importorskip("httpx")
 
+# tests/conftest.py puts shared/factory-github on sys.path.
 from providers.azure_devops_provider import AzureDevOpsProvider  # noqa: E402
 from providers.github_provider import GitHubProvider  # noqa: E402
 from providers.gitlab_provider import GitLabProvider  # noqa: E402
