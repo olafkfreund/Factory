@@ -96,6 +96,7 @@ undocumented here and optional in the schema.
 | `correlation_key` | string or null | dispatcher or import | both | RFC-0001 join to `work_items`; see section 1 |
 | `issue_ref` | string or null | human or import | both | The GitHub issue this card mirrors, `<owner>/<repo>#<number>` |
 | `repository_id` | integer or null | human | both | Which of the tenant's repositories this card targets |
+| `project_id` | string or null | CFactory | never (org admins: PATCH route extension) | The AIFactory project the card belongs to (CFactory#575); set from the target repository |
 | `issue_state` | string or null | GitHub mirror | never | The mirrored issue state (`open`/`closed`) — **not** a card `status` |
 | `labels` | string[] | GitHub mirror | never | Labels mirrored from the issue |
 | `github_sync_error` | string or null | sync | never | Why the last GitHub sync failed, or null |
