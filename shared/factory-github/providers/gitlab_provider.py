@@ -446,7 +446,7 @@ class GitLabProvider(FanoutCommentsMixin):
                 f"/api/v4/projects/{self._project_id}/issues/{iid}",
                 json={"state_event": "reopen"},
             )
-            return resp.status_code == 200
+            return bool(resp.status_code == httpx.codes.OK)
 
     async def add_comment(self, issue_or_pr_number: IssueRef, body: str) -> int:
         """Add a general comment to an issue or merge request."""

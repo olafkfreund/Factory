@@ -57,11 +57,9 @@ def _gitlab(transport: Any) -> GitLabProvider:
 
     def client() -> Any:
         real = original()
-        return httpx.AsyncClient(
-            base_url=real.base_url, headers=real.headers, transport=transport
-        )
+        return httpx.AsyncClient(base_url=real.base_url, headers=real.headers, transport=transport)
 
-    provider._client = client  # type: ignore[method-assign]
+    provider._client = client
     return provider
 
 
@@ -69,7 +67,7 @@ def _gitlab(transport: Any) -> GitLabProvider:
 @pytest.mark.parametrize(("fail", "expected"), [(False, True), (True, False)])
 async def test_gh_reopens_with_the_cli(fail: bool, expected: bool) -> None:
     gh = _FakeGh(fail=fail)
-    provider = GitHubProvider(_repo="acme/widgets", _gh_client=gh)  # type: ignore[arg-type]
+    provider = GitHubProvider(_repo="acme/widgets", _gh_client=gh)
     assert await provider.reopen_issue(7) is expected
     assert gh.calls == [["issue", "reopen", "7"]]
 
@@ -97,9 +95,7 @@ async def test_http_github_answers_false_on_errors(answer: Any) -> None:
 async def test_gitlab_puts_state_event_reopen(status: int, expected: bool) -> None:
     seen, transport = _recorder(httpx.Response(status, json={}))
     assert await _gitlab(transport).reopen_issue(7) is expected
-    assert seen == [
-        ("PUT", "/api/v4/projects/acme%2Fwidgets/issues/7", {"state_event": "reopen"})
-    ]
+    assert seen == [("PUT", "/api/v4/projects/acme%2Fwidgets/issues/7", {"state_event": "reopen"})]
 
 
 @pytest.mark.asyncio
@@ -115,7 +111,7 @@ async def test_a_bad_key_raises_before_any_call() -> None:
     seen_http, http_transport = _recorder(httpx.Response(200, json={}))
     seen_gl, gl_transport = _recorder(httpx.Response(200, json={}))
     providers: list[Any] = [
-        GitHubProvider(_repo="acme/widgets", _gh_client=gh),  # type: ignore[arg-type]
+        GitHubProvider(_repo="acme/widgets", _gh_client=gh),
         HttpGitHubProvider(_repo="acme/widgets", _token=_TOKEN, _transport=http_transport),
         _gitlab(gl_transport),
     ]
@@ -138,7 +134,7 @@ async def test_azure_devops_and_jira_say_unsupported() -> None:
 
 def test_every_work_item_provider_still_conforms() -> None:
     providers: list[Any] = [
-        GitHubProvider(_repo="acme/widgets", _gh_client=_FakeGh()),  # type: ignore[arg-type]
+        GitHubProvider(_repo="acme/widgets", _gh_client=_FakeGh()),
         HttpGitHubProvider(_repo="acme/widgets", _token=_TOKEN),
         GitLabProvider(_repo="acme/widgets", _token=_TOKEN),
         AzureDevOpsProvider(_repo="widgets", _pat=_TOKEN, _organization="acme", _project="p"),

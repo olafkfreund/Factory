@@ -366,10 +366,13 @@ class GitHubProvider:
     async def reopen_issue(self, number: IssueRef) -> bool:
         """Reopen an issue."""
         n = as_issue_int(number, "GitHub")  # a bad key is a caller error, not "False"
+        gh = self._gh_client
+        if gh is None:
+            return False
         try:
-            await self._gh_client.run(["issue", "reopen", str(n)])
+            await gh.run(["issue", "reopen", str(n)])
             return True
-        except Exception:
+        except Exception:  # noqa: BLE001 - same "did it reopen" contract as close_issue
             return False
 
     async def add_comment(
