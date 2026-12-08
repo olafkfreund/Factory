@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 3c0c9199a72831fb
+intent_digest: 8cbe88b19524b01d
 issue: 4011
 intent: intent/2026-12-08-4011-pr-review-merge.md
 ---
