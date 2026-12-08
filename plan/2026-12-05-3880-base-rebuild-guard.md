@@ -395,6 +395,7 @@ The Evidence section has the designer's Docker measurements.
 - Evidence and Review triage are inside the approved digest (only this section is excluded), so the plan was re-approved after they were filled.
 - 2026-12-08, owner decision ("mirror TFactory"): PFactory#1164 added `RUN apk add 'openssl-4.0-libcrypto>=4.0.4-r0' 'openssl-4.0-libssl>=4.0.4-r0'` to PFactory's root Dockerfile after P1 was written, so P1's guard test went red after `dev` was merged in (a73ce4c6). Deleting the line in P1 would drop the OpenSSL floor from releases built before the new base is pinned. As in TFactory (steps 6-7): PFactory's `base-image.yml` pin step now deletes that exact line (3be5543e), and the guard test moved from P1 to draft PFactory#1172, which merges after the pin PR. Post-merge for PFactory therefore matches TFactory's 2-4: merge P1, check the pin PR deletes the line, merge it, then update, ready and merge #1172. The merge of `dev` into P1 conflicted only in a base.Dockerfile comment; a local base build after it exited 0 (Python 3.14.10, openssl-4.0 4.0.4-r0).
 - 2026-12-08: TFactory post-merge 1-4 done by the coordinator: T1 (#1753), pin PR #1757 (deletes `Dockerfile:87`), T2 (#1754) merged; TFactory#1695 and PFactory#1151 still open and not armed.
+- 2026-12-08: PFactory post-merge done by the coordinator: P1 (#1167), pin PR #1173 (deletes the OpenSSL apk line), guard test #1172 merged; the base-image runs on `dev` are green in both repos. TFactory#1695, PFactory#1151 (and AIFactory#2232, same Chainguard bump) stay open until Factory#4000.
 
 ## Evidence
 
