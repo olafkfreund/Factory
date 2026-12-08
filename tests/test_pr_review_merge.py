@@ -300,20 +300,19 @@ def test_verdict_refusals(
             comment(HEAD, created="2026-12-08T11:59:00Z"),
         ]
     }
-    match mode:
-        case "missing":
-            gh.json(view("comments"), {"comments": [comment(HEAD, author="someone-else")]})
-            reason = "no review verdict"
-        case "not-ready":
-            gh.json(view("comments"), rejected)
-            reason = "NOT READY"
-        case "posted-during-ci":
-            gh.json(view("comments"), initial, rejected)
-            set_pending_then_pass(gh)
-            reason = "NOT READY"
-        case _:
-            gh.json(view("comments"), initial, {"comments": [comment(HEAD, id="new")]})
-            reason = "verdict changed"
+    if mode == "missing":
+        gh.json(view("comments"), {"comments": [comment(HEAD, author="someone-else")]})
+        reason = "no review verdict"
+    elif mode == "not-ready":
+        gh.json(view("comments"), rejected)
+        reason = "NOT READY"
+    elif mode == "posted-during-ci":
+        gh.json(view("comments"), initial, rejected)
+        set_pending_then_pass(gh)
+        reason = "NOT READY"
+    else:
+        gh.json(view("comments"), initial, {"comments": [comment(HEAD, id="new")]})
+        reason = "verdict changed"
     assert prm.main(merge_args(gh)) == 1
     assert_refused(gh, capsys, reason)
     if mode == "posted-during-ci":
