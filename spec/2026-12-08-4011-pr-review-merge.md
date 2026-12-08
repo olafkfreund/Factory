@@ -1,7 +1,5 @@
 ---
-status: approved
-approved_digest: 3c0c9199a72831fb
-intent_digest: 8cbe88b19524b01d
+status: draft
 issue: 4011
 intent: intent/2026-12-08-4011-pr-review-merge.md
 ---
@@ -48,6 +46,7 @@ comment in a fixed format:
 <!-- factory-review v1 -->
 Review: READY
 Head: <40-hex SHA>
+Base: <base branch name>
 Reviewer: codex/gpt-6.2-astra
 Round: 1
 
@@ -55,7 +54,11 @@ Round: 1
 ```
 
 It refuses a head that is not 40 hex characters, or one that is not the PR's
-current head.
+current head. `Base` is the PR's base branch at the time of the verdict, so a
+retargeted PR (same head, new base) is caught at merge.
+
+Every `gh` call in all three subcommands names the repository and the PR
+number explicitly (`-R <owner/repo>`), never the clone's default.
 
 ### D3. `merge <owner/repo> <N> --clone <path>`
 
@@ -70,27 +73,36 @@ of reason and merges nothing.
    - Read the PR comments.
    - Take only `factory-review v1` comments written by the authenticated `gh`
      user (`gh api user`).
-   - The latest one is the verdict. It must say `READY`; its `Head` is the
-     reviewed SHA R.
-3. **Bring up to date.** Re-read the PR. If draft, closed, or base changed
-   since the verdict, refuse. If `BEHIND`, run `gh pr update-branch`; if
-   `DIRTY`, refuse.
+   - The latest one by `createdAt` is the verdict, judged on its fixed
+     header lines only, never on its summary text. It must say `READY`; its
+     `Head` is the reviewed SHA R.
+3. **Bring up to date.** Re-read the PR. If draft, closed, or its base is not
+   the verdict's `Base`, refuse. If `BEHIND`, run `gh pr update-branch`; if
+   `DIRTY`, refuse. Then pin H, the head the rest of the run checks and
+   merges.
 4. **Checks.**
    - Wait until the required checks (`gh pr checks <N> --required`) have all
      finished, at most `--ci-wait` (default 45 min).
    - Refuse on any failure, or if no required checks are reported.
    - This replaces today's `total > 5` guess.
-5. **Reviewed-head rule.** Let H be the current head. If H = R, go on.
-   Otherwise fetch it and go on only if all of these hold:
-   - R is an ancestor of H;
-   - `git rev-list --no-merges R..H --not origin/<base>` is empty, so only
-     base merges were added;
-   - no file changed between R and H is one of the PR's own files at R
-     (`git diff --name-only $(git merge-base origin/<base> R) R`).
+5. **Reviewed-head rule.** If H = R, go on. Otherwise fetch H, R and the
+   base, and go on only if all of these hold:
+   - R is present locally and an ancestor of H;
+   - walking H's first-parent chain back to R, every commit is a two-parent
+     merge whose second parent is on the fetched base history, and whose
+     tree equals what git produces for a clean merge of its two parents
+     (`git merge-tree --write-tree`, exit 0). A merge that resolved a
+     conflict or carries a hand edit fails this, whichever files it touches;
+   - no file changed between R and H is one of the PR's own files at R,
+     comparing paths with renames off, so both sides of a rename count.
 
-   Anything else is refused with "head changed since review: review again".
-6. **Merge.** Run `gh pr merge <N> --squash --match-head-commit H`. GitHub
-   refuses if the head moved after the checks. Release the lock.
+   Anything else, including history that cannot be checked, is refused with
+   "head changed since review: review again".
+6. **Merge.** Re-read the PR's head and the latest verdict. Refuse if the
+   head is not H, or if the verdict changed since step 2 (for example a NOT
+   READY posted while CI ran). Then run
+   `gh pr merge <N> -R <owner/repo> --squash --match-head-commit H`. GitHub
+   refuses if the head moved after this read. Release the lock.
 
 Within one repository the lock makes merges strictly one at a time. The
 merge after it then finds its branch `BEHIND` and updates it in step 3,
@@ -130,6 +142,8 @@ part of this pull request.
 
 ## Risks
 
+- **A verdict is withdrawn during the CI wait.** Step 6 re-reads the verdict
+  just before merging, so a NOT READY posted while CI runs stops the merge.
 - **Someone else posts a fake READY comment.** Only comments by the
   authenticated user count. Anyone who can comment as the owner can already
   merge.

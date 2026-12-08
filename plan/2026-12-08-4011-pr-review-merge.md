@@ -31,7 +31,16 @@ Everything needed is on this page. Factory, branch
     fixed argv and no shell, in the same way
     `scripts/check_merge_attribution.py:152-165` does (keep its
     `# noqa: S603` / `S607` comments).
-  - **Errors:** a non-zero `gh`/`git` exit raises with the command's stderr.
+  - **Every `gh pr`/`gh api` call passes `-R <owner/repo>` and the PR
+    number**, never the clone's default repository. Tests assert both in the
+    fake-gh log.
+  - **Errors:** a non-zero `gh`/`git` exit raises with the command's stderr,
+    except `gh pr checks` (below).
+  - **`gh pr checks --json name,bucket`:** exit 0 (all passed), 1 (some
+    failed) and 8 (some pending) can all print valid JSON. Parse stdout as
+    JSON whatever the exit code; if it does not parse as a list of objects
+    with `bucket`, treat it as a command error and fail closed. `stage` only
+    snapshots the result, it never requires green.
   - **Secrets:** never read, store or print a token.
 - **`stage <owner/repo> <N> --clone <path>`:**
   1. Read `isDraft,baseRefName,headRefOid,mergeStateStatus` (`gh pr view
@@ -64,6 +73,7 @@ Everything needed is on this page. Factory, branch
     <!-- factory-review v1 -->
     Review: READY            (or: NOT READY)
     Head: <sha>
+    Base: <the PR's current baseRefName>
     Reviewer: <who>
     Round: <n>
 
@@ -74,32 +84,47 @@ Everything needed is on this page. Factory, branch
   1. **Lock:** `fcntl.flock(LOCK_EX | LOCK_NB)` retried every 5 s up to
      `--lock-wait`, on `<state>/locks/<owner>__<repo>.lock`. It is held until
      exit; the kernel frees it on crash.
-  2. **Verdict:**
+  2. **Verdict** (a function, reused in step 6):
      - The authenticated login is `gh api user --jq .login`.
-     - Comments: `gh pr view --json comments`. Keep only comments by that
-       login whose body starts with `<!-- factory-review v1 -->`.
-     - The latest one is the verdict. It must say `Review: READY`; its `Head`
-       is R. No verdict, or NOT READY, means refuse.
+     - Comments: `gh pr view <N> -R <owner/repo> --json comments`
+       (`author.login`, `body`, `createdAt`). Keep only comments by that
+       login whose body starts with `<!-- factory-review v1 -->` and whose
+       header lines parse (`Review`, `Head`, `Base`, `Reviewer`, `Round`).
+       Ignore the summary text.
+     - The latest by `createdAt` is the verdict. It must say
+       `Review: READY`; its `Head` is R and its `Base` is B. No verdict, or
+       NOT READY, means refuse.
   3. **State:**
-     - Re-read the PR. Draft, not open, or base renamed: refuse.
-     - `BEHIND`: `gh pr update-branch`. `DIRTY`: refuse.
+     - Re-read the PR. Draft, not `OPEN`, or `baseRefName` != B: refuse.
+     - `BEHIND`: `gh pr update-branch`, then re-read. `DIRTY`: refuse.
+     - Pin H = the head now. Everything after checks and merges H.
   4. **Checks:**
      - Poll `gh pr checks <N> --required --json name,bucket` every 30 s
        until no `pending`, at most `--ci-wait`, then refuse on timeout.
      - Refuse on any `fail` or `cancel`, or if the list is empty or `gh`
        says no required checks.
      - `pass` and `skipping` are fine.
-  5. **Reviewed-head rule:** H is the current head. If H == R, go on.
-     Otherwise fetch it (`+pull/<N>/head:refs/review/pr-<N>` and the base)
-     and go on only if all three hold:
-     - `git merge-base --is-ancestor R H`;
-     - `git rev-list --no-merges R..H --not origin/<base>` is empty;
-     - `git diff --name-only R H` shares no path with
-       `git diff --name-only $(git merge-base origin/<base> R) R`.
+     The checks must be for H: if `gh pr view` shows a head other than H
+     after polling, refuse ("head moved during CI").
+  5. **Reviewed-head rule:** if H == R, go on. Otherwise fetch
+     (`+pull/<N>/head:refs/review/pr-<N>` and `+<base>:refs/remotes/origin/<base>`),
+     check `refs/review/pr-<N>` == H, and go on only if all hold:
+     - `git cat-file -e R^{commit}` and `git merge-base --is-ancestor R H`;
+     - walk `git rev-list --first-parent --parents R..H`: every commit has
+       exactly two parents; its second parent passes
+       `git merge-base --is-ancestor <p2> origin/<base>`; and
+       `git merge-tree --write-tree <p1> <p2>` exits 0 and prints the same
+       tree as `git rev-parse <commit>^{tree}` (git 2.38+; local is 2.54);
+     - `git diff --no-renames --name-only -z R H` shares no path with
+       `git diff --no-renames --name-only -z $(git merge-base origin/<base> R) R`.
 
-     Else refuse: "head changed since review: review again".
-  6. **Merge:** `gh pr merge <N> --squash --match-head-commit H`, print
-     `MERGED <owner/repo>#<N> <H>`.
+     Any git error counts as "cannot check". Else refuse: "head changed
+     since review: review again".
+  6. **Merge:** re-read the head and run the step-2 verdict function again.
+     Refuse if the head != H or the verdict comment is not the same one as
+     in step 2. Then
+     `gh pr merge <N> -R <owner/repo> --squash --match-head-commit H`, and
+     print `MERGED <owner/repo>#<N> <H>`.
 - **Docs:** one line in `AGENTS.md` "Workflow" (below the
   `Branch from origin/main` bullet), plus the script's `--help`. The
   second-opinion skill lives in the owner's NixOS config, so pointing it at
@@ -125,13 +150,24 @@ Everything needed is on this page. Factory, branch
      `pull/<N>/head`; let the fetch refspec be injectable or create
      `refs/pull/<N>/head` in the bare repo.
    - **Cases:**
-     - verdict format, author filter, latest wins, NOT READY refused;
+     - every `gh pr` call in the log carries `-R <owner/repo>` and `<N>`;
+     - verdict format, author filter, latest by `createdAt` wins, summary
+       text containing "Review: READY" is ignored, NOT READY refused;
+     - a retargeted PR (H == R, base != verdict `Base`) is refused;
+     - a NOT READY posted during CI polling stops the merge;
+     - a head that moves during CI polling is refused;
+     - `gh pr checks` exit 8 (pending) then 0 (pass) proceeds; exit 1 with
+       a `fail` bucket refuses; exit 1 with non-JSON output (API error)
+       refuses;
      - `verdict` rejects a bad or stale `--head`;
      - stage calls `update-branch` only when `BEHIND` and stops on `DIRTY`;
      - stage writes all five files, and the README has the data sentence;
      - merge refuses with no verdict, on a failed check, on an empty
        required list, on a CI timeout (injected clock), on a non-merge
-       commit after R, and on a base merge touching a PR file;
+       commit after R, on a base merge touching a PR file, on a base merge
+       renaming a reviewed file, on a merge commit carrying a hand edit to a
+       non-PR file (tree differs from `git merge-tree`), and when R is
+       missing locally;
      - merge accepts H == R and a clean base-only merge, and passes
        `--match-head-commit H`;
      - a second process blocks on the lock and proceeds once the first
