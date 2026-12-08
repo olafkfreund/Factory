@@ -26,6 +26,9 @@ lives in the product's own repo; work that spans the family lives here. See `REA
 
 - Branch from `origin/main` as `<type>/<issue>-<description>`; open a PR to `main`. Never
   commit to `main`.
+- Stage pull requests for review and merge them with `scripts/pr_review_merge.py`
+  (`stage`, `verdict`, `merge`; see `--help`): it merges only a READY-reviewed head, one
+  merge per repository at a time.
 - Any task tracked as an issue, or touching more than one file, goes through
   intent, then spec, then plan, each committed as `status: draft` and approved in its own
   commit (`docs(<stage>): approve <slug> (#<issue>)`) before the next is written and

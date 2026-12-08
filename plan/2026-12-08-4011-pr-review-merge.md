@@ -238,4 +238,19 @@ and the old scratchpad script keeps working.
 
 ## Deviations
 
-None yet.
+- Step 1, "no checks reported": GitHub creates a new head's check runs a few seconds
+  after `gh pr update-branch`. In that window `gh pr checks` exits 1 with "no [required]
+  checks reported", which the plan's "refuse if the list is empty" would turn into a
+  refusal of nearly every branch that was behind. `merge` now treats it as pending for
+  180 s (`NO_CHECKS_GRACE_SECONDS`), then refuses "no required checks"; `stage`
+  snapshots an empty list. Tests: `test_no_checks_yet_then_pass`,
+  `test_no_checks_past_grace_is_refused`, `test_stage_snapshot_without_checks`.
+- Step 1: the lock file name is lowercased (`owner__repo`), because GitHub repository
+  names are case-insensitive and two spellings must share one lock.
+
+### Evidence
+
+- 1 (Codex gpt-6.2-sol, standard; manager reran): `pytest -q tests/test_pr_review_merge.py`
+  42 passed; `ruff check` and `ruff format --check` clean; `mypy --strict` on both files
+  no issues; `git diff --check` clean.
+- 2 (manager): AGENTS.md Workflow bullet added; `git diff --check` clean.
