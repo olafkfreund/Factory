@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 1e1d935356cb4c8c
+spec_digest: 931a15a71493ef7b
 issue: 4011
 spec: spec/2026-12-08-4011-pr-review-merge.md
 coders:
