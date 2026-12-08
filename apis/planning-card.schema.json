@@ -69,6 +69,13 @@
         "repository_id": {
           "$ref": "#/$defs/repository_id"
         },
+        "project_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The AIFactory project this card belongs to (CFactory#575): backfilled from the card's repository, set on create from the target repository, changed only by an org admin. Read-only on the wire as far as this contract goes: absent from `card_create`, and absent from `card_patch` because the model the conformance check compares (`CardUpdate`) does not carry it; the PATCH route accepts it from org admins as a route-level extension. Not in `required`: the service always serialises it (null when unset) but a document being validated may omit it."
+        },
         "issue_state": {
           "type": [
             "string",
