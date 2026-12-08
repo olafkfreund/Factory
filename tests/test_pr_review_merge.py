@@ -559,6 +559,8 @@ def test_stage_stops_before_fetch(
         "rename",
         "hand-edit",
         "second-parent",
+        "side-branch",
+        "walk-not-to-reviewed",
         "missing",
         "fetch-race",
     ],
@@ -570,6 +572,18 @@ def test_reviewed_head_rule(
     reviewed = history.reviewed
     if change == "non-merge":
         commit(clone, "extra.txt", "new PR commit\n")
+    elif change == "side-branch":
+        # Clean merge of a branch that is not the base: only the second-parent check refuses.
+        git(clone, "checkout", "-b", "side", history.base)
+        commit(clone, "side.txt", "unreviewed side work\n")
+        git(clone, "checkout", "pr")
+        git(clone, "merge", "--no-ff", "--no-edit", "side")
+    elif change == "walk-not-to-reviewed":
+        # Base merges the PR; that merge, whose first parent is the fork point, becomes
+        # the head. Only the "walk ends at R" check refuses.
+        git(clone, "checkout", "main")
+        git(clone, "merge", "--no-ff", "--no-edit", "pr")
+        git(clone, "push", "origin", "main")
     else:
         history.advance_base(change)
         if change == "second-parent":

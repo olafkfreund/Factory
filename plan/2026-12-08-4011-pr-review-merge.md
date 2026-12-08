@@ -251,6 +251,8 @@ and the old scratchpad script keeps working.
 ### Evidence
 
 - 1 (Codex gpt-6.2-sol, standard; manager reran): `pytest -q tests/test_pr_review_merge.py`
-  42 passed; `ruff check` and `ruff format --check` clean; `mypy --strict` on both files
+  44 passed (two reviewed-head cases added after diff review round 1: a clean merge of a
+  non-base side branch, and a first-parent walk that does not end at R; each fails when
+  its check is disabled); `ruff check` and `ruff format --check` clean; `mypy --strict` on both files
   no issues; `git diff --check` clean.
 - 2 (manager): AGENTS.md Workflow bullet added; `git diff --check` clean.
