@@ -81,14 +81,14 @@ steps whoever runs them.
 
 ## Open questions
 
-1. **Where the READY verdict is recorded so the tool can check it.** Options:
-   - a PR comment in a fixed format;
-   - a local file in the staged folder;
-   - a GitHub review or status.
+None. Owner answers (2026-12-08, "use your recommendations"):
 
-   A PR comment is visible to the owner and survives sessions; the spec will
-   propose one.
-2. **When an update is allowed after review.** Should a branch that falls
-   behind after a READY review be updated and merged without a new review when
-   the update is a clean base merge, or should it always go back to review?
-   Today's script updates without asking.
+1. **The READY verdict is a PR comment in a fixed format.** It names the
+   reviewed head SHA, so the owner can see it and it survives sessions.
+2. **A branch that falls behind after a READY review may merge without a new
+   review only when:**
+   - the update is a clean merge of the base;
+   - it changes none of the PR's own files;
+   - checks are green again on the new head.
+
+   Anything else goes back to review.
