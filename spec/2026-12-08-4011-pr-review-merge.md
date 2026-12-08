@@ -37,7 +37,7 @@ It prepares one pull request for an offline reviewer.
 
 5. Print the folder path and the head SHA under review.
 
-### D2. `verdict <owner/repo> <N> --status READY|NOT-READY --head <sha> --reviewer <who> --round <n> [--summary-file <f>]`
+### D2. `verdict <owner/repo> <N> --status READY|NOT-READY --head <sha> --reviewer <who> --base <branch> --round <n> [--summary-file <f>]`
 
 The manager runs this after reading a reviewer's result. It posts one PR
 comment in a fixed format:
@@ -54,11 +54,13 @@ Round: 1
 ```
 
 It refuses a head that is not 40 hex characters, or one that is not the PR's
-current head. `Base` is the PR's base branch at the time of the verdict, so a
-retargeted PR (same head, new base) is caught at merge.
+current head. `--base` is the base the reviewer was staged against (`stage`
+prints it with the head); it refuses one that is not the PR's current base.
+A PR retargeted after staging or after the verdict is then caught.
 
-Every `gh` call in all three subcommands names the repository and the PR
+Every `gh pr` call in all three subcommands names the repository and the PR
 number explicitly (`-R <owner/repo>`), never the clone's default.
+(`gh api user`, which takes neither, is the one other `gh` call.)
 
 ### D3. `merge <owner/repo> <N> --clone <path>`
 
@@ -88,7 +90,7 @@ of reason and merges nothing.
 5. **Reviewed-head rule.** If H = R, go on. Otherwise fetch H, R and the
    base, and go on only if all of these hold:
    - R is present locally and an ancestor of H;
-   - walking H's first-parent chain back to R, every commit is a two-parent
+   - H's first-parent chain reaches R exactly, and on the way every commit is a two-parent
      merge whose second parent is on the fetched base history, and whose
      tree equals what git produces for a clean merge of its two parents
      (`git merge-tree --write-tree`, exit 0). A merge that resolved a
@@ -99,7 +101,8 @@ of reason and merges nothing.
    Anything else, including history that cannot be checked, is refused with
    "head changed since review: review again".
 6. **Merge.** Re-read the PR's head and the latest verdict. Refuse if the
-   head is not H, or if the verdict changed since step 2 (for example a NOT
+   head is not H, the base is not the verdict's `Base`, or the verdict
+   changed since step 2 (for example a NOT
    READY posted while CI ran). Then run
    `gh pr merge <N> -R <owner/repo> --squash --match-head-commit H`. GitHub
    refuses if the head moved after this read. Release the lock.
