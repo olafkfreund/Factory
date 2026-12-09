@@ -63,10 +63,14 @@ step in this session: it is sequential and small, so no handoff.
    its two refusals in `merge()` with the helper call.
    Tests, written first and run red before the code change:
    - `test_blocked_names_non_required_checks`: the state stays `BLOCKED`
-     and the full check list holds `CodeQL` failing, `CI` passing and
-     `docs` skipping. Expect exit non-zero, a refusal containing
-     `checks not passing: CodeQL`, `gh.actions("merge") == []`, and
-     sleeps that add up to 60.
+     and the full check list is, in this order: `zizmor` failing,
+     `CodeQL` pending, `zizmor` failing again, `CI` passing and `docs`
+     skipping. Expect exit non-zero, the complete refusal line
+     `merge blocked by a base branch rule; checks not passing: CodeQL, zizmor`
+     (sorted, deduplicated, passing and skipping left out),
+     `gh.actions("merge") == []`, `clock.sleeps == [10] * 6`, and seven
+     calls to `view(HEAD_BASE_STATE)` (the first read, five re-reads and
+     the read at the deadline).
    - `test_blocked_without_failing_check`: `BLOCKED` with every check
      passing. Expect the "no failing check reported" refusal and no
      merge call.
@@ -75,12 +79,19 @@ step in this session: it is sequential and small, so no handoff.
    - `test_head_moves_while_blocked`: `BLOCKED`, then a different head.
      Expect "head moved during CI" and no merge call.
    Fixture edits to existing tests, with no assertion changed: add
-   `HEAD_BASE_STATE = "headRefOid,baseRefName,mergeStateStatus"`; in
-   `configure_merge()` (line 177) register `view(HEAD_BASE_STATE)` with
-   `info(current)` (its default `mergeStateStatus` is `CLEAN`); in the
-   head/base race test (lines 339-354) move the race responses from
-   `view(HEAD_BASE)` to `view(HEAD_BASE_STATE)`, wherever they feed the
-   after-CI read.
+   `HEAD_BASE_STATE = "headRefOid,baseRefName,mergeStateStatus"`. In
+   `configure_merge()` (line 177) keep the `view(HEAD_BASE)` registration
+   (the `final` read still uses it) and also register
+   `view(HEAD_BASE_STATE)` with `info(current)` (its default
+   `mergeStateStatus` is `CLEAN`). In `test_head_or_base_race`
+   (lines 339-354): for `head` and `base`, register the changed response
+   on `view(HEAD_BASE_STATE)` instead of `view(HEAD_BASE)`; for `final`,
+   register `view(HEAD_BASE)` with `info(OTHER)` as its only response,
+   because the `final` read is now the first `HEAD_BASE` call. FakeGH
+   repeats the last response of a list, so one `BLOCKED` response covers
+   every re-read.
+   Collect check names with the existing `field(check, "name")`, so a
+   malformed checks payload gets a controlled refusal.
    → verify by:
    ```bash
    pytest -q tests/test_pr_review_merge.py
@@ -95,6 +106,8 @@ step in this session: it is sequential and small, so no handoff.
      tests, or teardown fails.
    - `checks(required=False)` uses `--json name,bucket,state`. Reuse it as
      it is; do not add a new argv shape.
+   - `mypy --strict` must run where pytest is importable (the devshell or
+     CI); outside it, mypy reports a missing `pytest` import.
    - The ruff/mypy ratchet on `scripts,tests` blocks every new error.
    - Write the `- 1:` Evidence line in the commit that finishes the step.
    - After the code change, run `graphify update .`; it is AST-only and
@@ -129,3 +142,8 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 3 findings
+- codex-plan r1 F1 [blocker] O1 test with one failing name and a substring match would pass an implementation that lists only the first failure or passing checks => fixed (plan step 1: two failing names, a duplicate, full refusal line)
+- codex-plan r1 F2 the final race fixture must stay on HEAD_BASE with info(OTHER) as its only response, since the final read becomes the first HEAD_BASE call => fixed (plan step 1 fixture edits)
+- codex-plan r1 F3 a 60-second sleep total does not prove the 10-second cadence => fixed (plan step 1: clock.sleeps == [10] * 6 and seven state reads)
