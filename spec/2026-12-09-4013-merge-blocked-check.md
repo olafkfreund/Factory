@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: a47a442d73df73e1
+intent_digest: 40bc83819a0b4547
 issue: 4013
 intent: intent/2026-12-09-4013-merge-blocked-check.md
 ---
