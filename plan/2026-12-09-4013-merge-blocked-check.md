@@ -150,6 +150,12 @@ check ignores only this section.
 - O1: `pytest -q tests/test_pr_review_merge.py -k blocked` → test_blocked_names_non_required_checks, test_blocked_without_failing_check, test_blocked_then_clean_merges, test_head_moves_while_blocked pass
 - O2: `pytest -q tests/` → 1709 passed, 1 skipped; existing test assertions unchanged (only gh fixture registrations moved)
 - graphify: `graphify update .` ran; the rebuilt graphify-out/ is left uncommitted because it is outside this plan's `files:`
+- 1: after diff review r1 F1, `pytest -q tests/test_pr_review_merge.py` → 49 passed (new test_blocked_wait_stops_at_grace_with_slow_reads: sleeps [10, 10, 10, 10, 10, 4] with 1 s reads); ruff and `mypy --strict` clean
+
+### Review triage
+
+- codex-diff r1: 1 finding
+- codex-diff r1 F1 with slow GitHub reads the last 10 s sleep overran the 60 s grace (reads at 56 s then 67 s) => fixed (sleep capped at the remaining grace; slow-read test added)
 
 ## Evidence
 
@@ -159,9 +165,3 @@ check ignores only this section.
 - codex-plan r1 F1 [blocker] O1 test with one failing name and a substring match would pass an implementation that lists only the first failure or passing checks => fixed (plan step 1: two failing names, a duplicate, full refusal line)
 - codex-plan r1 F2 the final race fixture must stay on HEAD_BASE with info(OTHER) as its only response, since the final read becomes the first HEAD_BASE call => fixed (plan step 1 fixture edits)
 - codex-plan r1 F3 a 60-second sleep total does not prove the 10-second cadence => fixed (plan step 1: clock.sleeps == [10] * 6 and seven state reads)
-- 1: after diff review r1 F1, `pytest -q tests/test_pr_review_merge.py` → 49 passed (new test_blocked_wait_stops_at_grace_with_slow_reads: sleeps [10, 10, 10, 10, 10, 4] with 1 s reads); ruff and `mypy --strict` clean
-
-### Review triage
-
-- codex-diff r1: 1 finding
-- codex-diff r1 F1 with slow GitHub reads the last 10 s sleep overran the 60 s grace (reads at 56 s then 67 s) => fixed (sleep capped at the remaining grace; slow-read test added)
