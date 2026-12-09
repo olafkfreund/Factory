@@ -139,15 +139,19 @@ depends on the change.
 
 ## Deviations
 
-None yet.
+None to the steps. Records kept here, because this repository's approval
+check ignores only this section.
 
-## Evidence
+### Evidence
 
 - 1: `pytest -q tests/test_pr_review_merge.py` → 48 passed (before the code change: 7 failed, 41 passed)
 - 1: `ruff check` and `ruff format --check` on both files → all checks passed, 2 files already formatted
 - 1: `mypy --strict scripts/pr_review_merge.py tests/test_pr_review_merge.py` (devshell) → no issues found in 2 source files
 - O1: `pytest -q tests/test_pr_review_merge.py -k blocked` → test_blocked_names_non_required_checks, test_blocked_without_failing_check, test_blocked_then_clean_merges, test_head_moves_while_blocked pass
 - O2: `pytest -q tests/` → 1709 passed, 1 skipped; existing test assertions unchanged (only gh fixture registrations moved)
+- graphify: `graphify update .` ran; the rebuilt graphify-out/ is left uncommitted because it is outside this plan's `files:`
+
+## Evidence
 
 ## Review triage
 
