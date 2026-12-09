@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 0cac1686af9e8bac
+spec_digest: a47a442d73df73e1
 issue: 4013
 spec: spec/2026-12-09-4013-merge-blocked-check.md
 tiers:
