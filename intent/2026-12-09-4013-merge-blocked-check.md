@@ -43,8 +43,6 @@ is a wasted merge attempt and an error message that does not name the cause.
 
 ## Open questions
 
-- GitHub can report `BLOCKED` for a short time after the checks finish,
-  while it recomputes the merge state. Should the tool wait briefly
-  (proposed: re-read for up to about a minute) before refusing, or refuse
-  at once? Proposed: wait briefly, so a stale state does not cause a false
-  refusal.
+None. Decided by the owner on 2026-12-09: GitHub can report `BLOCKED` for a
+short time after the checks finish, so the tool re-reads the merge state
+for up to about a minute before it refuses.
