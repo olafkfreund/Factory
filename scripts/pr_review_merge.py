@@ -348,9 +348,10 @@ def wait_unblocked(pr: PullRequest, current: str, base: str) -> None:
             raise RefusalError("PR base changed during CI")
         if field(info, "mergeStateStatus") != "BLOCKED":
             return
-        if monotonic() - start >= BLOCKED_GRACE_SECONDS:
+        remaining = start + BLOCKED_GRACE_SECONDS - monotonic()
+        if remaining <= 0:
             break
-        sleep(10)
+        sleep(min(10, remaining))
     names = sorted(
         {
             field(check, "name")

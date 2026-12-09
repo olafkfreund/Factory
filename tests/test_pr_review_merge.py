@@ -382,6 +382,24 @@ def test_blocked_names_non_required_checks(
     assert gh.actions("view").count(view(HEAD_BASE_STATE)) == 7
 
 
+def test_blocked_wait_stops_at_grace_with_slow_reads(
+    gh: FakeGH, clock: Clock, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    configure_merge(gh)
+    gh.json(view(HEAD_BASE_STATE), blocked())
+    gh.json(checks(required=False), [{"name": "CodeQL", "bucket": "fail", "state": "FAILURE"}])
+    slow_view = prm.PullRequest.view
+
+    def view_taking_a_second(pr: prm.PullRequest, fields: str) -> dict[str, object]:
+        clock.now += 1
+        return slow_view(pr, fields)
+
+    monkeypatch.setattr(prm.PullRequest, "view", view_taking_a_second)
+    assert prm.main(merge_args(gh)) == 1
+    assert_refused(gh, capsys, "checks not passing: CodeQL")
+    assert clock.sleeps == [10, 10, 10, 10, 10, 4]
+
+
 @pytest.mark.usefixtures("clock")  # the 60-second grace runs on the fake clock
 def test_blocked_without_failing_check(gh: FakeGH, capsys: pytest.CaptureFixture[str]) -> None:
     configure_merge(gh)
