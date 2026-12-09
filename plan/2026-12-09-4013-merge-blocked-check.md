@@ -156,6 +156,8 @@ check ignores only this section.
 
 - codex-diff r1: 1 finding
 - codex-diff r1 F1 with slow GitHub reads the last 10 s sleep overran the 60 s grace (reads at 56 s then 67 s) => fixed (sleep capped at the remaining grace; slow-read test added)
+- codex-diff r2: 1 finding
+- codex-diff r2 F1 O2 pytest run not reproduced: the reviewer's sandbox had no usable temp dir; no code defect found => rejected: manager ran it (49 passed, 1709 in tests/) and CI runs it on the PR head
 
 ## Evidence
 
