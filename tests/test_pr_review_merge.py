@@ -22,6 +22,7 @@ OTHER = "b" * 40
 STAGE_FIELDS = "isDraft,baseRefName,headRefOid,mergeStateStatus"
 MERGE_FIELDS = f"{STAGE_FIELDS},state"
 HEAD_BASE = "headRefOid,baseRefName"
+HEAD_BASE_STATE = f"{HEAD_BASE},mergeStateStatus"
 METADATA = "title,body,author,baseRefName,headRefOid,files"
 
 FAKE_GH = """\
@@ -178,6 +179,7 @@ def configure_merge(gh: FakeGH, reviewed: str = HEAD, current: str = HEAD) -> No
     gh.json(view("comments"), {"comments": [comment(reviewed)]})
     gh.json(view(MERGE_FIELDS), info(current))
     gh.json(view(HEAD_BASE), info(current))
+    gh.json(view(HEAD_BASE_STATE), info(current))
     gh.json(checks(), [{"name": "CI", "bucket": "pass"}, {"name": "docs", "bucket": "skipping"}])
     gh.respond(call("merge", "--squash", "--match-head-commit", current), (0, "merged\n", ""))
 
@@ -344,12 +346,67 @@ def test_head_or_base_race(
     if mode == "retargeted":
         gh.json(view(MERGE_FIELDS), info(HEAD, "other"))
     elif mode == "final":
-        gh.json(view(HEAD_BASE), info(HEAD), info(OTHER))
+        gh.json(view(HEAD_BASE), info(OTHER))
     else:
-        gh.json(view(HEAD_BASE), info(OTHER) if mode == "head" else info(HEAD, "other"))
+        gh.json(view(HEAD_BASE_STATE), info(OTHER) if mode == "head" else info(HEAD, "other"))
     assert prm.main(merge_args(gh)) == 1
     assert_refused(gh, capsys, reason)
     assert clock.sleeps == ([] if mode == "retargeted" else [30])
+
+
+def blocked(head: str = HEAD) -> dict[str, object]:
+    return info(head, mergeStateStatus="BLOCKED")
+
+
+def test_blocked_names_non_required_checks(
+    gh: FakeGH, clock: Clock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configure_merge(gh)
+    gh.json(view(HEAD_BASE_STATE), blocked())
+    gh.json(
+        checks(required=False),
+        [
+            {"name": "zizmor", "bucket": "fail", "state": "FAILURE"},
+            {"name": "CodeQL", "bucket": "pending", "state": "PENDING"},
+            {"name": "zizmor", "bucket": "fail", "state": "FAILURE"},
+            {"name": "CI", "bucket": "pass", "state": "SUCCESS"},
+            {"name": "docs", "bucket": "skipping", "state": "SKIPPED"},
+        ],
+    )
+    assert prm.main(merge_args(gh)) == 1
+    assert capsys.readouterr().err.splitlines() == [
+        "refused: merge blocked by a base branch rule; checks not passing: CodeQL, zizmor"
+    ]
+    assert gh.actions("merge") == []
+    assert clock.sleeps == [10] * 6
+    assert gh.actions("view").count(view(HEAD_BASE_STATE)) == 7
+
+
+@pytest.mark.usefixtures("clock")  # the 60-second grace runs on the fake clock
+def test_blocked_without_failing_check(gh: FakeGH, capsys: pytest.CaptureFixture[str]) -> None:
+    configure_merge(gh)
+    gh.json(view(HEAD_BASE_STATE), blocked())
+    gh.json(checks(required=False), [{"name": "CI", "bucket": "pass", "state": "SUCCESS"}])
+    assert prm.main(merge_args(gh)) == 1
+    assert_refused(gh, capsys, "no failing check reported")
+
+
+def test_blocked_then_clean_merges(gh: FakeGH, clock: Clock) -> None:
+    configure_merge(gh)
+    gh.json(view(HEAD_BASE_STATE), blocked(), info(HEAD))
+    assert prm.main(merge_args(gh)) == 0
+    assert clock.sleeps == [10]
+    assert gh.actions("merge") == [call("merge", "--squash", "--match-head-commit", HEAD)]
+
+
+def test_head_moves_while_blocked(
+    gh: FakeGH, clock: Clock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configure_merge(gh)
+    gh.json(view(HEAD_BASE_STATE), blocked(), blocked(OTHER))
+    assert prm.main(merge_args(gh)) == 1
+    assert_refused(gh, capsys, "head moved during CI")
+    assert clock.sleeps == [10]
 
 
 @pytest.mark.parametrize(
