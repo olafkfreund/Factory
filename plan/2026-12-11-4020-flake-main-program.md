@@ -15,7 +15,8 @@ files:
   - intent/2026-12-11-4020-flake-main-program.md
   - spec/2026-12-11-4020-flake-main-program.md
   - plan/2026-12-11-4020-flake-main-program.md
-dependencies: []
+dependencies:
+  - flake.nix # the gate counts flake.nix as a dependency file; no input or lock changes
 ---
 
 # Plan: nix run .#factory-cli starts the CLI
