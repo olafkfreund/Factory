@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 6d3ca51b6b8c6be5
+intent_digest: 9b38050aca1fad66
 issue: 4020
 intent: intent/2026-12-11-4020-flake-main-program.md
 ---
