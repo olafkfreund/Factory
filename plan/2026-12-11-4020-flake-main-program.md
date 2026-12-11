@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 8aa9fbed79069fc2
+spec_digest: 6d3ca51b6b8c6be5
 issue: 4020
 spec: spec/2026-12-11-4020-flake-main-program.md
 coders:
