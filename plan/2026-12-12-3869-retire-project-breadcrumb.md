@@ -1,6 +1,6 @@
 ---
-status: draft
-approved_digest: f06c41daa689e302
+status: approved
+approved_digest: 866395cbf2d8755e
 spec_digest: 549172ac93acbcdc
 issue: 3869
 spec: spec/2026-12-12-3869-retire-project-breadcrumb.md
