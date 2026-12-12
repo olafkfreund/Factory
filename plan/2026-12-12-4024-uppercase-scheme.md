@@ -98,7 +98,6 @@ Revert the merge commit. Both copies of the file go back together; #4023 stays.
 - The two #4023 equivalence tests were renamed from "old pattern" to "plain form" (`test_url_userinfo_matches_what_the_plain_form_matches`, `test_url_userinfo_matches_the_plain_form_on_seeded_strings`), because they no longer compare against the old pattern.
 - The extra check over `tests/` was run with the portal venv's Python, like the `factory-cli` test: the system `pytest` has no `yaml`.
 - The first set of checks below was run on the stacked branch, before the rebase. After #4026 was squash-merged (85d91be0) the branch was rebased with `git rebase --onto origin/main 0404a6a`, and the checks were run again (the "after rebase" lines).
-- The PR says `Closes #4024`, not `Refs`, at the manager's instruction. The portal re-vendor in Post-merge is tracked by the manager.
 
 ### Evidence
 
