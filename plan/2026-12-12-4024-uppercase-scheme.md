@@ -97,7 +97,8 @@ Revert the merge commit. Both copies of the file go back together; #4023 stays.
 
 - The two #4023 equivalence tests were renamed from "old pattern" to "plain form" (`test_url_userinfo_matches_what_the_plain_form_matches`, `test_url_userinfo_matches_the_plain_form_on_seeded_strings`), because they no longer compare against the old pattern.
 - The extra check over `tests/` was run with the portal venv's Python, like the `factory-cli` test: the system `pytest` has no `yaml`.
-- The checks below were run on the stacked branch, before the rebase onto `main`. They are run again after the rebase and recorded then.
+- The first set of checks below was run on the stacked branch, before the rebase. After #4026 was squash-merged (85d91be0) the branch was rebased with `git rebase --onto origin/main 0404a6a`, and the checks were run again (the "after rebase" lines).
+- The PR says `Closes #4024`, not `Refs`, at the manager's instruction. The portal re-vendor in Post-merge is tracked by the manager.
 
 ### Evidence
 
@@ -107,6 +108,10 @@ Revert the merge commit. Both copies of the file go back together; #4023 stays.
 - 1: `/mnt/code/Source-home/GitHub/PFactory/apps/backend/.venv/bin/python -m pytest -q -p no:cacheprovider tests/ -k "secret or redact or url_safety or harness"` → 166 passed, 1546 deselected
 - 1: `cmp shared/factory-common/factory_common/secrets.py shared/factory-cli/factory_cli/_vendor/factory_common/secrets.py` → exit 0, no output
 - 1: `ruff check` and `ruff format --check` on the two changed Python files → All checks passed; 2 files already formatted
+- 1: after rebase, `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py shared/factory-common/tests/test_org_context.py` → 77 passed, three runs in a row
+- 1: after rebase, `test_factory_cli.py` with the portal venv's Python → 104 passed in 32.78s
+- 1: after rebase, `tests/ -k "secret or redact or url_safety or harness"` → 167 passed, 1583 deselected
+- 1: after rebase, `cmp` of the two `secrets.py` files → exit 0; `ruff check` and `ruff format --check` → clean
 - O1: shared/factory-common/tests/test_secrets.py
 - O2: shared/factory-common/tests/test_secrets.py
 - O3: shared/factory-cli/factory_cli/_vendor/factory_common/secrets.py
