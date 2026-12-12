@@ -1,5 +1,7 @@
 ---
 status: approved
+approved_digest: 549172ac93acbcdc
+intent_digest: 43e6cf397bf77d4f
 issue: 3869
 intent: intent/2026-12-12-3869-retire-project-breadcrumb.md
 ---
