@@ -87,6 +87,12 @@ None yet.
 
 ## Evidence
 
+- 1: 00dc2c3
+- 1: `python3 -m pytest -q tests/test_check_factory_ui_drift.py` → 31 passed
+- 1: `python3 scripts/check_factory_ui_drift.py --self-test` → self-test OK
+- 1 red: `python3 -m pytest -q tests/test_check_factory_ui_drift.py` → 6 failed, 25 passed (the four adoption cases, test_retired_module_in_pinned_canonical_is_tolerated, test_hub_tree_no_longer_ships_retired_modules)
+- O1: `python3 scripts/check_factory_ui_drift.py --service <s> --root <clean snapshot> --canonical <hub shared/factory-ui at the snapshot's HUB_PIN_SHA>` → exit 0 for aifactory, pfactory, tfactory, cfactory (origin/dev) and rfactory (origin/main), all pinned to 1e08814
+
 ## Review triage
 
 - codex-plan r1: 4 findings
