@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: c56982897125e137
+spec_digest: 1c75800dbe68b833
 issue: 4027
 spec: spec/2026-12-12-4027-provider-repo-flag.md
 tiers:
