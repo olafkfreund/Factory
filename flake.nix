@@ -29,6 +29,7 @@
             mcp
           ];
           doCheck = false;
+          meta.mainProgram = "factory";
         };
     in
     {

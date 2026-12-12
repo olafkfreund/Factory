@@ -52,7 +52,12 @@ _SHELL_COMPONENTS = (
     "WorkCard.tsx",
     "WorkColumn.tsx",
 )
-_LEGACY_COMPONENTS = ("CommandPalette.tsx", "PortalSwitcher.tsx", "ProjectBreadcrumb.tsx")
+_LEGACY_COMPONENTS = ("CommandPalette.tsx", "PortalSwitcher.tsx")
+# Files the hub has deleted. The gate reads the canonical at each portal's pinned
+# commit, which may still hold them, so the completeness check skips these names.
+# Remove an entry once every portal's HUB_PIN_SHA, on every workflow branch,
+# postdates the deletion (Factory#3869).
+RETIRED_MODULES: tuple[str, ...] = ("ProjectBreadcrumb.tsx",)
 CANONICAL_MODULES: tuple[str, ...] = (
     *_LEGACY_COMPONENTS,
     "tokens.css",
@@ -68,7 +73,6 @@ CANONICAL_MODULES: tuple[str, ...] = (
 # the pin includes it, the vendored copy is required and byte-checked. Remove an
 # entry when every portal has adopted it.
 NOT_YET_PINNED: tuple[str, ...] = (
-    "ProjectBreadcrumb.tsx",
     "tokens.css",
     "tailwind-theme.css",
     "shell.css",
@@ -86,9 +90,7 @@ _REQUIRED_MODULES = {
     "pfactory": CANONICAL_MODULES,
     "aifactory": CANONICAL_MODULES,
     "tfactory": CANONICAL_MODULES,
-    "cfactory": tuple(
-        m for m in CANONICAL_MODULES if m not in ("tailwind-theme.css", "ProjectBreadcrumb.tsx")
-    ),
+    "cfactory": tuple(m for m in CANONICAL_MODULES if m != "tailwind-theme.css"),
     "rfactory": ("tokens.css", "shell.css"),
 }
 SERVICE_LAYOUTS: dict[str, dict[str, str]] = {
@@ -123,7 +125,7 @@ def _missing_from_contract(canonical: Path) -> list[str]:
     """
     if not canonical.is_dir():
         return []
-    listed = set(CANONICAL_MODULES)
+    listed = set(CANONICAL_MODULES) | set(RETIRED_MODULES)
     candidates = (*canonical.glob("*.tsx"), *canonical.glob("*.css"))
     return sorted(p.name for p in candidates if p.name not in listed)
 
