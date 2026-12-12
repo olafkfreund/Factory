@@ -95,9 +95,21 @@ Revert the merge commit. Both copies of the file go back together; #4023 stays.
 
 ## Deviations
 
-None yet.
+- The two #4023 equivalence tests were renamed from "old pattern" to "plain form" (`test_url_userinfo_matches_what_the_plain_form_matches`, `test_url_userinfo_matches_the_plain_form_on_seeded_strings`), because they no longer compare against the old pattern.
+- The extra check over `tests/` was run with the portal venv's Python, like the `factory-cli` test: the system `pytest` has no `yaml`.
+- The checks below were run on the stacked branch, before the rebase onto `main`. They are run again after the rebase and recorded then.
 
 ### Evidence
+
+- 1 red: `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py shared/factory-common/tests/test_org_context.py` → 7 failed, 70 passed in 0.77s (tests only, before the change: the three new cases HTTPS://, httpS://, GIT+SSH://; the equivalence cases HTTP://u:p@h, httpS://u:p@h, GIT+SSH://u:p@h; the seeded equivalence test)
+- 1: `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py shared/factory-common/tests/test_org_context.py` → 77 passed, three runs in a row
+- 1: `/mnt/code/Source-home/GitHub/PFactory/apps/backend/.venv/bin/python -m pytest -q -p no:cacheprovider shared/factory-cli/tests/test_factory_cli.py` → 104 passed in 38.45s
+- 1: `/mnt/code/Source-home/GitHub/PFactory/apps/backend/.venv/bin/python -m pytest -q -p no:cacheprovider tests/ -k "secret or redact or url_safety or harness"` → 166 passed, 1546 deselected
+- 1: `cmp shared/factory-common/factory_common/secrets.py shared/factory-cli/factory_cli/_vendor/factory_common/secrets.py` → exit 0, no output
+- 1: `ruff check` and `ruff format --check` on the two changed Python files → All checks passed; 2 files already formatted
+- O1: shared/factory-common/tests/test_secrets.py
+- O2: shared/factory-common/tests/test_secrets.py
+- O3: shared/factory-cli/factory_cli/_vendor/factory_common/secrets.py
 
 ### Review triage
 
