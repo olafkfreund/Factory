@@ -2,7 +2,7 @@
 
 Single source of truth for the **shared portal design tokens and chrome** — the
 OKLCH token set, Tailwind v4 `@theme inline` bridge, cross-portal command
-palette, portal switcher and project breadcrumb that make the five Factory
+palette, portal switcher and shared shell that make the five Factory
 portals read as one product.
 
 These files are canonical, governed by the same hub-canonical + byte-exact
