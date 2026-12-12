@@ -296,6 +296,13 @@ scratch copy of `scripts/pr_review_merge.py` and run
 - O3: `pytest -q tests/test_pr_review_merge.py -k rechecks_the_pr_after_update_branch` → 3 passed on the real script; all fail with the re-check mutant
 - O4: `pytest -q tests/test_pr_review_merge.py -k without_timezone` → 1 passed on the real script; fails with the timezone mutant
 - O5: `pytest -q tests/test_pr_review_merge.py -k timestamps_tie` → 1 passed on the real script; fails with the tie mutant
+- 3 red: `uv run --no-project --with pytest --with pytest-asyncio --with httpx --with "pydantic>=2" pytest -q tests/test_issue_reopen.py` after the test edit alone → 2 failed, 9 passed (test_gh_reopens_with_the_cli, both cases), none skipped
+- 3: the same command after the provider edit → 11 passed, none skipped
+- O6: `uv run --no-project --with pytest --with pytest-asyncio --with httpx --with "pydantic>=2" pytest -q tests/test_issue_reopen.py` → 11 passed; test_gh_reopens_with_the_cli asserts `["issue", "reopen", "7", "-R", "acme/widgets"]`
+- all: `python3 mutate.py <scratch copy> <python>` (the 22-mutant harness, on a scratch copy holding the five new tests) → 22 KILLED, 0 SURVIVED
+- all: `pytest -q tests/ shared/factory-common/tests/ shared/factory-sandbox/tests/ shared/factory-cli/tests/ scripts/benchmarks/` → 2170 passed, 2 skipped, 1 failed (test_sandboxed_pytest_reports_real_starter_and_reference, the local sandbox limit named under Tests)
+- all: `python scripts/ratchet_lint.py --base origin/main --package scripts,tests` with and without `--tool mypy` → PASSED both; `ruff format --check scripts tests` → 185 files already formatted
+- graphify: `graphify update .` ran; `graphify-out/` is left uncommitted because it is outside `files:`
 
 ### Review triage
 
