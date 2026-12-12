@@ -243,3 +243,5 @@ None yet.
 - claude-plan r1 F2 the reopen_issue shape comes from #4028, not #4025 => fixed (plan Decisions wording)
 - claude-plan r1 F3 close_issue takes an IssueRef, so the case should pass "7" => fixed (plan step 1 test)
 - claude-plan r1 F4 tier confirmation: standard stays => rejected: a confirmation, nothing to change
+- claude-diff r1: 1 finding
+- claude-diff r1 F1 graphify-out/ has uncommitted changes in the worktree => rejected: left uncommitted as the plan's Trap says; not in the PR
