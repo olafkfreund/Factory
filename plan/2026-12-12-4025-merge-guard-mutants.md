@@ -215,7 +215,7 @@ The five mutants, as exact text replacements in
    Deps: none
    Traps:
    - Change only `reopen_issue`. `close_issue` two lines above has the same
-     shape and stays as it is (out of scope, see Post-merge 2).
+     shape and stays as it is (out of scope, Factory#4027).
    - The parametrised test also covers the failing-`gh` case; the expected
      arguments are the same in both.
    - AIFactory, PFactory, TFactory and CFactory vendor this file
@@ -228,7 +228,7 @@ The five mutants, as exact text replacements in
 
 1. Nothing to deploy. The portals receive the `reopen_issue` change at
    their next re-vendor from the hub; no action is needed for this issue.
-2. Open a follow-up issue for the six other direct `GHClient.run` calls
+2. Factory#4027 tracks the six other direct `GHClient.run` calls
    without `-R` in `GitHubProvider` (`pr merge` twice, `pr close`,
    `issue create`, `issue close`, `label create`).
 
