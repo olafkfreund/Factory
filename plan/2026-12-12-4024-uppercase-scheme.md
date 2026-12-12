@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 5ca3e971e198cce7
+spec_digest: 8cf2235a351dc0d4
 issue: 4024
 spec: spec/2026-12-12-4024-uppercase-scheme.md
 tiers:
