@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
-from scripts.e2e.config import HOSTS, KEY_FILES
+from scripts.e2e import config
 from scripts.e2e.guard import Guard, GuardRefusalError
 from scripts.e2e.surfaces.cli import CLI_ROOT, ID_SHAPED, isolated_env, resolve_uv
 
@@ -53,6 +53,29 @@ asyncio.run(main())
 """
 
 
+def _run_python(
+    script: str,
+    request: dict[str, object],
+    *,
+    cwd: Path,
+    key_files: dict[str, Path],
+    run: Callable[..., subprocess.CompletedProcess[str]],
+) -> subprocess.CompletedProcess[str]:
+    """Run *script* in an isolated home with the factory CLI installed; *request* goes to stdin."""
+    uv = resolve_uv()
+    with tempfile.TemporaryDirectory(prefix="factory-e2e-") as home:
+        return run(
+            [uv, "run", "--no-project", "--with-editable", str(CLI_ROOT), "python", "-c", script],
+            input=json.dumps(request),
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=cwd,
+            env=isolated_env(home, key_files),
+            timeout=120,
+        )
+
+
 def answer_question(  # noqa: PLR0913
     task_id: str,
     qid: str,
@@ -62,34 +85,13 @@ def answer_question(  # noqa: PLR0913
     key_files: dict[str, Path] | None = None,
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> dict[str, Any]:
-    uv = resolve_uv()
-    files = KEY_FILES if key_files is None else key_files
-    with tempfile.TemporaryDirectory(prefix="factory-e2e-") as home:
-        result = run(
-            [
-                uv,
-                "run",
-                "--no-project",
-                "--with-editable",
-                str(CLI_ROOT),
-                "python",
-                "-c",
-                _AIF_ANSWER_CALL,
-            ],
-            input=json.dumps(
-                {
-                    "url": f"{HOSTS['aifactory']}/api/mcp-remote/sse",
-                    "key_file": str(files["aifactory"]),
-                    "arguments": {"task_id": task_id, "qid": qid, "answer": answer},
-                }
-            ),
-            capture_output=True,
-            text=True,
-            check=False,
-            cwd=cwd,
-            env=isolated_env(home, files),
-            timeout=120,
-        )
+    files = config.KEY_FILES if key_files is None else key_files
+    request = {
+        "url": f"{config.HOSTS['aifactory']}/api/mcp-remote/sse",
+        "key_file": str(files["aifactory"]),
+        "arguments": {"task_id": task_id, "qid": qid, "answer": answer},
+    }
+    result = _run_python(_AIF_ANSWER_CALL, request, cwd=cwd, key_files=files, run=run)
     if result.returncode:
         raise RuntimeError(f"AIFactory MCP transport failed with exit {result.returncode}")
     envelope = json.loads(result.stdout)
@@ -112,27 +114,9 @@ def invoke(  # noqa: PLR0913
 ) -> dict[str, Any]:
     if not tool.startswith("factory_"):
         raise ValueError("unknown factory MCP tool")
-    uv = resolve_uv()
-    with tempfile.TemporaryDirectory(prefix="factory-e2e-") as home:
-        result = run(
-            [
-                uv,
-                "run",
-                "--no-project",
-                "--with-editable",
-                str(CLI_ROOT),
-                "python",
-                "-c",
-                _MCP_CALL,
-            ],
-            input=json.dumps({"tool": tool, "arguments": arguments}),
-            capture_output=True,
-            text=True,
-            check=False,
-            cwd=cwd,
-            env=isolated_env(home, KEY_FILES if key_files is None else key_files),
-            timeout=120,
-        )
+    files = config.KEY_FILES if key_files is None else key_files
+    request = {"tool": tool, "arguments": arguments}
+    result = _run_python(_MCP_CALL, request, cwd=cwd, key_files=files, run=run)
     if result.returncode:
         raise RuntimeError(f"factory MCP transport failed with exit {result.returncode}")
     envelope = json.loads(result.stdout)
