@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: e0457ea20b025efa
+intent_digest: cffe571f382fc1ca
 issue: 4033
 intent: intent/2026-12-12-4033-private-key-body.md
 ---
