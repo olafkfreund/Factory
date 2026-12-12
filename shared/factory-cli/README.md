@@ -207,3 +207,61 @@ Ad hoc reports do not write evidence. Use `factory verify run
 model-artifact-approval --note "Reviewed the committed approval model"`
 to record the default-bound run in the ledger. Each model has a separate
 committed red control. Hosted checks read the committed evidence as data.
+
+## Run clock and watchdog
+
+An unattended bulk run keeps its clock in one JSON run-state file. Each
+command reads the file, answers with one JSON object and exits. Nothing runs
+in the background, and no portal key is needed.
+
+```sh
+factory run start --state run.json --minutes 480 --fill --token-budget 2000000
+factory run status --state run.json
+factory run mark --state run.json idle
+factory run tick --state run.json
+factory run spend --state run.json 15000
+factory run finish --state run.json --reason 'queue empty'
+```
+
+`start` takes `--deadline` (an ISO 8601 time with an offset) or `--minutes`,
+and never overwrites an existing file. A `finish` reason is stored as
+given; the status view strips control characters (a line break, for example),
+so the CLI and MCP show the same text. A state path that is a symbolic link is refused too. A relative `--state` path is resolved
+against the working directory. Keep the file outside the checkout. A
+`<state>.lock` file appears beside it and stays there.
+
+A run has three phases: `work`, then `wrap-up` once 80% of the time between
+start and deadline has passed (`--wrap-up-fraction` changes this), then
+`expired` at the deadline. `status` reports the phase, `seconds_left` and
+`may_start_worker`.
+
+With `--fill`, `finish` is refused during the `work` phase: the run was asked
+to use its time. Finish early only with `--reason`, which is stored in the
+file. From `wrap-up` on, and without `--fill`, `finish` needs no reason.
+
+`mark` records what the coordinator is doing: `running`, `idle` or `errored`.
+`tick` is the watchdog. It changes nothing and returns an `action`:
+
+- `resume`: the run is idle or errored and has time left. Send the returned
+  `message` to the coordinator.
+- `noop`: the run is working. Do nothing.
+- `disarm`: the run is finished or past its deadline. Remove the schedule
+  that calls `tick`.
+
+The watchdog tick is unproven: it has not yet revived a real bulk run. Do not rely on it, and do not schedule it for live runs, until the owner has proven it on one bulk run (Factory#3986).
+
+`spend` adds tokens to `tokens_spent`. Once the spend reaches
+`--token-budget`, `may_start_worker` is false: start no new worker. Spend is
+self-reported, so the cap only holds if every worker's use is reported.
+
+Exit codes: 0 success; 1 `finish` refused by the fill gate; 2 bad input or a
+missing or invalid run-state file. After an exit 2 from `tick`, keep the
+schedule and report the error: do not resume and do not disarm on a state
+that could not be read. The error is a JSON object with `error` on stderr,
+except for argument syntax errors, which print the usual usage text.
+
+The MCP tools `run_clock_start`, `run_clock_status`, `run_clock_mark`,
+`run_clock_tick`, `run_clock_finish` and `run_clock_spend` return the same
+objects with `exit_code` added. Their relative paths are resolved against
+the directory the server started in. Over MCP, `wrap_up_fraction` must be a
+decimal number such as `1.0`.

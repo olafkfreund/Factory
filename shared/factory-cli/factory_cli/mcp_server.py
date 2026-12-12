@@ -11,15 +11,17 @@ from __future__ import annotations
 import importlib
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast
 
-from pydantic import StrictInt
+from pydantic import StrictFloat, StrictInt
 
 from factory_cli.actions import run_action, run_card, run_project
 from factory_cli.config import RuntimeContext, collect_known_secrets
 from factory_cli.doctor import run_doctor
 from factory_cli.model_report import MAX_LIMITS, Limits
+from factory_cli.runclock import operate as run_clock_operate
 from factory_cli.status import run_status
 from factory_cli.submit import run_submit
 from factory_cli.testrun import run_test
@@ -181,6 +183,55 @@ def handle_factory_card(  # noqa: PLR0913 - mirrors the card tool arguments
     )
 
 
+def _add_run_clock_tools(server: McpServerProtocol, cwd: Path) -> None:
+    def call(operation: str, state_file: str, **options: Any) -> str:
+        result, code = run_clock_operate(operation, cwd / state_file, datetime.now(UTC), **options)
+        return dump_mcp_json({**result, "exit_code": code})
+
+    def run_clock_start(  # noqa: PLR0913 - mirrors `factory run start`
+        state_file: str,
+        deadline: str | None = None,
+        minutes: StrictInt | None = None,
+        fill: bool = False,
+        token_budget: StrictInt | None = None,
+        wrap_up_fraction: StrictFloat = 0.8,
+    ) -> str:
+        return call(
+            "start",
+            state_file,
+            deadline=deadline,
+            minutes=minutes,
+            fill=fill,
+            token_budget=token_budget,
+            wrap_up_fraction=wrap_up_fraction,
+        )
+
+    def run_clock_status(state_file: str) -> str:
+        return call("status", state_file)
+
+    def run_clock_mark(state_file: str, status: str) -> str:
+        return call("mark", state_file, status=status)
+
+    def run_clock_tick(state_file: str) -> str:
+        return call("tick", state_file)
+
+    def run_clock_finish(state_file: str, reason: str = "") -> str:
+        return call("finish", state_file, reason=reason)
+
+    def run_clock_spend(state_file: str, tokens: StrictInt) -> str:
+        return call("spend", state_file, tokens=tokens)
+
+    for tool, description in (
+        (run_clock_start, "Start a run clock: write a new run-state file with a deadline."),
+        (run_clock_status, "Read a run's phase, time left and token budget state."),
+        (run_clock_mark, "Record that a run is running, idle or errored."),
+        (run_clock_tick, "Watchdog tick: say whether to resume, do nothing or disarm."),
+        (run_clock_finish, "Finish a run; the fill gate refuses an early stop without a reason."),
+        (run_clock_spend, "Add self-reported tokens to a run's spend."),
+    ):
+        server.add_tool(tool, name=tool.__name__, description=description)
+
+
 def build_mcp_server() -> McpServerProtocol:
     """Construct the MCP server with Factory tools registered."""
     server = _create_mcp_server("factory")
@@ -234,6 +285,7 @@ def build_mcp_server() -> McpServerProtocol:
         name="verify_run",
         description="Run a ledger check in the server's trusted checkout and record the result.",
     )
+    _add_run_clock_tools(server, verify_cwd)
 
     def factory_submit(
         slug: str,
