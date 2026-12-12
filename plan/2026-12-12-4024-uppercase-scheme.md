@@ -122,3 +122,6 @@ Revert the merge commit. Both copies of the file go back together; #4023 stays.
 - claude-plan r1 F2 in step 1(b) Http://u:p@h is green before the change => fixed (red list is HTTP://, httpS://, GIT+SSH:// and the seeded test)
 - claude-plan r1 F3 add the timing case "aB" * 8500 => fixed (test (d))
 - claude-plan r1 F4 hold the push, rebase with --onto after #4026 squash-merges, push once, PR against main => fixed (header and Traps)
+- claude-diff r1: 2 findings
+- claude-diff r1 F1 the scheme comment could say "of either case" => rejected: the comment is still accurate
+- claude-diff r1 F2 test (c) uses text == text.lower() to mean no uppercase, which could drift with non-ASCII pieces => rejected: all pieces are ASCII today
