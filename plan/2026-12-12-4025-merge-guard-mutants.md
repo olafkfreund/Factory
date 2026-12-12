@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 1f2dd0046545cf80
+spec_digest: 43549971df9920b2
 issue: 4025
 spec: spec/2026-12-12-4025-merge-guard-mutants.md
 tiers:
