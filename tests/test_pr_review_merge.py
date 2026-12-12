@@ -321,6 +321,25 @@ def test_verdict_refusals(
         assert clock.sleeps == [30]
 
 
+def test_verdict_timestamp_without_timezone_is_ignored(
+    gh: FakeGH, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configure_merge(gh)
+    gh.json(view("comments"), {"comments": [comment(HEAD, created="2026-12-08T12:00:00")]})
+    assert prm.main(merge_args(gh)) == 1
+    assert_refused(gh, capsys, "no review verdict")
+
+
+def test_later_comment_wins_when_verdict_timestamps_tie(
+    gh: FakeGH, capsys: pytest.CaptureFixture[str]
+) -> None:
+    configure_merge(gh)
+    tied = [comment(HEAD, id="first"), comment(HEAD, id="second", review="NOT READY")]
+    gh.json(view("comments"), {"comments": tied})
+    assert prm.main(merge_args(gh)) == 1
+    assert_refused(gh, capsys, "NOT READY")
+
+
 def set_pending_then_pass(gh: FakeGH) -> None:
     gh.respond(
         checks(),
@@ -439,6 +458,27 @@ def test_rejects_unmergeable_state(
     assert_refused(
         gh, capsys, "conflict with main" if "mergeStateStatus" in fields else "must be open"
     )
+    assert gh.actions("checks") == []
+
+
+@pytest.mark.parametrize(
+    ("after_update", "reason"),
+    [
+        (info(HEAD, state="CLOSED"), "must be open"),
+        (info(HEAD, isDraft=True), "must be open"),
+        (info(HEAD, "release"), "PR base changed since review"),
+    ],
+    ids=["closed", "draft", "base"],
+)
+def test_merge_rechecks_the_pr_after_update_branch(
+    gh: FakeGH, capsys: pytest.CaptureFixture[str], after_update: dict[str, object], reason: str
+) -> None:
+    configure_merge(gh)
+    gh.json(view(MERGE_FIELDS), info(HEAD, mergeStateStatus="BEHIND"), after_update)
+    gh.respond(call("update-branch"), (0, "updated\n", ""))
+    assert prm.main(merge_args(gh)) == 1
+    assert_refused(gh, capsys, reason)
+    assert gh.actions("update-branch") == [call("update-branch")]
     assert gh.actions("checks") == []
 
 

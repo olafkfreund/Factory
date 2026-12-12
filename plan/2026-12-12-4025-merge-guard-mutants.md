@@ -289,6 +289,13 @@ scratch copy of `scripts/pr_review_merge.py` and run
 - 1: the same with the staging-change mutant, before → 49 passed (survived); after → 2 failed, 50 passed (test_stage_refuses_head_or_base_change_during_staging, head and base)
 - O1: `pytest -q tests/test_pr_review_merge.py -k fetched_head` → 1 passed on the real script; fails with the fetched-head mutant
 - O2: `pytest -q tests/test_pr_review_merge.py -k change_during_staging` → 2 passed on the real script; both fail with the staging-change mutant
+- 2: `pytest -q tests/test_pr_review_merge.py` → 57 passed
+- 2: `pytest -q tests/test_pr_review_merge.py` on the scratch copy with the re-check mutant, before the new tests → 52 passed (survived); after → 3 failed, 54 passed (test_merge_rechecks_the_pr_after_update_branch: closed, draft, base)
+- 2: the same with the timezone mutant, before → 52 passed (survived); after → 1 failed, 56 passed (test_verdict_timestamp_without_timezone_is_ignored)
+- 2: the same with the tie mutant, before → 52 passed (survived); after → 1 failed, 56 passed (test_later_comment_wins_when_verdict_timestamps_tie)
+- O3: `pytest -q tests/test_pr_review_merge.py -k rechecks_the_pr_after_update_branch` → 3 passed on the real script; all fail with the re-check mutant
+- O4: `pytest -q tests/test_pr_review_merge.py -k without_timezone` → 1 passed on the real script; fails with the timezone mutant
+- O5: `pytest -q tests/test_pr_review_merge.py -k timestamps_tie` → 1 passed on the real script; fails with the tie mutant
 
 ### Review triage
 
