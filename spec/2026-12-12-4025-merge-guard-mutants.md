@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 43549971df9920b2
+intent_digest: 17fe49e859c49e88
 issue: 4025
 intent: intent/2026-12-12-4025-merge-guard-mutants.md
 ---
