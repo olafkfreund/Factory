@@ -228,7 +228,13 @@ None yet.
 
 ### Evidence
 
-None yet.
+- 1 red: `uv run --no-project --with pytest --with pytest-asyncio --with httpx --with "pydantic>=2" pytest -q tests/test_github_provider_repo_flag.py tests/test_issue_reopen.py tests/test_provider_comments.py tests/test_provider_protocol_split.py` with the test file added and the provider untouched → 7 failed, 58 passed; the seven failures are the seven cases of test_direct_gh_call_names_the_provider_repository
+- 1: the same command after the seven provider edits → 65 passed, none skipped
+- O1: `pytest -q tests/test_github_provider_repo_flag.py` → 7 passed (merge_pr, close_pr, enable_auto_merge, create_issue, close_issue, create_label, list_labels)
+- O2: `pytest -q tests/ shared/factory-common/tests/ shared/factory-sandbox/tests/ shared/factory-cli/tests/ scripts/benchmarks/` → 2207 passed, 2 skipped, 1 failed (test_sandboxed_pytest_reports_real_starter_and_reference, the local sandbox limit named under Tests)
+- O2: `python3 scripts/check_factory_github_drift.py --self-test` → SELF-TEST OK
+- 1: `python scripts/ratchet_lint.py --base origin/main --package scripts,tests` with and without `--tool mypy`, in the uv environment the Trap names → PASSED both; `ruff format --check scripts tests` → 187 files already formatted
+- graphify: `graphify update .` ran; `graphify-out/` is left uncommitted because it is outside `files:`
 
 ### Review triage
 
