@@ -3,11 +3,11 @@
 import json
 import subprocess
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, cast
 
-from scripts.e2e import config
+from scripts.e2e.config import HOSTS, KEY_FILES
 from scripts.e2e.guard import Guard, GuardRefusalError
 from scripts.e2e.surfaces.cli import CLI_ROOT, ID_SHAPED, isolated_env, resolve_uv
 
@@ -55,7 +55,7 @@ asyncio.run(main())
 
 def _run_python(
     script: str,
-    request: dict[str, object],
+    request: Mapping[str, object],
     *,
     cwd: Path,
     key_files: dict[str, Path],
@@ -85,9 +85,9 @@ def answer_question(  # noqa: PLR0913
     key_files: dict[str, Path] | None = None,
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> dict[str, Any]:
-    files = config.KEY_FILES if key_files is None else key_files
+    files = KEY_FILES if key_files is None else key_files
     request = {
-        "url": f"{config.HOSTS['aifactory']}/api/mcp-remote/sse",
+        "url": f"{HOSTS['aifactory']}/api/mcp-remote/sse",
         "key_file": str(files["aifactory"]),
         "arguments": {"task_id": task_id, "qid": qid, "answer": answer},
     }
@@ -114,7 +114,7 @@ def invoke(  # noqa: PLR0913
 ) -> dict[str, Any]:
     if not tool.startswith("factory_"):
         raise ValueError("unknown factory MCP tool")
-    files = config.KEY_FILES if key_files is None else key_files
+    files = KEY_FILES if key_files is None else key_files
     request = {"tool": tool, "arguments": arguments}
     result = _run_python(_MCP_CALL, request, cwd=cwd, key_files=files, run=run)
     if result.returncode:
