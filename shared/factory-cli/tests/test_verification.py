@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from factory_cli import mcp_server, verification_mutation as mutation
 from factory_cli.__main__ import main
+from factory_cli.finish import operate_finish
 from factory_cli.model_report import MODELS, Limits
 from factory_cli.verification import (
     HISTORY,
@@ -152,6 +153,26 @@ def test_broken_never_red_and_removed(repo: Path) -> None:
     assert check_pr(repo, base, commit(repo)) == [f"{KEY}: never-red"]
     (repo / LEDGER).unlink()
     assert check_pr(repo, base, commit(repo)) == [f"{KEY}: rule removed"]
+
+
+def test_finish_reports_touched_ledger_rows(repo: Path) -> None:
+    slug = "2026-01-01-1-demo"
+    (repo / "plan").mkdir()
+    (repo / f"plan/{slug}.md").write_text(
+        "## Steps\n\n1. Do it\n\n## Evidence\n\n- 1: `check` → ok\n"
+    )
+    base = good(repo)
+    assert operate_finish(repo, slug, base)[0]["blockers"] == []
+    (repo / "scripts/check.py").write_text("pass\n")
+    commit(repo)
+    assert operate_finish(repo, slug, base)[0]["blockers"] == [f"ledger: {KEY}: stale"]
+    (repo / PROOF).unlink()
+    commit(repo)
+    assert operate(repo, "run", KEY, "Verified the check without red proof")[1] == 1
+    commit(repo)
+    result, code = operate_finish(repo, slug, base)
+    assert (code, result["blockers"]) == (1, [f"ledger: {KEY}: never-red"])
+    assert f"- verification ledger: {KEY}: never-red\n" in result["summary"]
 
 
 @pytest.mark.parametrize(

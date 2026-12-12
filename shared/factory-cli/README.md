@@ -188,6 +188,34 @@ then run `factory verify run` again to refresh the ledger against that proof.
 The writer lock coordinates ledger commands. Avoid editing covered files, the
 ledger or the proof while the pilot runs. Hosted CI reads evidence records.
 
+## Finish check
+
+```sh
+factory finish check 2026-12-05-3985-finish-gate
+factory finish check 2026-12-05-3985-finish-gate --summary
+```
+
+The check reads `plan/<slug>.md` and the verification ledger from the commit at
+`HEAD` only and writes nothing. It exits 0 when clean, 1 with blockers and 2 on
+an error; `--summary` prints the generated markdown. `--base` (default
+`origin/main`) names the commit the ledger is compared with.
+
+Each numbered step needs an evidence line `- <step>: ...` that carries at least
+one checkable form: a command in backticks followed by `→` or `->` and its
+result, the hash of a commit in the repository, the path of a file in the
+commit, or a number such as `exit 1.` or `33%`.
+
+Blockers are: no steps or steps not numbered 1 to n, a step with no evidence
+line or only uncheckable or `red` evidence, a declared review finding that is
+missing, a finding without a valid outcome (`fixed (...)`, `rejected: ...` or
+`deferred: #<issue>`), findings without a round line, a deferred `[blocker]`
+finding, and any ledger problem such as `stale` or `never-red`. Uncheckable
+lines beside checkable ones are warnings.
+
+The stdio MCP tool `finish_check` takes only a slug and compares with
+`origin/main`. It returns the summary as a list of lines. The artifact gate prints the same result as a report-only
+section.
+
 ## Bounded state models
 
 Run `factory verify model-check scripts/models/artifact-approval.json` or call

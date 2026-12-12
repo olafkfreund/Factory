@@ -20,6 +20,7 @@ from factory_cli.config import (
     resolve_portal_key,
 )
 from factory_cli.doctor import run_doctor
+from factory_cli.finish import operate_finish
 from factory_cli.mcp_config import AGENTS, AgentName, run_mcp_config
 from factory_cli.model_report import add_limit_options, selected_limits
 from factory_cli.status import run_status
@@ -68,6 +69,16 @@ def _add_verify_parser(sub: argparse._SubParsersAction[_RedactingArgumentParser]
     model = verify_sub.add_parser("model-check")
     model.add_argument("model_file")
     add_limit_options(model)
+    _add_finish_parser(sub)
+
+
+def _add_finish_parser(sub: argparse._SubParsersAction[_RedactingArgumentParser]) -> None:
+    # Registered from _add_verify_parser: build_parser is at ruff's statement limit.
+    finish_p = sub.add_parser("finish", help="Check a plan's committed evidence (read-only)")
+    check = finish_p.add_subparsers(dest="operation", required=True).add_parser("check")
+    check.add_argument("slug", help="Artifact slug (<slug> or plan/<slug>.md)")
+    check.add_argument("--base", default="origin/main", help="Base reference for the ledger")
+    check.add_argument("--summary", action="store_true", help="Print only the markdown")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -214,6 +225,15 @@ def _portals_for_command(args: argparse.Namespace) -> tuple[PortalName, ...]:
     return ("tfactory",) if target.startswith("tf:") else ()
 
 
+def _finish_command(args: argparse.Namespace, rt: RuntimeContext) -> int:
+    result, code = operate_finish(rt.cwd or Path.cwd(), args.slug, args.base)
+    failed = "error" in result  # exit 2; blockers stay on stdout
+    text = result["summary"] if args.summary and not failed else json.dumps(result)
+    for line in text.splitlines():  # _emit's redaction removes line breaks
+        _emit(line, err=failed)
+    return code
+
+
 def _dispatch_command(  # noqa: PLR0912
     args: argparse.Namespace,
     rt: RuntimeContext,
@@ -337,7 +357,7 @@ def main(
         _PARSE_CTX.reset(token)
 
     rt = RuntimeContext(cwd=cwd, env=env, home=home, config_path=config_path)
-    return _dispatch_command(args, rt)
+    return _finish_command(args, rt) if args.command == "finish" else _dispatch_command(args, rt)
 
 
 if __name__ == "__main__":

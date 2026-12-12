@@ -5,7 +5,8 @@ Source: https://github.com/DeadInternetStudios/100x-engineer-skill/tree/b1471698
 The Python mutation pilot adapts the mutation sampling and reporting approach
 from lib/mutate.mjs at that revision. The bounded state checker adapts the
 exploration approach from skills/100x/assets/property-checker.mjs at the same
-revision.
+revision. The finish check adapts the run validation approach from
+lib/finish.mjs (validateRun) at the same revision.
 
 MIT License
 

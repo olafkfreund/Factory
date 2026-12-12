@@ -19,6 +19,7 @@ from pydantic import StrictInt
 from factory_cli.actions import run_action, run_card, run_project
 from factory_cli.config import RuntimeContext, collect_known_secrets
 from factory_cli.doctor import run_doctor
+from factory_cli.finish import operate_finish
 from factory_cli.model_report import MAX_LIMITS, Limits
 from factory_cli.status import run_status
 from factory_cli.submit import run_submit
@@ -215,6 +216,20 @@ def build_mcp_server() -> McpServerProtocol:
             result, code = {"error": str(exc)}, 2
         return dump_mcp_json({**result, "exit_code": code})
 
+    def finish_check(slug: str) -> str:
+        result, code = operate_finish(verify_cwd, slug)
+        if "summary" in result:  # a list of lines: the redaction removes line breaks
+            result["summary"] = result["summary"].splitlines()
+        return dump_mcp_json({**result, "exit_code": code})
+
+    server.add_tool(
+        finish_check,
+        name="finish_check",
+        description=(
+            "Read-only finish check: blockers, warnings and a summary built from the "
+            "committed plan and ledger."
+        ),
+    )
     server.add_tool(
         model_check,
         name="model_check",

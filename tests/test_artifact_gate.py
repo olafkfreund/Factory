@@ -13,6 +13,7 @@ from pathlib import Path
 # scripts/ is put on sys.path by tests/conftest.py.
 import artifact_gate as gate
 import check_artifact_approvals as approvals
+import gate_evidence
 import pytest
 
 _SLUG = "2026-01-01-1-demo"
@@ -425,6 +426,56 @@ def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     assert f"{_PLAN}: changed" in done.stdout
     assert summary.read_text(encoding="utf-8") == done.stdout
     assert not marker.exists()
+    # This base has no shared/factory-cli: the finish section degrades, the verdict stands.
+    assert "Finish (report only): unavailable — ModuleNotFoundError" in done.stdout
+
+
+def _finish_chain(repo: Path, evidence: str) -> str:
+    """Commit an approved chain for _OTHER whose plan has one step and *evidence*."""
+    _chain(repo, _OTHER, approve=False)
+    steps = f"## Steps\n\n1. Do it\n\n## Deviations\n\n### Implementation evidence\n\n{evidence}"
+    _append(repo, f"plan/{_OTHER}.md", steps)
+    for stage in approvals.STAGES:
+        assert approvals.approve(repo / stage / f"{_OTHER}.md") is None
+    return _commit(repo)
+
+
+def test_finish_section_reports_without_changing_the_verdict(repo: Path) -> None:
+    _finish_chain(repo, "- 1: done\n")
+    _code(repo)
+    code, text = _verdict(repo, HEAD_REF="feat/2-other")
+    assert code == 0, text
+    assert "Finish (report only): 1 blocker(s), 0 warning(s)" in text
+    assert 'finish: step 1: no checkable evidence: "done"' in text
+
+
+def test_finish_cites_the_committed_blob_not_the_working_file(repo: Path) -> None:
+    base = _finish_chain(repo, "- 1: `pytest` → passed, see src/app.py\n- 1: done\n")
+    _code(repo)
+    _commit(repo)
+    committed = f"finish: cites src/app.py {gate_evidence.digest(repo / 'src/app.py')}"
+    assert "sha256:" in committed
+    env = _env(repo, base, HEAD_REF="feat/2-other")
+    # _verdict would commit the overwrite; the same HEAD_SHA is judged twice instead.
+    for content in ("a = 3\nb = 4\n", "overwritten, not committed\n"):
+        _write(repo, "src/app.py", content)
+        code, lines = gate.run(env)
+        assert code == 0, lines
+        assert "Finish (report only): 0 blocker(s), 1 warning(s)" in lines
+        assert 'finish: warning: step 1: evidence is not checkable: "done"' in lines
+        assert [line for line in lines if line.startswith("finish: cites")] == [committed]
+
+
+def test_finish_bounds_what_it_hashes(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    base = _finish_chain(repo, "- 1: `pytest` → passed, see src/app.py and src/big.py\n")
+    _code(repo)
+    _write(repo, "src/big.py", "#" * (1024 * 1024 + 1))
+    env = _env(repo, base, HEAD_REF="feat/2-other", HEAD_SHA=_commit(repo))
+    code, lines = gate.run(env)
+    assert code == 0, lines
+    assert "finish: cites src/big.py not hashed (larger than 1 MiB)" in lines
+    monkeypatch.setattr(gate, "_FINISH_CITES", 1)
+    assert "finish: 1 more cited file(s) not hashed" in gate.run(env)[1]
 
 
 def _declare(repo: Path, files: str) -> None:
@@ -450,7 +501,7 @@ def test_scope_findings(
     assert "2 finding(s)" in text
     assert "scope: uv.lock: out-of-plan" in text
     assert "scope: uv.lock: undeclared-dependency" in text
-    assert ("report only" in text) == (mode == "report")
+    assert ("Scope (report only)" in text) == (mode == "report")
 
 
 @pytest.mark.parametrize("mode", ["report", "block"])
