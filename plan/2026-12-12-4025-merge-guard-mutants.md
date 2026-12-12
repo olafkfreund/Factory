@@ -210,12 +210,18 @@ The five mutants, as exact text replacements in
    change the expected calls to
    `[["issue", "reopen", "7", "-R", "acme/widgets"]]`.
    Change the test first and run it red, then the provider.
-   → verify by: `pytest -q tests/test_issue_reopen.py` passes, and it
-   failed after the test edit and before the provider edit.
+   → verify by, in an environment that has `httpx` (the module starts with
+   `importorskip("httpx")`, so without it every test is skipped and proves
+   nothing):
+   ```bash
+   uv run --no-project --with pytest --with pytest-asyncio --with httpx --with "pydantic>=2" pytest -q tests/test_issue_reopen.py
+   ```
+   After the test edit alone: 2 failed. After the provider edit: 11 passed.
+   No test may be skipped in either run.
    Deps: none
    Traps:
-   - Change only `reopen_issue`. `close_issue` two lines above has the same
-     shape and stays as it is (out of scope, Factory#4027).
+   - Change only `reopen_issue`. `close_issue`, about 15 lines above, has
+     the same shape and stays as it is (out of scope, Factory#4027).
    - The parametrised test also covers the failing-`gh` case; the expected
      arguments are the same in both.
    - AIFactory, PFactory, TFactory and CFactory vendor this file
@@ -235,7 +241,8 @@ The five mutants, as exact text replacements in
 ## Tests
 
 ```bash
-pytest -q tests/test_pr_review_merge.py tests/test_issue_reopen.py
+pytest -q tests/test_pr_review_merge.py
+uv run --no-project --with pytest --with pytest-asyncio --with httpx --with "pydantic>=2" pytest -q tests/test_issue_reopen.py
 pytest -q tests/ shared/factory-common/tests/ shared/factory-sandbox/tests/ shared/factory-cli/tests/ scripts/benchmarks/
 ruff check tests/test_pr_review_merge.py tests/test_issue_reopen.py shared/factory-github/providers/github_provider.py
 ruff format --check scripts tests
@@ -244,7 +251,8 @@ python scripts/ratchet_lint.py --tool mypy --base origin/main --package scripts,
 python3 -I scripts/check_artifact_approvals.py --slug 2026-12-12-4025-merge-guard-mutants
 ```
 
-All pass. On this machine
+All pass, and the `test_issue_reopen.py` run skips nothing (11 passed). On
+this machine
 `tests/e2e/unit/test_acceptance.py::test_sandboxed_pytest_reports_real_starter_and_reference`
 fails on `main` too (a local sandbox limit); it is not part of this change.
 
@@ -274,4 +282,8 @@ None yet.
 
 ### Review triage
 
-None yet.
+- claude-plan r1: 4 findings
+- claude-plan r1 F1 tests/test_issue_reopen.py skips without httpx, so step 3's red check could show a skip instead of a failure => fixed (plan step 3 and Tests name the uv environment and require no skips)
+- claude-plan r1 F2 environment-only remark => rejected: about the reviewer's environment, not the plan
+- claude-plan r1 F3 step 3 could be tiered light => rejected: four services vendor the file, so standard stays
+- claude-plan r1 F4 close_issue is about 15 lines above reopen_issue, not two => fixed (plan step 3 trap)
