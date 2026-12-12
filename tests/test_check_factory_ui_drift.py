@@ -93,7 +93,7 @@ def test_react_portal_styles_live_alongside_components(service: str) -> None:
         ("pfactory", set()),
         ("aifactory", set()),
         ("tfactory", set()),
-        ("cfactory", {"tailwind-theme.css", "ProjectBreadcrumb.tsx"}),
+        ("cfactory", {"tailwind-theme.css"}),
         ("rfactory", set(gate.CANONICAL_MODULES) - {"tokens.css", "shell.css"}),
     ],
 )
@@ -107,7 +107,7 @@ def test_required_subset_at_adoption(
     assert layout["shell.css"] == f"{styles}/shell.css"
     assert layout["tokens.css"] == f"{styles}/tokens.css"
     for module in gate.NOT_YET_PINNED:
-        if module.endswith(".tsx") and module != "ProjectBreadcrumb.tsx" and module in layout:
+        if module.endswith(".tsx") and module in layout:
             assert layout[module] == f"apps/frontend-web/src/components/factory-ui/{module}"
 
     root = tmp_path / "portal"
@@ -136,6 +136,19 @@ def test_canonical_files_exist_in_repo() -> None:
     canonical = _REPO_ROOT / "shared" / "factory-ui"
     for module in gate.CANONICAL_MODULES:
         assert (canonical / module).is_file(), module
+
+
+def test_retired_module_in_pinned_canonical_is_tolerated(tmp_path: Path) -> None:
+    """A portal pinned before the retirement still has the file in its canonical (#3869)."""
+    canonical = _make_canonical(tmp_path)
+    service = _make_service(canonical, tmp_path / "svc")
+    (canonical / "ProjectBreadcrumb.tsx").write_text("// retired\n")
+    assert gate.check_service("aifactory", service, canonical) == []
+
+
+def test_hub_tree_no_longer_ships_retired_modules() -> None:
+    canonical = _REPO_ROOT / "shared" / "factory-ui"
+    assert [m for m in gate.RETIRED_MODULES if (canonical / m).exists()] == []
 
 
 def test_the_contract_lists_every_canonical_component() -> None:
@@ -170,7 +183,7 @@ def test_completeness_guard_is_wired_into_check_service(tmp_path: Path, name: st
     )
 
 
-@pytest.mark.parametrize("new", ["ProjectBreadcrumb.tsx", "tokens.css", "tailwind-theme.css"])
+@pytest.mark.parametrize("new", ["tokens.css", "tailwind-theme.css"])
 def test_module_absent_from_pinned_canonical_is_tolerated_only_when_listed(
     tmp_path: Path, new: str
 ) -> None:

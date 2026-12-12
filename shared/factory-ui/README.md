@@ -23,7 +23,6 @@ drift-gate convention the Factory family uses for `verification-core` and
 | `WorkColumn.tsx` | Column count, collapsed-row limit and remembered expansion | Give each item a project ID, item ID, collapse default and render callback. Pass the column's project ID for a project board and omit it for a fleet board. Columns in that scope share the expanded item. |
 | `CommandPalette.tsx` | Cmd-K palette: jump to views/tasks and run actions | The host assembles the flat `commands` list and supplies the task lane either as a local `tasks` list (filtered here) or via an async `onSearch(q)` that returns ranked results (federated search, #149). |
 | `PortalSwitcher.tsx` | Topbar switcher: the five portals (`plan`, `build`, `test`, `cockpit`, `meet`), current one active, others link out with `var(--f-<portal>)` accent dots | The host passes `current` (`'plan' \| 'build' \| 'test' \| 'cockpit' \| 'meet'`), optional `needsCount` (fleet human-blocked count badge on Cockpit), and optional `project={{ slug, portals }}`. Sibling URLs come from `VITE_*_URL` with live-portal fallbacks. |
-| `ProjectBreadcrumb.tsx` | Topbar `Project / <name>` with a searchable switch list; no delete or add (those live on the host's Projects page) | `projects: {slug, name}[]`, `currentSlug`, `onSelect(slug)`, optional `onViewAll()`. Router-neutral: the host navigates. |
 
 `CommandPalette` also takes optional `projects` + `onSwitchProject` (adds a
 "Switch project..." action), and `PortalSwitcher` an optional
@@ -64,7 +63,7 @@ Each portal vendors a declared subset of `shared/factory-ui/`:
 
 | Portal | Vendored files | Destination in portal repo |
 |--------|----------------|----------------------------|
-| PFactory, AIFactory, TFactory, CFactory | `CommandPalette.tsx`, `PortalSwitcher.tsx`, `ProjectBreadcrumb.tsx` | `apps/frontend-web/src/components/<file>` |
+| PFactory, AIFactory, TFactory, CFactory | `CommandPalette.tsx`, `PortalSwitcher.tsx` | `apps/frontend-web/src/components/<file>` |
 | PFactory, AIFactory, TFactory, CFactory | `AppShell.tsx`, `ProjectSwitcher.tsx`, `PipelineStrip.tsx`, `WorkCard.tsx`, `WorkColumn.tsx` | `apps/frontend-web/src/components/factory-ui/<file>` |
 | PFactory, AIFactory, TFactory, CFactory | `tokens.css`, `shell.css` | `apps/frontend-web/src/styles/<file>` |
 | PFactory, AIFactory, TFactory | `tailwind-theme.css` | `apps/frontend-web/src/styles/tailwind-theme.css` |
