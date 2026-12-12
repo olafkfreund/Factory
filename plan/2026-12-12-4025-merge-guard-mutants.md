@@ -280,7 +280,15 @@ None yet.
 
 ### Evidence
 
-None yet.
+The mutant runs apply one text replacement from the plan's table to a
+scratch copy of `scripts/pr_review_merge.py` and run
+`pytest -q tests/test_pr_review_merge.py` there.
+
+- 1: `pytest -q tests/test_pr_review_merge.py` → 52 passed
+- 1: `pytest -q tests/test_pr_review_merge.py` on the scratch copy with the fetched-head mutant, before the new tests → 49 passed (survived); after → 1 failed, 51 passed (test_stage_refuses_fetched_head_that_differs_from_github)
+- 1: the same with the staging-change mutant, before → 49 passed (survived); after → 2 failed, 50 passed (test_stage_refuses_head_or_base_change_during_staging, head and base)
+- O1: `pytest -q tests/test_pr_review_merge.py -k fetched_head` → 1 passed on the real script; fails with the fetched-head mutant
+- O2: `pytest -q tests/test_pr_review_merge.py -k change_during_staging` → 2 passed on the real script; both fail with the staging-change mutant
 
 ### Review triage
 

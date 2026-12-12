@@ -624,6 +624,54 @@ def test_stage_stops_before_fetch(
     assert len(gh.actions("view")) == 1 + len(clock.sleeps)
 
 
+def _stage_metadata(head: str, base: str = "main") -> dict[str, object]:
+    return {
+        "title": "PR title",
+        "body": "PR body",
+        "author": {"login": "contributor"},
+        "headRefOid": head,
+        "baseRefName": base,
+        "files": [{"path": "reviewed.txt"}],
+    }
+
+
+def _assert_nothing_staged(gh: FakeGH) -> None:
+    assert not (gh.root / "state" / "review").exists()
+
+
+def test_stage_refuses_fetched_head_that_differs_from_github(
+    gh: FakeGH, history: History, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # GitHub reports OTHER; the pull ref in origin holds history.reviewed.
+    gh.json(view(STAGE_FIELDS), info(OTHER))
+    # Everything after the fetch agrees with OTHER, so only the fetched-head check can refuse.
+    gh.json(view(METADATA), _stage_metadata(OTHER))
+    gh.json(view("comments"), {"comments": []})
+    gh.json(checks(required=False), [])
+    assert prm.main(["stage", REPO, NUMBER, "--clone", str(history.clone)]) == 1
+    assert_refused(gh, capsys, "fetched PR head does not match GitHub")
+    _assert_nothing_staged(gh)
+
+
+@pytest.mark.parametrize(
+    ("head", "base"), [(OTHER, "main"), (None, "release")], ids=["head", "base"]
+)
+def test_stage_refuses_head_or_base_change_during_staging(
+    gh: FakeGH,
+    history: History,
+    capsys: pytest.CaptureFixture[str],
+    head: str | None,
+    base: str,
+) -> None:
+    gh.json(view(STAGE_FIELDS), info(history.reviewed))
+    gh.json(view(METADATA), _stage_metadata(head or history.reviewed, base))
+    gh.json(view("comments"), {"comments": []})
+    gh.json(checks(required=False), [])
+    assert prm.main(["stage", REPO, NUMBER, "--clone", str(history.clone)]) == 1
+    assert_refused(gh, capsys, "PR head or base changed during staging")
+    _assert_nothing_staged(gh)
+
+
 @pytest.mark.parametrize(
     "change",
     [
