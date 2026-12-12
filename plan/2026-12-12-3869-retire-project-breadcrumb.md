@@ -42,14 +42,18 @@ Factory, branch `chore/3869-retire-project-breadcrumb`, base `main`. The manager
 1. Hub change: the file deletion, README, gate and tests from the decisions above.
    - In `tests/test_check_factory_ui_drift.py`, drop `"ProjectBreadcrumb.tsx"` from the CFactory extras (line 96), from the layout loop exception (line 110) and from the parametrize list (line 173).
    - Add `test_retired_module_in_pinned_canonical_is_tolerated`: a canonical that still holds `ProjectBreadcrumb.tsx` gives `check_service("aifactory", ...) == []` for a portal without a copy.
-   - Add `test_unknown_extra_canonical_file_still_fails`: an extra `Other.tsx` is reported.
+   - Add `test_hub_tree_no_longer_ships_retired_modules`: no name in `RETIRED_MODULES` exists in the real `shared/factory-ui/` (review F3). The old-pin fixture, where presence must pass, stays separate. Unknown extras are already covered at lines 152-169.
    → verify by:
    ```bash
    python3 -m pytest -q tests/test_check_factory_ui_drift.py
    python3 scripts/check_factory_ui_drift.py --self-test
-   for s in aifactory pfactory tfactory cfactory; do python3 scripts/check_factory_ui_drift.py --service $s --root /mnt/code/Source-home/GitHub/<repo> --canonical <hub tree at that portal's HUB_PIN_SHA>; done
    ```
-   All green.
+   All green. Then the real-portal check (review F2):
+   - For each of AIFactory, PFactory and TFactory at `origin/dev`, CFactory at `origin/dev` and RFactory at `origin/main`, take a clean snapshot (`git archive <rev> | tar -x -C <tmp>`).
+   - Read `HUB_PIN_SHA` from that snapshot's `.github/workflows/factory-ui-drift.yml`.
+   - Extract the hub's `shared/factory-ui` at that pin (`git archive <pin> shared/factory-ui`).
+   - Run `python3 scripts/check_factory_ui_drift.py --service <s> --root <snapshot> --canonical <extracted dir>` with this branch's script.
+   All five exit 0.
    Deps: none
    Traps:
    - Red first: write the retired-module test before the `RETIRED_MODULES` change and record its failure.
@@ -60,9 +64,9 @@ Factory, branch `chore/3869-retire-project-breadcrumb`, base `main`. The manager
 1. One PR each in AIFactory, PFactory and TFactory, on `dev`:
    - delete `apps/frontend-web/src/components/ProjectBreadcrumb.tsx` and `apps/frontend-web/src/components/__tests__/ProjectBreadcrumb.test.tsx`;
    - remove their entries in `apps/frontend-web/eslint.config.js` and `apps/frontend-web/SHELL_INVENTORY.md`;
-   - set `HUB_PIN_SHA` in `.github/workflows/factory-ui-drift.yml` to the hub merge commit.
+   - in `.github/workflows/factory-ui-drift.yml`, set `HUB_PIN_SHA` to the hub merge commit and remove the `ProjectBreadcrumb.tsx` references from the header comment and `pull_request.paths` (review F4; on `origin/dev`, lines 9 and 26 in AIFactory, 9 and 25 in PFactory and TFactory).
    Tick O2 on #3869 when all three are merged.
-2. A follow-up removes `RETIRED_MODULES` once all three pins postdate the deletion.
+2. A follow-up removes `RETIRED_MODULES` only when the `HUB_PIN_SHA` on every workflow branch of all five portals postdates the deletion. The workflow branches are `dev` and `main` for AIFactory, PFactory, TFactory and CFactory, and `main` for RFactory. CFactory and RFactory run the same checker from hub `main` and pin `1e08814` today (review F1). CFactory does not need to delete its own component; it only needs a pin bump.
 
 ## Tests
 
@@ -82,3 +86,9 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- codex-plan r1: 4 findings
+- codex-plan r1 F1 [blocker] removing RETIRED_MODULES after three portal PRs breaks CFactory and RFactory, which also pin a commit with the file => fixed (Post-merge 2 waits for every pin on every workflow branch)
+- codex-plan r1 F2 verify portal revisions from clean snapshots, not clone working trees => fixed (step 1 real-portal check)
+- codex-plan r1 F3 no check that the hub tree no longer ships the file => fixed (step 1 test_hub_tree_no_longer_ships_retired_modules)
+- codex-plan r1 F4 portal workflows keep stale ProjectBreadcrumb references => fixed (Post-merge 1)
