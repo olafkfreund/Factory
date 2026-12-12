@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 1c75800dbe68b833
+intent_digest: 541ce44a384d4b29
 issue: 4027
 intent: intent/2026-12-12-4027-provider-repo-flag.md
 ---
