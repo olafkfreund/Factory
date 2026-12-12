@@ -25,8 +25,6 @@ from factory_cli.runclock import (
     phase,
     tick_action,
 )
-from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -604,13 +602,14 @@ def test_mcp_tools_match_the_cli(
 def test_mcp_validator_rejects_a_json_boolean_for_wrap_up_fraction(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    server = FastMCP("test")
+    # The real SDK server, whichever major CI installed: mcp 2.x has no mcp.server.fastmcp.
+    server: Any = mcp_server._create_mcp_server("test")
     monkeypatch.setattr(mcp_server, "_create_mcp_server", lambda _name: server)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     mcp_server.build_mcp_server()
 
     arguments = json.loads('{"state_file": "run.json", "minutes": 5, "wrap_up_fraction": true}')
-    with pytest.raises(ToolError, match="wrap_up_fraction"):
+    with pytest.raises(Exception, match="wrap_up_fraction"):
         asyncio.run(server.call_tool("run_clock_start", arguments))
     assert list(tmp_path.iterdir()) == []

@@ -252,6 +252,13 @@ diff review covers them.
   swapped to a symbolic link during lock contention, exclusive locking during
   spend writes, the exact watchdog message, the deadline at a wrap-up fraction
   of 1, and rejection of a JSON boolean by the registered FastMCP validator.
+- After the PR's hub pytest check failed: `test_runclock.py` imported
+  `mcp.server.fastmcp` at module level, and CI resolves `mcp>=1.0,<3.0` to
+  mcp 2.x, which has no such module, so the whole suite stopped at collection.
+  The JSON-boolean test now builds its server with the package's own
+  `_create_mcp_server`, which picks `MCPServer` (2.x) or `FastMCP` (1.x), and
+  expects any exception naming `wrap_up_fraction`. Checked on mcp 2.3.0 and
+  1.30.0: 53 passed each. No production code changed.
 
 ### Evidence
 
