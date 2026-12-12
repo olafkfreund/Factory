@@ -100,3 +100,5 @@ None yet.
 - codex-plan r1 F2 verify portal revisions from clean snapshots, not clone working trees => fixed (step 1 real-portal check)
 - codex-plan r1 F3 no check that the hub tree no longer ships the file => fixed (step 1 test_hub_tree_no_longer_ships_retired_modules)
 - codex-plan r1 F4 portal workflows keep stale ProjectBreadcrumb references => fixed (Post-merge 1)
+- agy-diff r1: 1 findings
+- agy-diff r1 F1 the README intro still names the project breadcrumb => fixed (adc5afd)
