@@ -24,7 +24,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 # The canonical tree lives under a hyphenated directory, so it is imported via
 # sys.path, as the other provider guards do.
 sys.path.insert(0, str(_REPO_ROOT / "shared" / "factory-github"))
-from gh_client import GHClient, GHCommandResult  # type: ignore[import-not-found]  # noqa: E402
+from gh_client import GHClient, GHCommandResult  # noqa: E402
 
 _SINCE = "2026-01-01T00:00:00Z"
 _GET = ["api", "--method", "GET"]
