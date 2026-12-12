@@ -117,10 +117,11 @@ SECRET_PATTERNS: tuple[SecretPattern, ...] = (
     ),
     # The scheme part starts at the LAST letter before "://" (one letter, then only
     # digits and "+.-"), so a long run is read once. Widening the class back to
-    # [a-z0-9+.-] finds the same secrets in quadratic time (Factory#4023).
+    # [A-Za-z0-9+.-] finds the same secrets in quadratic time (Factory#4023).
+    # The letter is either case: schemes are case-insensitive (Factory#4024).
     _p(
         "url-userinfo",
-        r"(?P<scheme>[a-z][0-9+.-]*://)(?P<user>[^:@/\s]+):(?P<secret>[^@/\s]+)@",
+        r"(?P<scheme>[A-Za-z][0-9+.-]*://)(?P<user>[^:@/\s]+):(?P<secret>[^@/\s]+)@",
         "Credential embedded in a URL (scheme://user:secret@host).",
     ),
 )
