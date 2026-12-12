@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 issue: 3869
 intent: intent/2026-12-12-3869-retire-project-breadcrumb.md
 ---
