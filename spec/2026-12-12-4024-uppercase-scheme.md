@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 101a0baae1d260f1
+intent_digest: 44de012e70a5d389
 issue: 4024
 intent: intent/2026-12-12-4024-uppercase-scheme.md
 ---
