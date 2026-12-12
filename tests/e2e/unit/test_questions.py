@@ -118,7 +118,12 @@ def test_wip_lookup_uses_task_branch(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_default_branch_commit_scan_is_owner_guarded(monkeypatch: pytest.MonkeyPatch) -> None:
     github = GitHub()
     paths: list[str] = []
-    monkeypatch.setattr(github, "request", lambda _method, path: paths.append(path) or [])
+
+    def request(_method: str, path: str) -> list[Any]:
+        paths.append(path)
+        return []
+
+    monkeypatch.setattr(github, "request", request)
     assert github.default_branch_commits("olafkfreund/e2e") == []
     assert paths == ["/repos/olafkfreund/e2e/commits?sha=main&per_page=100&page=1"]
     with pytest.raises(ValueError, match="unsafe owner"):
@@ -261,7 +266,7 @@ class _Operations:
         self.answer = answer
         self.answered = True
         self.answered_qid = qid
-        result = CONTRACT["mcp"]["answer_question"]["result"].copy()
+        result: dict[str, Any] = CONTRACT["mcp"]["answer_question"]["result"].copy()
         result["question"] = {**result["question"], "id": qid, "answer": answer}
         return result
 
@@ -524,7 +529,7 @@ def test_p5_question_journey_ends_as_expected_stop_after_s3() -> None:
 def test_p1_question_journey_ends_after_merge() -> None:
     answered = {"task_id": "a1:spec", "status": "completed", "terminal": True}
     merged = {"merged_by_service": True, "checks_green": True}
-    stages = {
+    stages: dict[str, dict[str, Any]] = {
         "S1": _S1,
         "S2": _S2,
         "S3": {**answered, "answer_delivered": True, "question_answered": True},
