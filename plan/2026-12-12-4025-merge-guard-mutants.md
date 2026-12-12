@@ -311,3 +311,4 @@ scratch copy of `scripts/pr_review_merge.py` and run
 - claude-plan r1 F2 environment-only remark => rejected: about the reviewer's environment, not the plan
 - claude-plan r1 F3 step 3 could be tiered light => rejected: four services vendor the file, so standard stays
 - claude-plan r1 F4 close_issue is about 15 lines above reopen_issue, not two => fixed (plan step 3 trap)
+- claude-diff r1: 0 findings
