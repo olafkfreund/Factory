@@ -64,7 +64,7 @@ async def test_gh_reopens_with_the_cli(fail: bool, expected: bool) -> None:
     gh = _FakeGh(fail=fail)
     provider = GitHubProvider(_repo="acme/widgets", _gh_client=gh)
     assert await provider.reopen_issue(7) is expected
-    assert gh.calls == [["issue", "reopen", "7"]]
+    assert gh.calls == [["issue", "reopen", "7", "-R", "acme/widgets"]]
 
 
 @pytest.mark.asyncio
