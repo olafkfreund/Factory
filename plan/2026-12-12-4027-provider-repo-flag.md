@@ -27,7 +27,7 @@ nothing is handed off.
   `enable_auto_merge`, `close_pr`, `create_issue`, `close_issue`,
   `create_label` and `list_labels`.
 - **What:** each command gets `"-R", self._repo` as its last two
-  arguments, inline, the shape #4025 gave `reopen_issue`. No helper
+  arguments, inline, the shape #4028 gives `reopen_issue`. No helper
   method, no call to the client's private `_add_repo_flag`.
 - **Unchanged:** `GHClient.run`, the two `gh api graphql` calls, every
   existing flag and its order, the error handling and the return values.
@@ -36,7 +36,8 @@ nothing is handed off.
   list. It uses `asyncio.run` and a fake client with only `run`, so it
   needs no `httpx` and no pytest plugin and cannot be skipped.
 - **Out of scope:** the five `GHClient` `issue_*` helpers without `-R` and
-  the `gh api` helpers that use the `{owner}/{repo}` placeholder.
+  the `gh api` helpers that use the `{owner}/{repo}` placeholder
+  (Factory#4029).
 - **Portals:** AIFactory, PFactory, TFactory and CFactory re-vendor the
   file after the merge; that is outcome O3 and is post-merge.
 
@@ -126,7 +127,7 @@ nothing is handed off.
                *["--label", "bug", "--assignee", "octocat"],
            ],
        ),
-       ("close_issue", lambda p: p.close_issue(7), ["issue", "close", "7"]),
+       ("close_issue", lambda p: p.close_issue("7"), ["issue", "close", "7"]),
        (
            "create_label",
            lambda p: p.create_label(LabelData(name="bug", color="ff0000", description="Broken")),
@@ -174,7 +175,11 @@ nothing is handed off.
      that are already on `main`, and the portals vendor it byte-exact, so
      an unrelated formatting change would spread to four repositories.
    - The new test needs `-> None` and typed arguments; the mypy ratchet on
-     `scripts,tests` is strict.
+     `scripts,tests` is strict. Run that ratchet where pytest is importable,
+     for example
+     `uv run --python 3.11 --with 'mypy==1.18.2' --with types-PyYAML --with 'pydantic>=2' --with pytest python scripts/ratchet_lint.py --tool mypy --base origin/main --package scripts,tests`.
+     The system mypy cannot see pytest and reports a false
+     `untyped-decorator` error on the parametrised test.
    - After the code change run `graphify update .`. `graphify-out/` is not
      in `files:`, so leave its changes uncommitted.
    - The PR says `Refs #4027`, not `Closes`, because O3 is post-merge.
@@ -225,4 +230,8 @@ None yet.
 
 ### Review triage
 
-None yet.
+- claude-plan r1: 4 findings
+- claude-plan r1 F1 the system mypy reports a false untyped-decorator error on the new test => fixed (plan step 1 Trap names an environment with pytest for the mypy ratchet)
+- claude-plan r1 F2 the reopen_issue shape comes from #4028, not #4025 => fixed (plan Decisions wording)
+- claude-plan r1 F3 close_issue takes an IssueRef, so the case should pass "7" => fixed (plan step 1 test)
+- claude-plan r1 F4 tier confirmation: standard stays => rejected: a confirmation, nothing to change
