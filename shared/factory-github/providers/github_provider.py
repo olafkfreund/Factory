@@ -372,7 +372,7 @@ class GitHubProvider:
         if gh is None:
             return False
         try:
-            await gh.run(["issue", "reopen", str(n)])
+            await gh.run(["issue", "reopen", str(n), "-R", self._repo])
             return True
         except Exception:  # noqa: BLE001 - same "did it reopen" contract as close_issue
             return False
