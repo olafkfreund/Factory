@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 01de0fcd40a3f760
+spec_digest: dec8fad144536395
 issue: 4033
 spec: spec/2026-12-12-4033-private-key-body.md
 tiers:
