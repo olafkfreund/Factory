@@ -130,11 +130,15 @@ Revert the merge commit. Both copies of the file go back together. The product r
 
 ## Deviations
 
-None yet.
+- Step 1(b): the doubling test uses 4000 vs 8000 unclosed headers (plan review nit: 2000 vs 4000 ran under 1 ms and was noise-prone). Larger sizes keep the mutant run bounded.
+- Step 1 (D1): the regex literal is split across three adjacent raw strings so the line fits ruff E501 (100); the pattern is unchanged.
+- PR body says `Closes #4033` at the owner-wave instruction; the plan said `Refs` because the product repositories still need the pin bump (Post-merge 1).
 
 ## Evidence
 
-None yet.
+- 1 red: before D1, 14 failed / 82 passed in test_secrets.py and test_org_context.py (PGP armor, whole, two keys, cut, JSON, one finding, six END labels, both org-pack cases).
+- 1 mutant: with the second branch removed, the timing tests did not finish within 100 s (quadratic), so they fail; with D1 they pass in under 1 s.
+- 1 green: three runs of the two files, 96 passed each; shared/factory-common/tests 124 passed; test_factory_cli.py 104 passed; hub tests -k "secret or redact or url_safety or harness" 167 passed; ruff check and format clean; cmp of the vendored copy silent.
 
 ## Review triage
 

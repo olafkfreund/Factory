@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import random
 import re
 import sys
@@ -39,6 +40,62 @@ def test_private_key_header_detected() -> None:
     text = "-----BEGIN OPENSSH PRIVATE KEY-----\nbody\n"
     assert secrets.contains_secret(text)
     assert "-----BEGIN" not in secrets.redact(text)
+
+
+# Key lines are built by concatenation so this file holds no key-shaped line.
+_KEY_BEGIN = "-----BEGIN RSA PRIVATE" + " KEY-----"
+_KEY_END = "-----END RSA PRIVATE" + " KEY-----"
+_KEY_LINE = "MIIEpAIBAAKCAQEA7" + "b" * 47
+_KEY = _KEY_BEGIN + "\n" + (_KEY_LINE + "\n") * 25 + _KEY_END
+
+
+def test_pgp_armor_is_detected_and_redacted() -> None:
+    begin = "-----BEGIN PGP PRIVATE" + " KEY BLOCK-----"
+    end = "-----END PGP PRIVATE" + " KEY BLOCK-----"
+    armor = begin + "\n\n" + (_KEY_LINE + "\n") * 25 + "=AbCd\n" + end
+    assert secrets.contains_secret(armor)
+    assert secrets.scan(armor) == [("private-key-block", armor)]
+    out = secrets.redact("a\n" + armor + "\nafter\n")
+    assert out == "a\n" + secrets.PLACEHOLDER + "\nafter\n"
+
+
+@pytest.mark.parametrize(
+    ("label", "suffix"),
+    [("", ""), ("EC ", ""), ("OPENSSH ", ""), ("DSA ", ""), ("PGP ", ""), ("PGP ", " BLOCK")],
+)
+def test_other_end_labels_close_a_private_key(label: str, suffix: str) -> None:
+    begin = "-----BEGIN " + label + "PRIVATE" + " KEY" + suffix + "-----"
+    end = "-----END " + label + "PRIVATE" + " KEY" + suffix + "-----"
+    out = secrets.redact(begin + "\nbody\n" + end + "\nafter")
+    assert out == secrets.PLACEHOLDER + "\nafter"
+
+
+def test_redact_removes_a_whole_private_key() -> None:
+    out = secrets.redact("deploy key:\n" + _KEY + "\nafter\n")
+    assert out == "deploy key:\n" + secrets.PLACEHOLDER + "\nafter\n"
+
+
+def test_redact_keeps_the_text_between_two_private_keys() -> None:
+    p = secrets.PLACEHOLDER
+    out = secrets.redact("a\n" + _KEY + "\nbetween\n" + _KEY + "\nz\n")
+    assert out == "a\n" + p + "\nbetween\n" + p + "\nz\n"
+
+
+def test_redact_removes_a_cut_private_key() -> None:
+    cut = "x\n" + _KEY_BEGIN + "\n" + (_KEY_LINE + "\n") * 25
+    assert secrets.redact(cut) == "x\n" + secrets.PLACEHOLDER
+
+
+def test_redact_removes_a_private_key_inside_a_json_string() -> None:
+    out = secrets.redact(json.dumps({"key": _KEY, "after": "kept"}))
+    assert _KEY_LINE not in out
+    assert "END RSA" not in out
+    assert "kept" in out
+
+
+def test_a_private_key_is_one_scan_finding() -> None:
+    assert secrets.scan(_KEY) == [("private-key-block", _KEY)]
+    assert secrets.contains_secret(_KEY)
 
 
 def test_redact_replaces_full_token() -> None:
@@ -115,6 +172,11 @@ _LONG_INPUTS = {
     "long-user": "a://" + "u" * 17000,
     "uppercase-token": "X" * 17000,
     "mixed-case": "aB" * 8500,
+    "key-headers-no-end": (_KEY_BEGIN + "\n") * 600,
+    "key-header-long-body": _KEY_BEGIN + "\n" + "A" * 17000,
+    "key-pairs": (_KEY_BEGIN + "\nx\n" + _KEY_END + "\n") * 280,
+    # the END line lacks one dash
+    "key-near-miss-end": (_KEY_BEGIN + "\n" + _KEY_END[:-1] + "\n") * 300,
 }
 
 
@@ -131,6 +193,13 @@ def _best(text: str) -> float:
 @pytest.mark.parametrize("text", _LONG_INPUTS.values(), ids=_LONG_INPUTS.keys())
 def test_redact_is_not_slower_on_long_unbroken_input(text: str) -> None:
     assert _best(text) <= 20 * _best(_SHORT_LINES)
+
+
+def test_redact_time_doubles_with_many_unclosed_key_headers() -> None:
+    # Linear gives a ratio near 2, a quadratic pattern near 4; sizes are large
+    # enough that timer noise does not decide it.
+    small = _best((_KEY_BEGIN + "\n") * 4000)
+    assert _best((_KEY_BEGIN + "\n") * 8000) <= 3 * small
 
 
 # The url-userinfo pattern before #4023 and #4024: lowercase schemes only.
