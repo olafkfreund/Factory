@@ -95,10 +95,15 @@ SECRET_PATTERNS: tuple[SecretPattern, ...] = (
         r"(?:A3T[A-Z0-9]|AKIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASIA)[A-Z0-9]{16}",
         "AWS access key id.",
     ),
+    # The second branch redacts a key cut off before its footer; without it,
+    # many BEGIN lines with no END take quadratic time (Factory#4033).
     _p(
         "private-key-block",
-        r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----",
-        "PEM/OpenSSH private-key header.",
+        r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY(?: BLOCK)?-----"
+        r"(?:[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY(?: BLOCK)?-----"
+        r"|[\s\S]*)",
+        "PEM/OpenSSH private key, header through footer "
+        "(or to the end of the text when the footer is missing).",
     ),
     _p(
         "authorization-bearer",

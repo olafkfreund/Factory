@@ -204,6 +204,40 @@ def test_secret_in_body_is_redacted(tmp_path: Path) -> None:
     assert PLACEHOLDER in ctx.text
 
 
+# Key lines are built by concatenation so this file holds no key-shaped line.
+_KEY_BEGIN = "-----BEGIN RSA PRIVATE" + " KEY-----"
+_KEY_END = "-----END RSA PRIVATE" + " KEY-----"
+_KEY_LINE = "MIIEpAIBAAKCAQEA7" + "b" * 47
+
+
+def test_private_key_body_is_not_in_the_pack(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    key = _KEY_BEGIN + "\n" + (_KEY_LINE + "\n") * 25 + _KEY_END
+    _write(repo, "CLAUDE.md", "Deploy key:\n" + key + "\nrules after\n")
+    text = _build(repo).text
+    assert _KEY_LINE not in text
+    assert "END RSA" not in text
+    assert "rules after" in text
+
+
+def test_private_key_cut_by_the_file_cap_is_not_in_the_pack(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    limit = org_context.MAX_FILE_BYTES + org_context.REDACT_OVERLAP + org_context._PATTERN_CONTEXT
+    body = (
+        "Deploy key:\n"
+        + "." * (org_context.MAX_FILE_BYTES - 300)
+        + "\n"
+        + _KEY_BEGIN
+        + "\n"
+        + (_KEY_LINE + "\n") * 25
+    )
+    # END must start at or past the read limit so the cut branch is the one tested.
+    assert len(body.encode()) >= limit
+    assert body.index(_KEY_BEGIN) < org_context.MAX_FILE_BYTES - 100
+    _write(repo, "CLAUDE.md", body + _KEY_END + "\n")
+    assert _KEY_LINE not in _build(repo).text
+
+
 def test_digest_is_stable_and_tracks_content(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     _write(repo, "CONTRIBUTING.md", "one\n")
