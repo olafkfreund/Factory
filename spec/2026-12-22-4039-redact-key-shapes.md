@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_digest: 857b7f5797a7b265
+approved_digest: 42f1476c5fd6227a
 intent_digest: d50b49995108d939
 issue: 4039
 intent: intent/2026-12-22-4039-redact-key-shapes.md
@@ -28,9 +28,9 @@ All changes are in `shared/factory-common/factory_common/secrets.py`.
 `redact()` collects spans, in the offsets of the untouched text, from two views, and removes their union:
 
 1. every match of every rule on the **original** text (the `secret` group where the rule has one, else the whole match);
-2. **what `redact()` removes today**: the rules applied one after another, with the private-key rule as it is before this change (a block ends at the first END marker of any listed label), on a working copy where each removed character becomes `*`, so the offsets do not move.
+2. **what `redact()` removes today**: the rules applied one after another, with the private-key rule as it is before this change (a block ends at the first END marker of any listed label), on a working copy where each removed character becomes `*`, so the offsets do not move. On the same copy the current rules are then applied one after another.
 
-View 2 is today's behaviour by construction, so nothing removed today survives. View 1 closes the three gaps. The old private-key regex stays in the module as a private rule used only by view 2.
+The first pass of view 2 is today's behaviour by construction, so nothing removed today survives. The second pass lets a later rule see past a block that only the new key rule removes, so a URL password around such a block is removed for every label (diff review). View 1 closes the three gaps. The old private-key regex stays in the module as a private rule used only by view 2.
 
 The spans are sorted and the overlapping ones merged; spans that only touch stay separate. Each becomes one placeholder. The span collection is a private helper, `_spans(text)`, so the tests can compare it with applying the rules one after another.
 
@@ -67,6 +67,7 @@ Not covered, unchanged from today:
 
 - interleaved blocks (BEGIN A, BEGIN B, END A, END B): the tail of B stays;
 - an END marker with the block's own label quoted inside the block closes it there;
+- the start of a URL password that holds a block with a foreign END line before its own: the URL rule does not see past the rest of the block;
 - two key blocks used as two dictionary keys in `factory-cli`'s `redact_structure()` collapse into one entry, as any two secrets used as keys do today;
 - the four-dash SSH2 header form, PuTTY key files, lower-case labels;
 - a key cut inside its header or at its start, and callers that redact one line at a time.
