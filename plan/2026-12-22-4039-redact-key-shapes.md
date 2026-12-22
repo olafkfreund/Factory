@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_digest: 945f2d730e518401
+approved_digest: aa6a5691a0693e65
 spec_digest: 857b7f5797a7b265
 issue: 4039
 spec: spec/2026-12-22-4039-redact-key-shapes.md
