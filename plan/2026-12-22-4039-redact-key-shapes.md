@@ -25,20 +25,21 @@ Factory hub, branch `fix/4039-redact-key-shapes` off `origin/main`. Two steps, i
 ## Decisions carried from the spec
 
 - **Problem.** `redact()` keeps (a) a key with the `ENCRYPTED PRIVATE KEY` label, (b) what follows an END line whose label differs from the BEGIN line, (c) a value whose start an earlier rule consumed (token then key, URL or header).
-- **D1 pattern.** The `private-key-block` regex becomes `-----BEGIN (?P<label>[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----(?:[\s\S]*?-----END (?P=label)-----|[\s\S]*)`. Any upper-case private-key label; only its own END line closes it; without one the match runs to the end of the text. No group named `secret`. The name `private-key-block` stays.
-- **D2 `redact()`.** Spans of every rule on the original text, overlapping ones merged (touching ones not), one placeholder each, then today's sequential loop once over the result. No span: the text is returned unchanged.
+- **D1 pattern.** The `private-key-block` regex becomes `-----BEGIN (?P<label>[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----(?:[\s\S]*?-----END (?P=label)-----|[\s\S]*)`. The label is a run of capitals, digits and spaces ending in `PRIVATE KEY` (no hyphens); only an END marker with the same label closes it, wherever in a line it stands; without one the match runs to the end of the text. No group named `secret`. The name `private-key-block` stays.
+- **D2 `redact()`.** Spans, in original offsets, of every rule on the original text and of every match found while applying the rules one after another to a same-length masked copy (`*`, with `@` kept). Overlapping spans merge, touching ones do not; one placeholder each.
+- **Order of the steps.** D2 lands first: D1 without D2 would leave the start of a URL password when a block reaches past its `@`.
 - **D3 copies.** The `factory-cli` copy is made with `cp`. Product repositories re-vendor later.
 - `scan()` and `contains_secret()` do not change.
 - **Fail closed, accepted:** a mismatched END line removes more than today, to the end of the text when no matching line follows; a quoted header line with no END line removes the rest; overlapping matches give one placeholder.
-- **Not covered:** interleaved blocks, four-dash SSH2 headers, PuTTY files, lower-case labels, a key cut inside its header, callers that redact line by line.
+- **Not covered:** interleaved blocks, a same-label END marker quoted inside a block, four-dash SSH2 headers, PuTTY files, lower-case or hyphenated labels, a key cut inside its header, callers that redact line by line, and two key blocks used as dictionary keys in `factory-cli` collapsing into one entry.
 
 ## Done when
 
 | Outcome | Proven by | When |
 |---|---|---|
-| O1 any upper-case private-key label is detected and removed whole | step 1 label and cut-key tests, red before | pre-merge |
-| O2 a block is closed only by its own END line | step 1 crossed and foreign END line tests, red before | pre-merge |
-| O3 every span any rule finds is removed, and nothing removed today survives | step 2 overlap, span and URL-password tests | pre-merge |
+| O1 a private-key label of the D1 form is detected and removed whole | step 2 label and cut-key tests, red before | pre-merge |
+| O2 a block is closed only by its own END marker | step 2 crossed and foreign END tests, red before | pre-merge |
+| O3 every span any rule finds is removed, and nothing removed today survives | step 1 exact-output, URL-password and seeded tests; step 2 foreign-footer URL case | pre-merge |
 | O4 public keys, certificates and ordinary text are unchanged | `test_ordinary_text_survives`, existing between-keys and clean-text tests | pre-merge |
 | O5 redaction stays linear | new `_LONG_INPUTS` cases, existing doubling test, mutant run | pre-merge |
 | O6 the vendored copy is byte-identical | `cmp`, `test_vendored_factory_common_matches_canonical` | pre-merge |
@@ -64,77 +65,94 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
     return "-----" + kind + " " + label + "-----"
 ```
 
-`P` below is `secrets.PLACEHOLDER`; `L` is `_KEY_LINE`.
+`P` below is `secrets.PLACEHOLDER`; `L` is `_KEY_LINE`; `FOREIGN` is the RSA BEGIN line, `L` and the EC END line joined by newlines.
 
-1. **The pattern (D1).** `shared/factory-common/factory_common/secrets.py`, the `private-key-block` entry (lines 98-107), and `shared/factory-common/tests/test_secrets.py`.
-
-   Tests first:
-   - `test_labels_the_list_missed_are_detected_and_redacted`, parametrized over `"ENCRYPTED "`, `"SSH2 ENCRYPTED "`, `"ANY "`: with `block = BEGIN + "\n" + L + "\n" + END`, `contains_secret(block)`, `scan(block) == [("private-key-block", block)]`, `redact("a\n" + block + "\nafter\n") == "a\n" + P + "\nafter\n"`.
-   - `test_a_cut_encrypted_key_is_removed_to_the_end`: `redact("x\n" + BEGIN + "\n" + (L + "\n") * 3) == "x\n" + P`.
-   - `test_a_crossed_end_line_does_not_close_a_key`: `"a\n"`, BEGIN RSA, `L`, END EC, `"tail"`, END RSA, `"after\n"` on separate lines gives `"a\n" + P + "\nafter\n"`.
-   - `test_a_key_with_only_a_foreign_end_line_is_removed_to_the_end`: parametrized over (BEGIN RSA, END EC) and (BEGIN PGP with ` BLOCK`, END PGP without it): `"a\n"`, BEGIN, `L`, END, `"more\n"` gives `"a\n" + P`.
-   - `test_an_encrypted_and_a_plain_key_keep_the_text_between`: two complete blocks with those labels give `"a\n" + P + "\nbetween\n" + P + "\nz\n"`.
-   - `test_ordinary_text_survives`, parametrized: blocks (BEGIN, `L`, END) labelled `PUBLIC KEY`, `RSA PUBLIC KEY`, `CERTIFICATE`, `CERTIFICATE REQUEST`, `PGP PUBLIC KEY BLOCK`, `PGP MESSAGE`, and the prose `"An ENCRYPTED PRIVATE KEY block needs a passphrase; BEGIN PRIVATE KEY opens a plain one.\n"` (built from `_PRIVATE`). For each: `redact(text) == text`, `scan(text) == []`, `not contains_secret(text)`.
-   - New `_LONG_INPUTS` entries, under the existing 20-times budget: `"encrypted-headers-no-end"` (ENCRYPTED BEGIN line times 600), `"crossed-end-lines"` ((BEGIN RSA, END EC) times 300), `"long-label-no-dashes"` (`"-----BEGIN " + (_PRIVATE + " ") * 1500`), `"long-label-then-end-lines"` (a BEGIN line whose label repeats `_PRIVATE` 700 times, then an END line with a shorter repeated label times 200).
-
-   Red run: `pytest -q -p no:cacheprovider $TESTS`. Expected red: the label, cut-encrypted, crossed, foreign-END and encrypted-and-plain cases. Green before and after: the ordinary-text and long-input cases.
-
-   Then set the regex to D1. Extend the comment above the entry with one line: the END line must carry the BEGIN line's label (#4039). Description: `PEM/OpenSSH private key, header through the footer with the same label (or to the end of the text when there is none).` Then `cp $CANON $COPY`.
-
-   Mutant run for the timing tests, in the working tree only: remove `|[\s\S]*` and make the remaining group optional (`(?:...)?`), run `$TESTS`, record that the doubling test or a long-input case fails, restore.
-   → verify by: `pytest -q -p no:cacheprovider shared/factory-common/tests` passes; `cmp $CANON $COPY` prints nothing.
-   Deps: none
-   Traps: never edit the vendored copy by hand; the END search stays lazy (`*?`), a greedy one joins two keys; the existing `test_private_key_header_detected` and `test_other_end_labels_close_a_private_key` must pass unchanged.
-   Skills: none
-
-2. **`redact()` reads the original text (D2).** Same two files (`redact()`, lines 151-161 before step 1).
+1. **`redact()` reads the original text (D2).** `shared/factory-common/factory_common/secrets.py`, `redact()` (lines 151-161) and `shared/factory-common/tests/test_secrets.py`.
 
    Tests first:
    - `test_a_key_straight_after_a_token_is_removed`, parametrized over `"xoxb-" + "1" * 12`, `"sk-ant-" + "a" * 12`, `"glpat-" + "x" * 20`: `redact(token + _KEY + "\nafter\n") == P + "\nafter\n"`.
    - `test_no_rule_consumes_what_another_needs`, parametrized (input, expected):
      - `"xoxb-" + "1" * 12 + "-https://u:fakepw@h"` gives `P + "://u:" + P + "@h"`;
      - `"sk-ant-" + "a" * 12 + "Authorization: Bearer faketokenvalue"` gives `P + ": Bearer " + P`;
-     - `"Authorization: Bearer ghp_" + "a" * 36 + ".tail"` gives `"Authorization: Bearer " + P`.
-   - `test_every_scan_span_is_removed`: for each input above, `all(span not in redact(text) for _, span in scan(text))`.
+     - `"Authorization: Bearer ghp_" + "a" * 36 + ".tail"` gives `"Authorization: Bearer " + P`;
+     - `"Authorization: Bearer ghp_" + "a" * 36 + ".https://u:pw" + _KEY + "@h"` gives `"Authorization: Bearer " + P + "://u:" + P + "@h"`.
    - `test_a_url_password_around_a_key_is_still_removed`: `redact("https://u:pw" + _KEY + "@h") == "https://u:" + P + "@h"`.
    - `test_touching_keys_stay_two_placeholders`: `redact(_KEY + _KEY) == P + P`.
+   - `test_nothing_removed_by_applying_the_rules_in_turn_survives`: a helper in the test applies `SECRET_PATTERNS` one after another with `PLACEHOLDER`, as `redact()` does today, keeping for every character of the working string its offset in the input (`None` for placeholder characters), and returns the set of input offsets removed. Over 20,000 strings from `random.Random(4039)`, each 1 to 10 pieces joined, the set is a subset of the offsets covered by `secrets._spans(text)`, and so is the span of every rule's match on the original text; at least 1,000 strings must remove something. Pieces: the RSA and EC BEGIN and END lines and the PGP BEGIN line (built with `_line`), `"Authorization: Bearer "`, `"authorization=Basic "`, `"PRIVATE-TOKEN: "`, `"https://"`, `"https://u:pw"`, `"://"`, `"u:"`, `"pw"`, `"@h"`, `"@"`, `"."`, `"-"`, `" "`, `"\n"`, `":"`, `"/"`, `"="`, `"a"`, `"faketoken"`, and the fake slack, anthropic, GitHub (`ghp_` and 36 characters), GitLab and AWS (`AKIA` and 16 characters) tokens, each built by concatenation.
    - New `_LONG_INPUTS` entries: `"many-tokens"` (`("xoxb-" + "1" * 12 + " ") * 900`), `"many-overlaps"` (`("Authorization: Bearer ghp_" + "a" * 36 + "\n") * 250`).
 
-   Red run: expected red: the token-then-key, rule-order and span cases. Green before and after: URL password, touching keys, long inputs.
+   Red run: `pytest -q -p no:cacheprovider $TESTS`. Expected red: the token-then-key, rule-order and seeded cases (the last one because `_spans` does not exist). Green before and after: URL password, touching keys, long inputs.
 
-   Then replace the body of `redact()`:
+   Then replace `redact()` with:
 
    ```python
-   spans = sorted(
-       match.span("secret") if match.groupdict().get("secret") is not None else match.span()
-       for pattern in SECRET_PATTERNS
-       for match in pattern.regex.finditer(text)
-   )
-   if not spans:
-       return text
-   merged = spans[:1]
-   for start, end in spans[1:]:
-       if start < merged[-1][1]:  # overlap: one placeholder; touching spans stay two
-           merged[-1] = (merged[-1][0], max(merged[-1][1], end))
-       else:
-           merged.append((start, end))
-   parts, done = [], 0
-   for start, end in merged:
-       parts += [text[done:start], PLACEHOLDER]
-       done = end
-   result = "".join([*parts, text[done:]])
-   # A URL password that spans a replaced block only matches after the replacement.
-   for pattern in SECRET_PATTERNS:
-       result = pattern.regex.sub(pattern.redacted, result)
-   return result
+   def _spans(text: str) -> list[tuple[int, int]]:
+       """Sorted, non-overlapping spans of *text* that ``redact`` removes."""
+       spans: list[tuple[int, int]] = []
+
+       def span(match: re.Match[str]) -> tuple[int, int]:
+           return match.span("secret") if match.groupdict().get("secret") is not None else match.span()
+
+       def mask(match: re.Match[str]) -> str:
+           start, end = span(match)
+           spans.append((start, end))
+           whole, at = match.group(0), match.start()
+           # Same length, so offsets stay those of *text*; "@" stays for url-userinfo.
+           return whole[: start - at] + re.sub("[^@]", "*", text[start:end]) + whole[end - at :]
+
+       masked = text
+       for pattern in SECRET_PATTERNS:
+           spans.extend(map(span, pattern.regex.finditer(text)))
+           masked = pattern.regex.sub(mask, masked)
+       merged: list[tuple[int, int]] = []
+       for start, end in sorted(spans):
+           if merged and start < merged[-1][1]:  # overlap; touching spans stay two
+               merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+           else:
+               merged.append((start, end))
+       return merged
+
+
+   def redact(text: str) -> str:
+       parts, done = [], 0
+       for start, end in _spans(text):
+           parts += [text[done:start], PLACEHOLDER]
+           done = end
+       return "".join([*parts, text[done:]])
    ```
 
-   The docstring says: every rule reads the original text, overlapping matches become one placeholder. In the table comment, replace "redaction applies every pattern" with "every pattern reads the original text". Then `cp $CANON $COPY`.
+   Keep `redact()`'s docstring and add to it: every rule reads the original text, and overlapping matches become one placeholder. In the table comment, replace "redaction applies every pattern" with "every pattern reads the original text". Then `cp $CANON $COPY`.
 
-   Mutant run: delete the final sequential loop (return the joined string), record that `test_a_url_password_around_a_key_is_still_removed` fails, restore.
-   → verify by: the commands under Tests.
+   Mutant runs, in the working tree only, each restored afterwards: (a) drop the `masked` view (original-text spans only): `test_a_url_password_around_a_key_is_still_removed` fails; (b) remove the `spans.extend` line (masked view only): the token-then-key cases fail.
+   -> verify by: `pytest -q -p no:cacheprovider shared/factory-common/tests` passes; `cmp $CANON $COPY` prints nothing.
+   Deps: none
+   Traps: never edit the vendored copy by hand; overlap is `start < previous end`, not `<=`; keep `SecretPattern.redacted` (the url-userinfo tests use it).
+   Skills: none
+
+2. **The pattern (D1).** The same two files; the `private-key-block` entry is at lines 98-107.
+
+   Tests first:
+   - `test_labels_the_list_missed_are_detected_and_redacted`, parametrized over `"ENCRYPTED "`, `"SSH2 ENCRYPTED "`, `"ANY "`: with `block = BEGIN + "\n" + L + "\n" + END`, `contains_secret(block)`, `scan(block) == [("private-key-block", block)]`, `redact("a\n" + block + "\nafter\n") == "a\n" + P + "\nafter\n"`.
+   - `test_a_cut_encrypted_key_is_removed_to_the_end`: `redact("x\n" + BEGIN + "\n" + (L + "\n") * 3) == "x\n" + P`.
+   - `test_a_crossed_end_line_does_not_close_a_key`: `redact("a\n" + FOREIGN + "\ntail\n" + _KEY_END + "\nafter\n") == "a\n" + P + "\nafter\n"`.
+   - `test_a_key_with_only_a_foreign_end_line_is_removed_to_the_end`, parametrized over `FOREIGN` and (PGP BEGIN with ` BLOCK`, `L`, PGP END without it): `redact("a\n" + block + "\nmore\n") == "a\n" + P`.
+   - `test_a_url_password_before_a_block_that_passes_the_at_sign_is_removed`: `redact("https://u:pw" + FOREIGN + "@h") == "https://u:" + P`.
+   - `test_an_encrypted_and_a_plain_key_keep_the_text_between`: two complete blocks with those labels give `"a\n" + P + "\nbetween\n" + P + "\nz\n"`.
+   - `test_ordinary_text_survives`, parametrized: blocks (BEGIN, `L`, END) labelled `PUBLIC KEY`, `RSA PUBLIC KEY`, `CERTIFICATE`, `CERTIFICATE REQUEST`, `PGP PUBLIC KEY BLOCK`, `PGP MESSAGE`, and the prose `"An ENCRYPTED " + _PRIVATE + " block needs a passphrase; BEGIN " + _PRIVATE + " opens a plain one.\n"`. For each: `redact(text) == text`, `scan(text) == []`, `not contains_secret(text)`.
+   - New `_LONG_INPUTS` entries, under the existing 20-times budget, with `W = _PRIVATE + " "`:
+     - `"encrypted-headers-no-end"`: `(_line("BEGIN", "ENCRYPTED " + _PRIVATE) + "\n") * 600`
+     - `"crossed-end-lines"`: `(_KEY_BEGIN + "\n" + _line("END", "EC " + _PRIVATE) + "\n") * 300`
+     - `"long-label-no-dashes"`: `"-----BEGIN " + W * 1500`
+     - `"long-label-then-end-lines"`: `"-----BEGIN " + W * 700 + "X" + _PRIVATE + "-----\n" + ("-----END " + W * 5 + "\n") * 200`
+
+   Red run: expected red: the label, cut-encrypted, crossed, foreign-END, at-sign and encrypted-and-plain cases. Green before and after: the ordinary-text and long-input cases.
+
+   Then set the regex to D1. Extend the comment above the entry with one line: the END marker must carry the BEGIN line's label (#4039). Description: `PEM/OpenSSH private key, header through the footer with the same label (or to the end of the text when there is none).` Then `cp $CANON $COPY`.
+
+   Mutant runs, in the working tree only, each restored afterwards: (a) remove `|[\s\S]*` and make the remaining group optional (`(?:...)?`), then run `pytest -q -p no:cacheprovider $TESTS -k doubles`: it fails (the whole file takes about five minutes under this mutant); (b) in `mask`, mask `@` too (`"*" * (end - start)`): the at-sign case fails.
+   -> verify by: the commands under Tests.
    Deps: 1
-   Traps: overlap is `start < previous end`, not `<=`; keep `SecretPattern.redacted` (the loop and the url-userinfo tests use it).
+   Traps: the END search stays lazy (`*?`), a greedy one joins two keys; the existing `test_private_key_header_detected` and `test_other_end_labels_close_a_private_key` pass unchanged.
    Skills: none
 
 ## Post-merge
@@ -169,4 +187,10 @@ None yet.
 
 ## Review triage
 
-Pending.
+- codex r1: 6 findings
+- codex r1 F1 [blocker] original-text spans plus today's loop over the output still leave the start of a URL password => fixed (D2 now takes spans from a same-length masked copy with `@` kept; exact-output cases, a seeded comparison and two mutant runs in steps 1 and 2)
+- codex r1 F2 [blocker] an END marker anywhere in a line closes a block => rejected: unchanged from today and not one of the three shapes; a start-of-line rule breaks JSON-escaped, indented and one-line keys and does not stop a quoted marker on its own line; wording changed to "END marker" and the limit listed under Not covered
+- codex r1 F3 [blocker] the span-absence assertion passes on partly exposed values => fixed (test dropped; exact outputs and offset-based comparison)
+- codex r1 F4 [blocker] the long-label timing fixture had no exact size => fixed (exact expressions in step 2)
+- codex r1 F5 the label wording did not state its boundaries => fixed (spec D1 and the D1 decision)
+- codex r1 F6 two key blocks as dictionary keys collapse in factory-cli => rejected: true today for any two secrets used as keys and not part of this issue; listed under Not covered

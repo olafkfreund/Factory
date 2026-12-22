@@ -19,7 +19,7 @@ The gaps were found while planning the re-vendor into the portals (branch `docs/
 ## Proposed outcome
 
 - **O1.** A block with any upper-case private-key label, `ENCRYPTED` included, is reported by `scan()` and `contains_secret()` and removed whole by `redact()`.
-- **O2.** A block is closed only by the END line with its own label. When that line is missing, `redact()` removes everything from the BEGIN line to the end of the text.
+- **O2.** A block is closed only by an END marker with its own label. When there is none, `redact()` removes everything from the BEGIN line to the end of the text.
 - **O3.** `redact()` removes every span that any rule finds in the original text, whatever the order of the rules, and still removes everything it removes today.
 - **O4.** Public keys, certificates, certificate requests, messages and ordinary text, including text between two complete blocks, come out unchanged.
 - **O5.** Matching and redaction stay linear in the length of the text.
