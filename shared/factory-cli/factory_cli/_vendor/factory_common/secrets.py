@@ -59,6 +59,16 @@ def _p(name: str, pattern: str, description: str, flags: int = 0) -> SecretPatte
     return SecretPattern(name=name, regex=re.compile(pattern, flags), description=description)
 
 
+# The private-key rule before #4039, kept so ``redact()`` still removes what it
+# removed: the rule below ends a block only at the BEGIN line's own label.
+_FIRST_END_KEY = _p(
+    "private-key-block",
+    r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY(?: BLOCK)?-----"
+    r"(?:[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY(?: BLOCK)?-----"
+    r"|[\s\S]*)",
+    "The private-key rule before #4039.",
+)
+
 # Canonical pattern table (single source of truth for the fleet).
 #
 # Every pattern reads the original text. The order also matters: ``redact()``
@@ -98,13 +108,13 @@ SECRET_PATTERNS: tuple[SecretPattern, ...] = (
     ),
     # The second branch redacts a key cut off before its footer; without it,
     # many BEGIN lines with no END take quadratic time (Factory#4033).
+    # The END marker must carry the BEGIN line's label (#4039).
     _p(
         "private-key-block",
-        r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY(?: BLOCK)?-----"
-        r"(?:[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY(?: BLOCK)?-----"
-        r"|[\s\S]*)",
-        "PEM/OpenSSH private key, header through footer "
-        "(or to the end of the text when the footer is missing).",
+        r"-----BEGIN (?P<label>[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----"
+        r"(?:[\s\S]*?-----END (?P=label)-----|[\s\S]*)",
+        "PEM/OpenSSH private key, header through the footer with the same label "
+        "(or to the end of the text when there is none).",
     ),
     _p(
         "authorization-bearer",
@@ -131,6 +141,7 @@ SECRET_PATTERNS: tuple[SecretPattern, ...] = (
         "Credential embedded in a URL (scheme://user:secret@host).",
     ),
 )
+_IN_TURN = tuple(_FIRST_END_KEY if p.name == "private-key-block" else p for p in SECRET_PATTERNS)
 
 
 def scan(text: str) -> list[tuple[str, str]]:
@@ -162,9 +173,10 @@ def _spans(text: str) -> list[tuple[int, int]]:
         whole, at = match.group(0), match.start()
         return whole[: start - at] + "*" * (end - start) + whole[end - at :]
 
-    masked = text  # the rules applied one after another, with offsets unchanged
     for pattern in SECRET_PATTERNS:
         spans.extend(map(span, pattern.regex.finditer(text)))
+    masked = text  # what was removed before #4039, with offsets unchanged
+    for pattern in _IN_TURN:
         masked = pattern.regex.sub(mask, masked)
     merged: list[tuple[int, int]] = []
     for start, end in sorted(spans):

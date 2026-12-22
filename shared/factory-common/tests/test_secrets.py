@@ -55,6 +55,10 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
 
 
 _KEY_AT = _KEY_BEGIN + "\nexample@inside\n" + _KEY_END
+# an RSA key whose only END line is an EC one
+_FOREIGN = _KEY_BEGIN + "\n" + _KEY_LINE + "\n" + _line("END", "EC " + _PRIVATE)
+_FOREIGN_AT = _KEY_BEGIN + "\nexample@inside\n" + _line("END", "EC " + _PRIVATE)
+_W = _PRIVATE + " "
 
 
 def test_pgp_armor_is_detected_and_redacted() -> None:
@@ -187,6 +191,15 @@ _LONG_INPUTS = {
     "key-near-miss-end": (_KEY_BEGIN + "\n" + _KEY_END[:-1] + "\n") * 300,
     "many-tokens": ("xoxb-" + "1" * 12 + " ") * 900,
     "many-overlaps": ("Authorization: Bearer ghp_" + "a" * 36 + "\n") * 250,
+    "encrypted-headers-no-end": (_line("BEGIN", "ENCRYPTED " + _PRIVATE) + "\n") * 600,
+    "crossed-end-lines": (_KEY_BEGIN + "\n" + _line("END", "EC " + _PRIVATE) + "\n") * 300,
+    "long-label-no-dashes": "-----BEGIN " + _W * 1500,
+    "long-label-then-end-lines": "-----BEGIN "
+    + _W * 700
+    + "X"
+    + _PRIVATE
+    + "-----\n"
+    + ("-----END " + _W * 5 + "\n") * 200,
 }
 
 
@@ -419,3 +432,74 @@ def test_nothing_removed_before_4039_survives() -> None:
                 group = "secret" if match.groupdict().get("secret") is not None else 0
                 assert set(range(*match.span(group))) <= covered, text
     assert removing >= 1000  # the comparison is not vacuous
+
+
+# ── A key is closed only by its own END marker (#4039) ──────────────────
+
+
+@pytest.mark.parametrize("prefix", ["ENCRYPTED ", "SSH2 ENCRYPTED ", "ANY "])
+def test_labels_the_list_missed_are_detected_and_redacted(prefix: str) -> None:
+    begin, end = _line("BEGIN", prefix + _PRIVATE), _line("END", prefix + _PRIVATE)
+    block = begin + "\n" + _KEY_LINE + "\n" + end
+    assert secrets.contains_secret(block)
+    assert secrets.scan(block) == [("private-key-block", block)]
+    assert secrets.redact("a\n" + block + "\nafter\n") == "a\n" + _P + "\nafter\n"
+
+
+def test_a_cut_encrypted_key_is_removed_to_the_end() -> None:
+    begin = _line("BEGIN", "ENCRYPTED " + _PRIVATE)
+    assert secrets.redact("x\n" + begin + "\n" + (_KEY_LINE + "\n") * 3) == "x\n" + _P
+
+
+def test_a_crossed_end_line_does_not_close_a_key() -> None:
+    text = "a\n" + _FOREIGN + "\ntail\n" + _KEY_END + "\nafter\n"
+    assert secrets.redact(text) == "a\n" + _P + "\nafter\n"
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        _FOREIGN,
+        _line("BEGIN", "PGP " + _PRIVATE + " BLOCK")
+        + "\n" + _KEY_LINE + "\n" + _line("END", "PGP " + _PRIVATE),
+    ],
+    ids=["ec-end", "pgp-without-block"],
+)  # fmt: skip
+def test_a_key_with_only_a_foreign_end_line_is_removed_to_the_end(block: str) -> None:
+    assert secrets.redact("a\n" + block + "\nmore\n") == "a\n" + _P
+
+
+def test_a_url_credential_before_a_crossed_block_is_still_removed() -> None:
+    assert secrets.redact("https://u:pw" + _FOREIGN + "@h") == "https://u:" + _P
+    assert secrets.redact("https://u" + _FOREIGN_AT + ":password@h") == "https://u" + _P
+
+
+def test_an_encrypted_and_a_plain_key_keep_the_text_between() -> None:
+    label = "ENCRYPTED " + _PRIVATE
+    encrypted = _line("BEGIN", label) + "\n" + _KEY_LINE + "\n" + _line("END", label)
+    out = secrets.redact("a\n" + encrypted + "\nbetween\n" + _KEY + "\nz\n")
+    assert out == "a\n" + _P + "\nbetween\n" + _P + "\nz\n"
+
+
+_NOT_SECRETS = {
+    label: _line("BEGIN", label) + "\n" + _KEY_LINE + "\n" + _line("END", label)
+    for label in [
+        "PUBLIC KEY",
+        "RSA PUBLIC KEY",
+        "CERTIFICATE",
+        "CERTIFICATE REQUEST",
+        "PGP PUBLIC KEY BLOCK",
+        "PGP MESSAGE",
+    ]
+}
+_NOT_SECRETS["prose"] = (
+    "An ENCRYPTED " + _PRIVATE + " block needs a passphrase; BEGIN "
+    + _PRIVATE + " opens a plain one.\n"
+)  # fmt: skip
+
+
+@pytest.mark.parametrize("text", _NOT_SECRETS.values(), ids=_NOT_SECRETS.keys())
+def test_ordinary_text_survives(text: str) -> None:
+    assert secrets.redact(text) == text
+    assert secrets.scan(text) == []
+    assert not secrets.contains_secret(text)
