@@ -1,6 +1,5 @@
 ---
-status: approved
-approved_digest: 60c65c4c293b0fa2
+status: draft
 issue: 4023
 author: olafkfreund
 ---
@@ -30,7 +29,7 @@ The old AIFactory, PFactory and TFactory copies were reproduced leaving an upper
 
 - **O1.** Every portal copy of `factory_common` and factory-github matches the hub at `a1a7707a3ea397d5602a682bb7bbe7822e5ff583` or later.
 - **O2.** Both drift gates and the repository tests pass on each portal's `dev`.
-- **O3.** #4023, #4024, #4027 and #4029 can be closed with that evidence, and the re-vendor item of #4033 ticked.
+- **O3.** #4023, #4024, #4027 and #4029 can be closed with that evidence, and a comment on #4033 records that its re-vendor is done.
 
 ## Affected users and systems
 
@@ -50,7 +49,7 @@ For the spec and plan, found while drafting and in a Codex review:
 - A local byte check in a loop must stop on the first mismatch (`cmp ... || exit 1`).
 - The factory-github copy for AIFactory, PFactory and TFactory also brings `reopen_issue` (#4008). Caller and test-fake compatibility is unproven until each portal suite runs.
 - Portal pull requests must write `olafkfreund/Factory#<n>` for every hub issue; a bare number points at the portal.
-- #4033 also asked for a follow-up issue on the `ENCRYPTED PRIVATE KEY` header; none was found, so #4033 should not be closed by this work alone.
+- #4033 is closed (2026-12-19) and has no checklist. The `ENCRYPTED PRIVATE KEY` header it left open is tracked in #4039.
 
 ## Open questions
 

@@ -84,10 +84,10 @@ Covers #4023, #4024, #4027, #4029, the re-vendor item of #4033, and olafkfreund/
 - **Source.** Hub commit `a1a7707a3ea397d5602a682bb7bbe7822e5ff583`. `shared/` and `scripts/` are identical on `origin/main` (`3b8aa364`, 2026-12-22), and CFactory's `factory_common` is already pinned there.
 - **Shape.** One pull request per portal, base `dev`, byte copies only. Never edit, reformat or lint-fix a vendored file. Vendored `README.md` files are portal-owned and stay.
 - **State on `origin/dev`** (AIFactory `b05efd16`, PFactory `8225e1f4`, TFactory `8769afc4`, CFactory `20e14571`; re-checked 2026-12-22): AIFactory's two `factory_common` copies are pinned `46b35a7f`, PFactory's and TFactory's `b9936d51`; only `secrets.py` differs. Their factory-github `HUB_SHA` is `479f2a5b` with seven files behind. CFactory's `factory_common` is current; its factory-github `HUB_SHA` is `d29ed565` with two files behind.
-- **Behaviour.** URL credentials are masked whatever the scheme's case, long tokens are read once, private key bodies (cut keys and PGP armor included) are removed, and `gh` calls name the configured repository. With none configured the arguments are unchanged. AIFactory, PFactory and TFactory also gain `reopen_issue` (#4008).
-- **AIFactory task logger.** Its two local private-key patterns go; the vendored hub rule is the only one. Both `transcript.py` and `tool_input.py` run the hub's `private-key-block` rule first: value masking, or an earlier token rule inside `redact()`, can otherwise damage a key header. `_ANTHROPIC_KEY` stays (not a private-key pattern).
+- **Behaviour.** URL credentials are masked whatever the scheme's case, long tokens are read once, private key bodies (cut keys and PGP armor included) are removed, and `gh` calls name the configured repository. `GHClient` leaves the arguments unchanged with none configured; `GitHubProvider` methods always pass `-R` with the repository they were built with. AIFactory, PFactory and TFactory also gain `reopen_issue` (#4008).
+- **AIFactory task logger.** Its two local private-key patterns go; the vendored hub rule is the only one. `tool_input.py` runs it first, before `redact()`. `transcript.py` reads it, `_ANTHROPIC_KEY` and the secret environment values all from the original string and masks the union, then `redact()`: run one after another, each can damage what the next has to match. `_ANTHROPIC_KEY` stays (not a private-key pattern).
 - **Settled (owner, option A, comment on olafkfreund/AIFactory#2351, 2026-12-22).** Ship from `a1a7707a`; AIFactory's O1 and O4 are narrowed to what the hub rule covers; the rest is olafkfreund/Factory#4039. Do not add a local pattern. `investigation_scrub.py` and `security_reviewer.py` are out of scope.
-- **Given up, all malformed text no key tool writes** (spec D7): (1) a mismatched END line before the block's own, the tail stays; (2) a URL password directly followed by a cut key header and `@host` stays, for every `redact()` caller; (3) a token or header value under its rule's minimum, glued to a key header, stays; (4) a secret environment value holding a cut key header keeps the part before the header. Shapes 1, 3 (task logger) and 4 are AIFactory's. An `ENCRYPTED PRIVATE KEY` block is not redacted before or after.
+- **Given up, all malformed text no key tool writes** (spec D7): (1) after a mismatched END line before the block's own, the tail stays (AIFactory task logger); (2) a URL password, a key header and `@host` run together keep the password, for every `redact()` caller; (3) a token or header value under its rule's minimum, written against a key header, stays. An `ENCRYPTED PRIVATE KEY` block, and PGP armor whose comment holds an END line, are not redacted before or after.
 - **Accepted.** A key header with no footer redacts to the end of the value.
 - **Evidence already seen** (throwaway copies, not the portals' CI): the GitHub, provider and redaction tests gave the same results before and after the copy in all four, and `security_lint.py .` passed on the copied trees. Full suites were not run.
 
@@ -97,23 +97,31 @@ Covers #4023, #4024, #4027, #4029, the re-vendor item of #4033, and olafkfreund/
 |---|---|---|
 | O1 every portal copy of `factory_common` and factory-github matches the hub at `a1a7707a` or later | the comparison in "Copy and compare" run on each `origin/dev` | post-merge |
 | O2 both drift gates and the repository tests pass on each portal's `dev` | the drift and test workflows on the merge commit of each `dev` | post-merge |
-| O3 the four issues can be closed with that evidence and the #4033 re-vendor item ticked | pins read from each `origin/dev` plus the O1 and O2 results | post-merge |
+| O3 the four issues can be closed with that evidence and a comment on #4033 records its re-vendor | pins read from each `origin/dev` plus the O1 and O2 results | post-merge |
 
 ## Copy and compare
 
-For every step. Work in a fresh worktree off `origin/dev` under the session scratchpad (AIFactory: the existing worktree of branch `fix/2351-transcript-private-key`, if `git status` is clean). Guard every `cd` with `|| exit 1`. Run from the worktree root, as a script so `exit` stops it.
+For every step. Work in a fresh worktree off `origin/dev` under the session scratchpad (AIFactory: the existing worktree of branch `fix/2351-transcript-private-key`, if `git status` is clean). Guard every `cd` with `|| exit 1`. Run from inside the worktree, as a script so `exit` stops it. Each script is **Setup** followed by one of **Copy** or **Compare**, so Compare always reads the checkout it runs in.
+
+Setup:
 
 ```bash
 SHA=a1a7707a3ea397d5602a682bb7bbe7822e5ff583
-HUB=$(mktemp -d)   # empty directory for the hub tree; point TMPDIR at the session scratchpad
+WT=$(git rev-parse --show-toplevel) || exit 1
+cd "$WT" || exit 1
+HUB=$(mktemp -d) || exit 1   # empty directory for the hub tree; point TMPDIR at the session scratchpad
 git -C /mnt/code/Source-home/GitHub/Factory fetch -q origin || exit 1
 git -C /mnt/code/Source-home/GitHub/Factory archive "$SHA" shared scripts | tar -x -C "$HUB" || exit 1
+```
+
+Copy:
+
+```bash
 DIRS="..."         # factory_common directories to copy into; empty for CFactory
 for d in $DIRS; do
   cp "$HUB"/shared/factory-common/factory_common/*.py "$d"/ || exit 1
   printf '%s\n' "$SHA" > "$d"/.hub-sha
 done
-WT=$PWD
 (cd "$HUB"/shared/factory-github && find . -name '*.py' -exec cp --parents -t "$WT"/apps/backend/runners/github/ {} +) || exit 1
 sed -i "s/HUB_SHA: \"[0-9a-f]\{40\}\"/HUB_SHA: \"$SHA\"/" .github/workflows/factory-github-drift.yml
 ```
@@ -184,8 +192,9 @@ def test_uppercase_scheme_url_credential_is_redacted() -> None:
           armor = (
               f"{begin}PGP PRIVATE KEY BLOCK-----\nfakebody\n{end}PGP PRIVATE KEY BLOCK-----"
           )
+          glued = "sk-ant-" + "q" * 12 + cut
           transcript.start(tmp_path)
-          transcript.tool_start("Read", {"cut": cut, "armor": armor}, "id-1")
+          transcript.tool_start("Read", {"cut": cut, "armor": armor, "glued": glued}, "id-1")
           assert "fakebody" not in transcript.written_files()[0].read_text()
       ```
 
@@ -216,7 +225,7 @@ def test_uppercase_scheme_url_credential_is_redacted() -> None:
           assert "fakebody" not in describe_tool_input({"command": text})
       ```
 
-      Also in `test_transcript.py`, the guard for the masking order (it passes before the change and must still pass after):
+      Also in `test_transcript.py`, the two guards for the masking order (they pass before the change and must still pass after):
 
       ```python
       def test_value_masking_cannot_unmask_a_private_key(tmp_path, monkeypatch):
@@ -225,18 +234,49 @@ def test_uppercase_scheme_url_credential_is_redacted() -> None:
           transcript.start(tmp_path)
           transcript.tool_start("Read", {"pem": pem}, "id-1")
           assert "fakebody" not in transcript.written_files()[0].read_text()
+
+
+      def test_a_masked_value_holding_an_armored_key_is_masked_whole(tmp_path, monkeypatch):
+          begin, end = "-----BEGIN ", "-----END "
+          value = (
+              f"before-not-real\n{begin}PGP PRIVATE KEY BLOCK-----\nfakebody\n"
+              f"{end}PGP PRIVATE KEY BLOCK-----\nafter-not-real"
+          )
+          monkeypatch.setenv("CUSTOM_KEY_FOR_TEST", value)
+          transcript.start(tmp_path)
+          transcript.tool_start("Read", {"text": value}, "id-1")
+          written = transcript.written_files()[0].read_text()
+          assert "not-real" not in written and "fakebody" not in written
       ```
 
-      Run them and keep the failing output (the URL, cut and armored tests fail before the copy; the per-label, token and masking tests are guards and pass). To run the web-server file alone, set `PYTHONPATH=apps/backend` (its `conftest.py` imports backend modules).
+      Run them and keep the failing output (the URL, cut and armored tests fail before the copy; the per-label, token and two masking tests are guards and pass). To run the web-server file alone, set `PYTHONPATH=apps/backend` (its `conftest.py` imports backend modules).
    b. Copy and compare. Both `factory_common` copies move in the same commit.
-   c. `apps/backend/task_logger/transcript.py`: import `SECRET_PATTERNS` beside `redact`, and replace the `_PRIVATE_KEY = re.compile(...)` definition (lines 18-22) with the block below. Keep `value = _PRIVATE_KEY.sub(...)` where it is, first in `_clean`, and keep `import re` (still used).
+   c. `apps/backend/task_logger/transcript.py`: import `SECRET_PATTERNS` beside `redact`, keep `import re`, and replace the `_PRIVATE_KEY = re.compile(...)` definition (lines 18-22) with:
 
       ```python
-      # The hub's rule, run first: other masking can damage a key's header.
+      # The hub's rule; no private-key pattern of our own.
       _PRIVATE_KEY = next(p.regex for p in SECRET_PATTERNS if p.name == "private-key-block")
       ```
 
-   d. `apps/backend/task_logger/tool_input.py`: import `SECRET_PATTERNS` beside `redact`, replace the `_PEM = re.compile(...)` definition (lines 10-14) with the same `_PRIVATE_KEY = next(...)` line and comment as in 1c, and delete `import re`. `scrub` becomes `return str(redact(_PRIVATE_KEY.sub("***REDACTED***", text)))` after its `None` check, docstring `"""Remove known secret shapes, private keys first."""`. Do not call `redact()` alone here.
+      Add this above `_clean`, and make the `str` branch of `_clean` the single line `return redact(_mask_spans(value, secrets))` (it replaces the two `sub` calls, the `for secret in secrets` loop and the old `return`):
+
+      ```python
+      def _mask_spans(text: str, secrets: list[str]) -> str:
+          """Mask keys and secret values, every match read from the original text.
+
+          Masking one first can damage what another has to match.
+          """
+          patterns = [_PRIVATE_KEY, _ANTHROPIC_KEY]
+          patterns += [re.compile(re.escape(secret)) for secret in secrets]
+          out, end = [], 0
+          for start, stop in sorted(m.span() for p in patterns for m in p.finditer(text)):
+              if start >= end:
+                  out += [text[end:start], "***REDACTED***"]
+              end = max(end, stop)
+          return "".join(out) + text[end:]
+      ```
+
+   d. `apps/backend/task_logger/tool_input.py`: import `SECRET_PATTERNS` beside `redact`, replace the `_PEM = re.compile(...)` definition (lines 10-14) with the same `_PRIVATE_KEY = next(...)` line as in 1c, under the comment `# The hub's rule, run first: other masking can damage a key's header.`, and delete `import re`. `scrub` becomes `return str(redact(_PRIVATE_KEY.sub("***REDACTED***", text)))` after its `None` check, docstring `"""Remove known secret shapes, private keys first."""`. Do not call `redact()` alone here.
    → verify by Compare; `grep -nE "PRIVATE KEY" apps/backend/task_logger/transcript.py apps/backend/task_logger/tool_input.py` finds nothing; `$PY -m pytest apps/backend -q -o asyncio_mode=auto`; `$PY -m pytest apps/web-server/tests -q -o asyncio_mode=auto`; `$PY -m pytest tests/ -m "not slow" -q`; the ruff and mypy `scripts/cq_ratchet.py` calls from `.github/workflows/cq-ratchet.yml` with `--base origin/dev`; `ruff format --check` on the edited files; `python3 security-lint/security_lint.py .`.
    Deps: none
    Traps: the two `factory_common` copies share one package name and must be at one SHA. AIFactory also has its own `intent/`, `spec/` and `plan/` for #2351, already on the branch; `Refs #2351`.
@@ -262,7 +302,7 @@ Each pull request then gets one read-only Codex diff review (this plan, `git dif
 ## Post-merge
 
 1. Manager: for each portal, fetch, then run Compare on a clean checkout of `origin/dev` and confirm the drift and test workflows on the merge commit are green.
-2. Manager: close #4023, #4024, #4027, #4029 and olafkfreund/AIFactory#2351 with that evidence. #4033 is already closed and has no checklist: comment on it that the re-vendor is done.
+2. Manager: close #4023, #4024, #4027, #4029 and olafkfreund/AIFactory#2351 with that evidence, and comment on #4033 (closed, no checklist) that its re-vendor is done.
 3. Manager: leave olafkfreund/Factory#4039 open (the follow-up for spec D7 and the encrypted header); when it is fixed it needs its own re-vendor.
 4. No deploy. Running portals get the fixes with their next release.
 
@@ -280,7 +320,8 @@ None yet.
 
 ## Evidence
 
-None yet.
+No step is implemented yet. Planning dry run (2026-12-22, throwaway copy of AIFactory `origin/dev`): step 1a's `task_logger` tests gave 3 failed, 16 passed before the change and 19 passed with the hub `secrets.py` and steps 1c and 1d applied.
+The Setup, Copy and Compare scripts, run on throwaway copies of all four `origin/dev` trees: Compare failed before Copy and passed after it (12, 10, 10 and 3 files changed).
 
 ## Review triage
 
@@ -295,3 +336,10 @@ None yet.
 - codex r2 F2 [blocker] crossed END labels, same as r1 F2; a drop-to-end rule is a third choice => fixed (spec/2026-12-22-4023-revendor-redact-gh-repo.md: owner option A; the drop-to-end rule is rejected there)
 - codex r2 F3 [blocker] ENCRYPTED PRIVATE KEY header, same as r1 F3 => fixed (spec/2026-12-22-4023-revendor-redact-gh-repo.md: owner option A; #4039)
 - codex r2 F4 Compare would not notice a deleted .hub-sha => rejected: the pins are rewritten, not deleted, by each step, and the changed-file list would show a deletion
+- codex r3: 6 findings
+- codex r3 F1 [blocker] hub rule run first stops the whole-value mask of an environment value holding an armored key among other text => fixed (step 1c masks the union of matches on the original string; new test; spec D5)
+- codex r3 F2 [blocker] an armor comment holding an END line ends the match early (PGP O2) => fixed (not redacted today either; AIFactory O2 worded for it; spec D7; #4039 item 2)
+- codex r3 F3 [blocker] the URL-password loss also occurs with a footer => fixed (spec D7 shape 2 reworded)
+- codex r3 F4 [blocker] Compare used WT set only by the copy script => fixed (shared Setup block for Copy and Compare)
+- codex r3 F5 [blocker] O3 asked to tick a checklist #4033 does not have => fixed (intent O3 asks for a comment; intent re-approved)
+- codex r3 F6 provider methods pass -R even with an empty repository => fixed (spec D4 and plan wording)
