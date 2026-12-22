@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_digest: 42f1476c5fd6227a
+approved_digest: 39f6a9a9e67edbb4
 intent_digest: d50b49995108d939
 issue: 4039
 intent: intent/2026-12-22-4039-redact-key-shapes.md
@@ -30,7 +30,7 @@ All changes are in `shared/factory-common/factory_common/secrets.py`.
 1. every match of every rule on the **original** text (the `secret` group where the rule has one, else the whole match);
 2. **what `redact()` removes today**: the rules applied one after another, with the private-key rule as it is before this change (a block ends at the first END marker of any listed label), on a working copy where each removed character becomes `*`, so the offsets do not move. On the same copy the current rules are then applied one after another.
 
-The first pass of view 2 is today's behaviour by construction, so nothing removed today survives. The second pass lets a later rule see past a block that only the new key rule removes, so a URL password around such a block is removed for every label (diff review). View 1 closes the three gaps. The old private-key regex stays in the module as a private rule used only by view 2.
+The first pass of view 2 is today's behaviour by construction, so nothing removed today survives. The second pass lets a later rule see past a block that only the new key rule removes, so a URL password around such a block is removed for every label (diff review). A third view follows: the original text with every span found by views 1 and 2 masked, with the current rules applied to it one after another. It is needed because a token in view 2 can run into a key's header and hide the key from its rule, and the URL rule then cannot see past the block (diff review). It only adds spans. View 1 closes the three gaps. The old private-key regex stays in the module as a private rule used only by view 2.
 
 The spans are sorted and the overlapping ones merged; spans that only touch stay separate. Each becomes one placeholder. The span collection is a private helper, `_spans(text)`, so the tests can compare it with applying the rules one after another.
 
@@ -59,7 +59,7 @@ Accepted trade-offs, all toward removing more:
 - A mismatched END line no longer closes a block, so the text after it is removed up to the matching END line, or to the end. This includes a cut key followed by a complete key with another label, where the later text survives today.
 - A header line quoted in prose with no END line removes the rest of the text. That is true today for the listed labels and now also for `ENCRYPTED` and other labels.
 - Overlapping matches become one placeholder, so output can hold fewer placeholders than today.
-- Each rule now reads the text twice (original and masked), and the module holds a second, private form of the key rule.
+- Each rule now reads the text several times (original and masked copies), and the module holds a second, private form of the key rule.
 - Leak gates built on `contains_secret()` now also report encrypted keys.
 - Product repositories keep today's behaviour until they re-vendor and release.
 
