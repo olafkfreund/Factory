@@ -23,14 +23,16 @@ All changes are in `shared/factory-common/factory_common/secrets.py`.
 
 ### D2. `redact()` reads the original text
 
-`redact()` collects spans, in the offsets of the untouched text, from two views:
+`redact()` collects spans, in the offsets of the untouched text, from two views, and removes their union:
 
 1. every match of every rule on the **original** text (the `secret` group where the rule has one, else the whole match);
-2. every match found while the rules are applied one after another, as today, to a **masked** copy of the same length: each removed character becomes `*`, and `@` is kept. This keeps the one kind of match that exists only after an earlier removal: a URL password that spans a removed block.
+2. **what `redact()` removes today**: the rules applied one after another, with the private-key rule as it is before this change (a block ends at the first END marker of any listed label), on a working copy where each removed character becomes `*`, so the offsets do not move.
+
+View 2 is today's behaviour by construction, so nothing removed today survives. View 1 closes the three gaps. The old private-key regex stays in the module as a private rule used only by view 2.
 
 The spans are sorted and the overlapping ones merged; spans that only touch stay separate. Each becomes one placeholder. The span collection is a private helper, `_spans(text)`, so the tests can compare it with applying the rules one after another.
 
-`*` stands in for the placeholder: no rule's token, header or scheme class matches either. `@` is kept because the own-label END marker (D1) can make a block reach past the `@` of a URL whose password it spans, and `url-userinfo` needs that `@` to still remove the start of the password.
+`*` behaves like the placeholder for every rule: no token, header or scheme class matches either, and both hold no space, `/` or `@`.
 
 `scan()` and `contains_secret()` already read the original text; their code does not change. `SecretPattern.redacted` stays as it is. The table comment and the docstrings are updated to say what `redact()` now does.
 
@@ -42,8 +44,8 @@ The spans are sorted and the overlapping ones merged; spans that only touch stay
 
 - Add `ENCRYPTED ` to the label list: the next unlisted label repeats the gap.
 - Move the private-key rule to the top of the table: fixes only the key case; a token before a URL or before an `Authorization` header still leaves a value.
-- Original-text spans only: loses a match that `redact()` makes today.
-- Original-text spans, then today's loop over the output: the plan review showed it still leaves the start of a URL password when another rule's span covers the scheme, or when the block reaches past the `@`.
+- Original-text spans, then today's loop over the output, or view 2 with the new private-key rule (masking everything, or keeping `@`): the two plan reviews showed inputs where each leaves part of a URL password that is removed today.
+- Original-text spans only: simpler, but a URL password that spans a key block would no longer be removed.
 - Require an END marker to start a line: breaks keys inside JSON strings and indented or one-line keys, and does not stop a quoted marker that sits on its own line.
 - Close a block at the last END line of any label: would remove ordinary text between two keys.
 - A second, local pattern in a product repository: two rules that drift apart is how these gaps arose.
@@ -55,7 +57,7 @@ Accepted trade-offs, all toward removing more:
 - A mismatched END line no longer closes a block, so the text after it is removed up to the matching END line, or to the end. This includes a cut key followed by a complete key with another label, where the later text survives today.
 - A header line quoted in prose with no END line removes the rest of the text. That is true today for the listed labels and now also for `ENCRYPTED` and other labels.
 - Overlapping matches become one placeholder, so output can hold fewer placeholders than today.
-- Each rule now reads the text twice (original and masked).
+- Each rule now reads the text twice (original and masked), and the module holds a second, private form of the key rule.
 - Leak gates built on `contains_secret()` now also report encrypted keys.
 - Product repositories keep today's behaviour until they re-vendor and release.
 
@@ -71,9 +73,9 @@ Not covered, unchanged from today:
 
 - O1: new label cases in `test_secrets.py` for `scan`, `contains_secret` and `redact`; red before.
 - O2: crossed and foreign END line cases; red before.
-- O3: exact-output cases for token-then-key, token-then-URL, token-then-header and the two URL passwords around a key; a seeded comparison showing that nothing removed by applying the rules one after another survives.
+- O3: exact-output cases for token-then-key, token-then-URL, token-then-header and URL credentials around a key block; a seeded comparison, with the old key rule written out in the test, showing that nothing removed today survives.
 - O4: public key, certificate, request, PGP public key and message, and prose cases; the existing between-two-keys and clean-text tests.
 - O5: new long inputs under the existing time budget and the existing doubling test.
 - O6: `cmp` and `test_vendored_factory_common_matches_canonical`.
 
-A throwaway prototype of D1 and D2 (not committed) passed the existing tests and the plan's new ones in `test_secrets.py` and `test_org_context.py` (128 cases; the new ones fail on `main`), left nothing that applying the rules one after another removes in 300,000 seeded strings, and kept six long inputs (16 to 23 KB) within 3.4 times the short-lines baseline, each close to linear at four times the size.
+A throwaway prototype of D1 and D2 (not committed) passed the existing tests and the plan's new ones in `test_secrets.py` and `test_org_context.py` (130 cases; the new ones for the three gaps fail on `main`), left nothing that today's `redact()` removes in 300,000 seeded strings, and kept six long inputs (16 to 23 KB) within 3.4 times the short-lines baseline, each close to linear at four times the size.

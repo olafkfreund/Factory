@@ -26,8 +26,8 @@ Factory hub, branch `fix/4039-redact-key-shapes` off `origin/main`. Two steps, i
 
 - **Problem.** `redact()` keeps (a) a key with the `ENCRYPTED PRIVATE KEY` label, (b) what follows an END line whose label differs from the BEGIN line, (c) a value whose start an earlier rule consumed (token then key, URL or header).
 - **D1 pattern.** The `private-key-block` regex becomes `-----BEGIN (?P<label>[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----(?:[\s\S]*?-----END (?P=label)-----|[\s\S]*)`. The label is a run of capitals, digits and spaces ending in `PRIVATE KEY` (no hyphens); only an END marker with the same label closes it, wherever in a line it stands; without one the match runs to the end of the text. No group named `secret`. The name `private-key-block` stays.
-- **D2 `redact()`.** Spans, in original offsets, of every rule on the original text and of every match found while applying the rules one after another to a same-length masked copy (`*`, with `@` kept). Overlapping spans merge, touching ones do not; one placeholder each.
-- **Order of the steps.** D2 lands first: D1 without D2 would leave the start of a URL password when a block reaches past its `@`.
+- **D2 `redact()`.** The union, in original offsets, of (1) every rule's matches on the original text and (2) what `redact()` removes today: the rules applied one after another with the pre-change private-key rule, on a copy masked with same-length `*`. Overlapping spans merge, touching ones do not; one placeholder each.
+- **Order of the steps.** D2 first, then D1; step 2 keeps the old key regex as `_FIRST_END_KEY` for view 2.
 - **D3 copies.** The `factory-cli` copy is made with `cp`. Product repositories re-vendor later.
 - `scan()` and `contains_secret()` do not change.
 - **Fail closed, accepted:** a mismatched END line removes more than today, to the end of the text when no matching line follows; a quoted header line with no END line removes the rest; overlapping matches give one placeholder.
@@ -39,7 +39,7 @@ Factory hub, branch `fix/4039-redact-key-shapes` off `origin/main`. Two steps, i
 |---|---|---|
 | O1 a private-key label of the D1 form is detected and removed whole | step 2 label and cut-key tests, red before | pre-merge |
 | O2 a block is closed only by its own END marker | step 2 crossed and foreign END tests, red before | pre-merge |
-| O3 every span any rule finds is removed, and nothing removed today survives | step 1 exact-output, URL-password and seeded tests; step 2 foreign-footer URL case | pre-merge |
+| O3 every span any rule finds is removed, and nothing removed today survives | step 1 exact-output, URL-password and seeded tests; step 2 foreign-footer URL cases | pre-merge |
 | O4 public keys, certificates and ordinary text are unchanged | `test_ordinary_text_survives`, existing between-keys and clean-text tests | pre-merge |
 | O5 redaction stays linear | new `_LONG_INPUTS` cases, existing doubling test, mutant run | pre-merge |
 | O6 the vendored copy is byte-identical | `cmp`, `test_vendored_factory_common_matches_canonical` | pre-merge |
@@ -65,7 +65,7 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
     return "-----" + kind + " " + label + "-----"
 ```
 
-`P` below is `secrets.PLACEHOLDER`; `L` is `_KEY_LINE`; `FOREIGN` is the RSA BEGIN line, `L` and the EC END line joined by newlines.
+`P` below is `secrets.PLACEHOLDER`; `L` is `_KEY_LINE`; `FOREIGN` is the RSA BEGIN line, `L` and the EC END line joined by newlines. `KEY_AT` is `_KEY_BEGIN`, `"example@inside"` and `_KEY_END` joined by newlines; `FOREIGN_AT` is the same with the EC END line.
 
 1. **`redact()` reads the original text (D2).** `shared/factory-common/factory_common/secrets.py`, `redact()` (lines 151-161) and `shared/factory-common/tests/test_secrets.py`.
 
@@ -76,12 +76,15 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
      - `"sk-ant-" + "a" * 12 + "Authorization: Bearer faketokenvalue"` gives `P + ": Bearer " + P`;
      - `"Authorization: Bearer ghp_" + "a" * 36 + ".tail"` gives `"Authorization: Bearer " + P`;
      - `"Authorization: Bearer ghp_" + "a" * 36 + ".https://u:pw" + _KEY + "@h"` gives `"Authorization: Bearer " + P + "://u:" + P + "@h"`.
-   - `test_a_url_password_around_a_key_is_still_removed`: `redact("https://u:pw" + _KEY + "@h") == "https://u:" + P + "@h"`.
+   - `test_a_url_credential_around_a_key_is_still_removed`, parametrized (input, expected):
+     - `"https://u:pw" + _KEY + "@h"` gives `"https://u:" + P + "@h"`;
+     - `"https://u:pw" + KEY_AT + "tail@h"` gives `"https://u:" + P + "@h"`;
+     - `"https://u" + KEY_AT + ":password@h"` gives `"https://u" + P + ":" + P + "@h"`.
    - `test_touching_keys_stay_two_placeholders`: `redact(_KEY + _KEY) == P + P`.
-   - `test_nothing_removed_by_applying_the_rules_in_turn_survives`: a helper in the test applies `SECRET_PATTERNS` one after another with `PLACEHOLDER`, as `redact()` does today, keeping for every character of the working string its offset in the input (`None` for placeholder characters), and returns the set of input offsets removed. Over 20,000 strings from `random.Random(4039)`, each 1 to 10 pieces joined, the set is a subset of the offsets covered by `secrets._spans(text)`, and so is the span of every rule's match on the original text; at least 1,000 strings must remove something. Pieces: the RSA and EC BEGIN and END lines and the PGP BEGIN line (built with `_line`), `"Authorization: Bearer "`, `"authorization=Basic "`, `"PRIVATE-TOKEN: "`, `"https://"`, `"https://u:pw"`, `"://"`, `"u:"`, `"pw"`, `"@h"`, `"@"`, `"."`, `"-"`, `" "`, `"\n"`, `":"`, `"/"`, `"="`, `"a"`, `"faketoken"`, and the fake slack, anthropic, GitHub (`ghp_` and 36 characters), GitLab and AWS (`AKIA` and 16 characters) tokens, each built by concatenation.
+   - `test_nothing_removed_before_4039_survives`: the test writes out the private-key regex of `3b8aa364` as `_KEY_RULE_BEFORE_4039`. A helper applies the rules one after another with `PLACEHOLDER`, as `redact()` did then (every table entry's `redacted`, with that regex in place of the `private-key-block` one), keeping for every character of the working string its offset in the input (`None` for placeholder characters), and returns the set of input offsets removed. Over 20,000 strings from `random.Random(4039)`, each 1 to 10 pieces joined, the set is a subset of the offsets covered by `secrets._spans(text)`, and so is the span of every current rule's match on the original text; at least 1,000 strings must remove something. Pieces: the RSA and EC BEGIN and END lines and the PGP BEGIN line (built with `_line`), `"Authorization: Bearer "`, `"authorization=Basic "`, `"PRIVATE-TOKEN: "`, `"https://"`, `"https://u"`, `"https://u:pw"`, `":password@h"`, `"example@inside"`, `"://"`, `"u:"`, `"pw"`, `"@h"`, `"@"`, `"."`, `"-"`, `" "`, `"\n"`, `":"`, `"/"`, `"="`, `"a"`, `"faketoken"`, and the fake slack, anthropic, GitHub (`ghp_` and 36 characters), GitLab and AWS (`AKIA` and 16 characters) tokens, each built by concatenation.
    - New `_LONG_INPUTS` entries: `"many-tokens"` (`("xoxb-" + "1" * 12 + " ") * 900`), `"many-overlaps"` (`("Authorization: Bearer ghp_" + "a" * 36 + "\n") * 250`).
 
-   Red run: `pytest -q -p no:cacheprovider $TESTS`. Expected red: the token-then-key, rule-order and seeded cases (the last one because `_spans` does not exist). Green before and after: URL password, touching keys, long inputs.
+   Red run: `pytest -q -p no:cacheprovider $TESTS`. Expected red: the token-then-key, rule-order and seeded cases (the last one because `_spans` does not exist). Green before and after: URL credential, touching keys, long inputs.
 
    Then replace `redact()` with:
 
@@ -97,10 +100,9 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
            start, end = span(match)
            spans.append((start, end))
            whole, at = match.group(0), match.start()
-           # Same length, so offsets stay those of *text*; "@" stays for url-userinfo.
-           return whole[: start - at] + re.sub("[^@]", "*", text[start:end]) + whole[end - at :]
+           return whole[: start - at] + "*" * (end - start) + whole[end - at :]
 
-       masked = text
+       masked = text  # the rules applied one after another, with offsets unchanged
        for pattern in SECRET_PATTERNS:
            spans.extend(map(span, pattern.regex.finditer(text)))
            masked = pattern.regex.sub(mask, masked)
@@ -123,7 +125,7 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
 
    Keep `redact()`'s docstring and add to it: every rule reads the original text, and overlapping matches become one placeholder. In the table comment, replace "redaction applies every pattern" with "every pattern reads the original text". Then `cp $CANON $COPY`.
 
-   Mutant runs, in the working tree only, each restored afterwards: (a) drop the `masked` view (original-text spans only): `test_a_url_password_around_a_key_is_still_removed` fails; (b) remove the `spans.extend` line (masked view only): the token-then-key cases fail.
+   Mutant runs, in the working tree only, each restored afterwards: (a) drop the `masked` view (original-text spans only): `test_a_url_credential_around_a_key_is_still_removed` fails; (b) remove the `spans.extend` line (masked view only): the token-then-key cases fail.
    -> verify by: `pytest -q -p no:cacheprovider shared/factory-common/tests` passes; `cmp $CANON $COPY` prints nothing.
    Deps: none
    Traps: never edit the vendored copy by hand; overlap is `start < previous end`, not `<=`; keep `SecretPattern.redacted` (the url-userinfo tests use it).
@@ -136,7 +138,7 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
    - `test_a_cut_encrypted_key_is_removed_to_the_end`: `redact("x\n" + BEGIN + "\n" + (L + "\n") * 3) == "x\n" + P`.
    - `test_a_crossed_end_line_does_not_close_a_key`: `redact("a\n" + FOREIGN + "\ntail\n" + _KEY_END + "\nafter\n") == "a\n" + P + "\nafter\n"`.
    - `test_a_key_with_only_a_foreign_end_line_is_removed_to_the_end`, parametrized over `FOREIGN` and (PGP BEGIN with ` BLOCK`, `L`, PGP END without it): `redact("a\n" + block + "\nmore\n") == "a\n" + P`.
-   - `test_a_url_password_before_a_block_that_passes_the_at_sign_is_removed`: `redact("https://u:pw" + FOREIGN + "@h") == "https://u:" + P`.
+   - `test_a_url_credential_before_a_crossed_block_is_still_removed`: `redact("https://u:pw" + FOREIGN + "@h") == "https://u:" + P` and `redact("https://u" + FOREIGN_AT + ":password@h") == "https://u" + P`.
    - `test_an_encrypted_and_a_plain_key_keep_the_text_between`: two complete blocks with those labels give `"a\n" + P + "\nbetween\n" + P + "\nz\n"`.
    - `test_ordinary_text_survives`, parametrized: blocks (BEGIN, `L`, END) labelled `PUBLIC KEY`, `RSA PUBLIC KEY`, `CERTIFICATE`, `CERTIFICATE REQUEST`, `PGP PUBLIC KEY BLOCK`, `PGP MESSAGE`, and the prose `"An ENCRYPTED " + _PRIVATE + " block needs a passphrase; BEGIN " + _PRIVATE + " opens a plain one.\n"`. For each: `redact(text) == text`, `scan(text) == []`, `not contains_secret(text)`.
    - New `_LONG_INPUTS` entries, under the existing 20-times budget, with `W = _PRIVATE + " "`:
@@ -145,11 +147,21 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
      - `"long-label-no-dashes"`: `"-----BEGIN " + W * 1500`
      - `"long-label-then-end-lines"`: `"-----BEGIN " + W * 700 + "X" + _PRIVATE + "-----\n" + ("-----END " + W * 5 + "\n") * 200`
 
-   Red run: expected red: the label, cut-encrypted, crossed, foreign-END, at-sign and encrypted-and-plain cases. Green before and after: the ordinary-text and long-input cases.
+   Red run: expected red: the label, cut-encrypted, crossed, foreign-END, URL-before-crossed-block and encrypted-and-plain cases. Green before and after: the ordinary-text and long-input cases.
 
-   Then set the regex to D1. Extend the comment above the entry with one line: the END marker must carry the BEGIN line's label (#4039). Description: `PEM/OpenSSH private key, header through the footer with the same label (or to the end of the text when there is none).` Then `cp $CANON $COPY`.
+   Then add, above `SECRET_PATTERNS`, the current regex unchanged as `_FIRST_END_KEY = _p("private-key-block", ..., "The private-key rule before #4039.")`; below the table, `_IN_TURN = tuple(_FIRST_END_KEY if p.name == "private-key-block" else p for p in SECRET_PATTERNS)`; and in `_spans` make the second view iterate `_IN_TURN`:
 
-   Mutant runs, in the working tree only, each restored afterwards: (a) remove `|[\s\S]*` and make the remaining group optional (`(?:...)?`), then run `pytest -q -p no:cacheprovider $TESTS -k doubles`: it fails (the whole file takes about five minutes under this mutant); (b) in `mask`, mask `@` too (`"*" * (end - start)`): the at-sign case fails.
+   ```python
+       for pattern in SECRET_PATTERNS:
+           spans.extend(map(span, pattern.regex.finditer(text)))
+       masked = text  # what was removed before #4039, with offsets unchanged
+       for pattern in _IN_TURN:
+           masked = pattern.regex.sub(mask, masked)
+   ```
+
+   A comment on `_FIRST_END_KEY` says why it stays: `redact()` still removes what that rule removed. Then set the table entry's regex to D1. Extend the comment above the entry with one line: the END marker must carry the BEGIN line's label (#4039). Description: `PEM/OpenSSH private key, header through the footer with the same label (or to the end of the text when there is none).` Then `cp $CANON $COPY`.
+
+   Mutant runs, in the working tree only, each restored afterwards: (a) remove `|[\s\S]*` and make the remaining group optional (`(?:...)?`), then run `pytest -q -p no:cacheprovider $TESTS -k doubles`: it fails (the whole file takes about five minutes under this mutant); (b) iterate `SECRET_PATTERNS` instead of `_IN_TURN` in the second view: `test_a_url_credential_before_a_crossed_block_is_still_removed` fails.
    -> verify by: the commands under Tests.
    Deps: 1
    Traps: the END search stays lazy (`*?`), a greedy one joins two keys; the existing `test_private_key_header_detected` and `test_other_end_labels_close_a_private_key` pass unchanged.
@@ -188,9 +200,12 @@ None yet.
 ## Review triage
 
 - codex r1: 6 findings
-- codex r1 F1 [blocker] original-text spans plus today's loop over the output still leave the start of a URL password => fixed (D2 now takes spans from a same-length masked copy with `@` kept; exact-output cases, a seeded comparison and two mutant runs in steps 1 and 2)
+- codex r1 F1 [blocker] original-text spans plus today's loop over the output still leave the start of a URL password => fixed (superseded by r2 F1: view 2 is now today's rules, with exact-output cases, a seeded comparison and mutant runs)
 - codex r1 F2 [blocker] an END marker anywhere in a line closes a block => rejected: unchanged from today and not one of the three shapes; a start-of-line rule breaks JSON-escaped, indented and one-line keys and does not stop a quoted marker on its own line; wording changed to "END marker" and the limit listed under Not covered
 - codex r1 F3 [blocker] the span-absence assertion passes on partly exposed values => fixed (test dropped; exact outputs and offset-based comparison)
 - codex r1 F4 [blocker] the long-label timing fixture had no exact size => fixed (exact expressions in step 2)
 - codex r1 F5 the label wording did not state its boundaries => fixed (spec D1 and the D1 decision)
 - codex r1 F6 two key blocks as dictionary keys collapse in factory-cli => rejected: true today for any two secrets used as keys and not part of this issue; listed under Not covered
+- codex r2: 2 findings
+- codex r2 F1 [blocker] keeping `@` in the masked copy leaves a URL password that is removed today => fixed (the second view is today's rules, old key regex included, masked fully with `*`; exact-output cases in step 1 and step 2)
+- codex r2 F2 the seeded comparison reads the new key rule after step 2 => fixed (the test writes out the old regex)
