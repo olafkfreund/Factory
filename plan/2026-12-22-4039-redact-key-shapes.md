@@ -1,7 +1,7 @@
 ---
 status: approved
-approved_digest: aa6a5691a0693e65
-spec_digest: 857b7f5797a7b265
+approved_digest: 2ac7cad2bc2161b7
+spec_digest: 42f1476c5fd6227a
 issue: 4039
 spec: spec/2026-12-22-4039-redact-key-shapes.md
 tiers:
@@ -28,12 +28,12 @@ Factory hub, branch `fix/4039-redact-key-shapes` off `origin/main`. Two steps, i
 
 - **Problem.** `redact()` keeps (a) a key with the `ENCRYPTED PRIVATE KEY` label, (b) what follows an END line whose label differs from the BEGIN line, (c) a value whose start an earlier rule consumed (token then key, URL or header).
 - **D1 pattern.** The `private-key-block` regex becomes `-----BEGIN (?P<label>[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----(?:[\s\S]*?-----END (?P=label)-----|[\s\S]*)`. The label is a run of capitals, digits and spaces ending in `PRIVATE KEY` (no hyphens); only an END marker with the same label closes it, wherever in a line it stands; without one the match runs to the end of the text. No group named `secret`. The name `private-key-block` stays.
-- **D2 `redact()`.** The union, in original offsets, of (1) every rule's matches on the original text and (2) what `redact()` removes today: the rules applied one after another with the pre-change private-key rule, on a copy masked with same-length `*`. Overlapping spans merge, touching ones do not; one placeholder each.
+- **D2 `redact()`.** The union, in original offsets, of (1) every rule's matches on the original text and (2) what `redact()` removes today: the rules applied one after another with the pre-change private-key rule, on a copy masked with same-length `*`, followed on the same copy by the current rules, one after another. Overlapping spans merge, touching ones do not; one placeholder each.
 - **Order of the steps.** D2 first, then D1; step 2 keeps the old key regex as `_FIRST_END_KEY` for view 2.
 - **D3 copies.** The `factory-cli` copy is made with `cp`. Product repositories re-vendor later.
 - `scan()` and `contains_secret()` do not change.
 - **Fail closed, accepted:** a mismatched END line removes more than today, to the end of the text when no matching line follows; a quoted header line with no END line removes the rest; overlapping matches give one placeholder.
-- **Not covered:** interleaved blocks, a same-label END marker quoted inside a block, four-dash SSH2 headers, PuTTY files, lower-case or hyphenated labels, a key cut inside its header, callers that redact line by line, and two key blocks used as dictionary keys in `factory-cli` collapsing into one entry.
+- **Not covered:** interleaved blocks, a same-label END marker quoted inside a block, four-dash SSH2 headers, PuTTY files, lower-case or hyphenated labels, a key cut inside its header, callers that redact line by line, and two key blocks used as dictionary keys in `factory-cli` collapsing into one entry, and the start of a URL password that holds a block with a foreign END line before its own (`origin/main` leaves it too).
 
 ## Done when
 
@@ -164,6 +164,7 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
    A comment on `_FIRST_END_KEY` says why it stays: `redact()` still removes what that rule removed. Then set the table entry's regex to D1. Extend the comment above the entry with one line: the END marker must carry the BEGIN line's label (#4039). Description: `PEM/OpenSSH private key, header through the footer with the same label (or to the end of the text when there is none).` Then `cp $CANON $COPY`.
 
    Mutant runs, in the working tree only, each restored afterwards: (a) remove `|[\s\S]*` and make the remaining group optional (`(?:...)?`), then run `pytest -q -p no:cacheprovider $TESTS -k doubles`: it fails (the whole file takes about five minutes under this mutant); (b) iterate `SECRET_PATTERNS` instead of `_IN_TURN` in the second view: `test_a_url_credential_before_a_crossed_block_is_still_removed` fails.
+   After the diff review (Codex): the second view iterates `_IN_TURN + SECRET_PATTERNS`, with `test_a_key_of_any_label_does_not_hide_a_url_password` (`RSA ` and `ENCRYPTED `), red before. Mutant (b) is then iterating `SECRET_PATTERNS` alone; mutant (c), `_IN_TURN` alone, fails the `ENCRYPTED ` case.
    -> verify by: the commands under Tests.
    Deps: 1
    Traps: the END search stays lazy (`*?`), a greedy one joins two keys; the existing `test_private_key_header_detected` and `test_other_end_labels_close_a_private_key` pass unchanged.
@@ -203,6 +204,7 @@ None yet.
 - 2: c6370b2c
 - 2 red: `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 9 failed, 90 passed (label, cut-encrypted, crossed, foreign-END, URL-before-crossed-block and encrypted-and-plain cases)
 - 2: `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 99 passed, three runs in a row; mutant with an optional END group: `-k doubles` failed (133 s); mutant with the current rules in the second view: 2 failed, the URL-before-crossed-block case among them
+- 2 (diff review fix): red `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 1 failed, 100 passed (the `ENCRYPTED ` URL case); green → 101 passed, three runs in a row; mutant `_IN_TURN` alone: 1 failed; mutant `SECRET_PATTERNS` alone: 2 failed; mutant with an optional END group: `-k doubles` failed (137 s)
 - O1: `pytest ... shared/factory-common/tests/test_secrets.py` → label and cut-key tests pass, red before
 - O2: `pytest ... shared/factory-common/tests/test_secrets.py` → crossed and foreign END tests pass, red before
 - O3: `pytest ... shared/factory-common/tests/test_secrets.py` → exact-output, URL-password, seeded and foreign-footer cases pass
@@ -227,3 +229,5 @@ None yet.
 - codex r3: 1 finding
 - codex r3 F1 the table comment would still say ordering matters only for reporting => fixed (step 1 rewrites that sentence)
 - codex-diff r1: 0 findings
+- codex (diff) r1: 1 finding
+- codex (diff) r1 F1 a URL password around a block that only the new key rule matches was left in part => fixed (the second view also applies the current rules in turn; `ENCRYPTED` URL cases)
