@@ -61,34 +61,51 @@ CFactory's `factory_common` does not change, so it gets no new test.
 
 AIFactory also gets tests in `test_transcript.py` and `test_tool_input.py` for a key with no footer, PGP armor, every header label the old local pattern matched, a masked environment value that overlaps a key header, and a token directly before a key. Key bodies in tests are short and obviously fake.
 
+### D7. Shapes redacted today that will no longer be
+
+The owner chose option A on 2026-12-22 (comment on olafkfreund/AIFactory#2351): ship from `a1a7707a`, narrow AIFactory's outcomes O1 and O4 to what the hub rule covers, and fix the rest in the hub first (olafkfreund/Factory#4039, open). `a1a7707a` is the only source, so what follows is accepted for this work.
+
+Compared the same day: today's AIFactory task logger (local pattern, then the vendored `redact()`) against the new one, and the old `redact()` against the new one for every other caller, on random mixes of key markers, tokens and URL parts with fake values. With only key markers, or with whitespace between the pieces, the one loss is shape 1. Every other loss needs a key header written with no space against another secret. All shapes are malformed text:
+
+| Shape | What stays readable | Who is affected |
+|---|---|---|
+| 1. A key block followed first by an END line with another label (a ` BLOCK` suffix counts) and later by its own | the text after the first END line | AIFactory task logger |
+| 2. A URL password directly followed by a key header with no footer, then `@host` | the password, because the key rule takes the `@` that the URL rule needs | every `redact()` caller in AIFactory, PFactory and TFactory |
+| 3. A token or header value shorter than its rule's minimum, directly followed by a key header | the short value; today the header characters make up the length | task logger; other `redact()` callers only for a PGP armor header |
+| 4. A secret environment value that itself holds a key header with no footer | the part before the header, because the value no longer matches after the key rule ran | AIFactory task logger |
+
+**No key tool writes any of them, so no local rule is kept.** Private keys written on 2026-12-22 by `openssl` 3.6.2 (PKCS#1, PKCS#8, EC, traditional encrypted), `ssh-keygen` (OpenSSH 10.6: OpenSSH, PEM and PKCS8 formats) and `gpg` 2.4.9 (armored export of keys and subkeys) each open and close with the same label on their own lines, and every key body line that is removed today is still removed. The armored `gpg` export keeps its body today and loses it after the change. The test keys were discarded.
+
+Not a loss, because it is not redacted today either: an `ENCRYPTED PRIVATE KEY` block (`openssl` does write one) stays readable before and after. It is item 1 of #4039. Other key file formats (four-dash SSH2, PuTTY) are outside #4039 and this work.
+
+#4039 covers the encrypted header, the mismatched footer (shape 1) and rule order (shapes 2 and 3). Shape 4 is the task logger's own masking order and is not in #4039; it is accepted.
+
 ## Alternatives rejected
 
 - Copying only the changed functions: both drift gates compare bytes.
 - Pinning hub `origin/main`: identical shared code, and it would move CFactory's already-current `factory_common` pin for nothing.
 - A wider local pattern in AIFactory's task logger (the other fix #2351 offers): a second copy of the rule, which is how this gap arose.
 - Writing a vendoring script: four one-time copies; the drift gates already verify the result.
+- Changing the hub pattern first and re-vendoring from that commit (option B): it holds back the fixes for gaps that are open in running code today. It follows as #4039.
+- Keeping AIFactory's old local pattern beside the hub rule: it would only cover shape 1, which no key tool writes, and the approved intent allows no second pattern.
+- Having the task logger drop everything from any key header to the end of the value: it covers shape 1 but loses ordinary text after every complete key.
 
 ## Risks
 
 - A portal test that asserts an old `gh` argument list, or a fake that lacks `reopen_issue`, could fail. A dry run on throwaway copies of the four `origin/dev` trees (2026-12-22) ran the GitHub, provider and redaction tests before and after the copy and saw no new failure. That was a selection, not the full suites; the full suites and CI decide.
 - A call that used to follow the working directory's remote now goes to the configured repository. That is the fix; a deployment with a wrong configured repository would now show it.
 - A key header with no footer is redacted to the end of the value, so a quoted header line loses the rest of that value (accepted by the owner for #2351).
-- Two gaps against the outcomes of #2351, listed under Open questions.
+- The shapes in D7 are no longer redacted, or (the encrypted header) still are not, until #4039 is fixed and re-vendored.
 - Running portals keep the old behaviour until their next release. No deploy is part of this work.
 - Reverting a portal pull request restores the weaker redaction.
 
 ## Open questions
 
-Both need the owner; this spec and its plan are not approved until they are settled.
-
-1. **AIFactory O1.** "A private key with no footer is redacted" is not true for `-----BEGIN ENCRYPTED PRIVATE KEY-----`: neither the hub helper nor AIFactory's old pattern matches that header. Meeting O1 for it needs a hub change.
-2. **AIFactory O4.** "Everything redacted today is still redacted" is not true for one malformed shape: a header of label A, an END line of label B, more text, then the END line of label A. The old local rule removes all of it; the hub rule stops at B and leaves the rest. I know of no key tool that writes that shape. Ways to keep the coverage: change the hub pattern, or have the task logger drop everything from any key header to the end of the value (the hub's matcher, no second pattern, but ordinary text after a complete key would be lost, which the owner has accepted only for a key with no footer).
-
-Choices: narrow O1 and O4 in the AIFactory intent to what the hub rule covers; or change the hub pattern first and re-vendor from that commit. The drop-to-end rule settles question 2 only.
+None. The two that blocked approval (encrypted key header, mismatched END labels) were settled by the owner's option A; see D7.
 
 ## Verification
 
 - O1: for each portal, a byte comparison of every `*.py` under each `factory_common` with the pinned commit, and the hub's `check_factory_github_drift.py` against the same commit.
 - O2: on each portal's `dev` after merge, the factory-common and factory-github drift workflows and the repository tests are green.
-- O3: the pins read from each `origin/dev` name the commit in D1; the manager closes #4023, #4024, #4027 and #4029 with those results and ticks the re-vendor item of #4033. `scripts/check_pin_freshness.py` is not used as evidence: it has no factory-github gate, and on 2026-12-22 it exits 2 because CFactory is missing from its factory-ui layout (unrelated, not changed here).
-- AIFactory#2351 O1 and O2: the new tests in D6 fail before the change and pass after. O3: no private-key pattern remains in `task_logger/`. O4: the existing tests and the per-label test pass.
+- O3: the pins read from each `origin/dev` name the commit in D1; the manager closes #4023, #4024, #4027 and #4029 with those results. #4033 has been closed since 2026-12-19 and has no checklist, so its re-vendor item is recorded as a comment on it. `scripts/check_pin_freshness.py` is not used as evidence: it has no factory-github gate, and on 2026-12-22 it exits 2 because CFactory is missing from its factory-ui layout (unrelated, not changed here).
+- AIFactory#2351 O1 (narrowed) and O2: the new tests in D6 fail before the change and pass after. O3: no private-key pattern remains in `task_logger/`. O4 (narrowed): the existing tests, the per-label test and the two rule-order tests pass; D7 is the list of exceptions.

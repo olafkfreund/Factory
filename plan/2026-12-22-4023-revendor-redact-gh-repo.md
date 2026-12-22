@@ -83,10 +83,11 @@ Covers #4023, #4024, #4027, #4029, the re-vendor item of #4033, and olafkfreund/
 
 - **Source.** Hub commit `a1a7707a3ea397d5602a682bb7bbe7822e5ff583`. `shared/` and `scripts/` are identical on `origin/main` (`3b8aa364`, 2026-12-22), and CFactory's `factory_common` is already pinned there.
 - **Shape.** One pull request per portal, base `dev`, byte copies only. Never edit, reformat or lint-fix a vendored file. Vendored `README.md` files are portal-owned and stay.
-- **State on `origin/dev`** (AIFactory `15f2be63`, PFactory `595624e0`, TFactory `421859f6`, CFactory `a9a29c09`): AIFactory's two `factory_common` copies are pinned `46b35a7f`, PFactory's and TFactory's `b9936d51`; only `secrets.py` differs. Their factory-github `HUB_SHA` is `479f2a5b` with seven files behind. CFactory's `factory_common` is current; its factory-github `HUB_SHA` is `d29ed565` with two files behind.
+- **State on `origin/dev`** (AIFactory `b05efd16`, PFactory `8225e1f4`, TFactory `8769afc4`, CFactory `20e14571`; re-checked 2026-12-22): AIFactory's two `factory_common` copies are pinned `46b35a7f`, PFactory's and TFactory's `b9936d51`; only `secrets.py` differs. Their factory-github `HUB_SHA` is `479f2a5b` with seven files behind. CFactory's `factory_common` is current; its factory-github `HUB_SHA` is `d29ed565` with two files behind.
 - **Behaviour.** URL credentials are masked whatever the scheme's case, long tokens are read once, private key bodies (cut keys and PGP armor included) are removed, and `gh` calls name the configured repository. With none configured the arguments are unchanged. AIFactory, PFactory and TFactory also gain `reopen_issue` (#4008).
 - **AIFactory task logger.** Its two local private-key patterns go; the vendored hub rule is the only one. Both `transcript.py` and `tool_input.py` run the hub's `private-key-block` rule first: value masking, or an earlier token rule inside `redact()`, can otherwise damage a key header. `_ANTHROPIC_KEY` stays (not a private-key pattern).
-- **Open, needs the owner** (spec, Open questions): the `ENCRYPTED PRIVATE KEY` header is not covered (AIFactory O1), and a key with crossed END labels keeps a tail the old local rule removed (AIFactory O4). Do not add a local pattern. `investigation_scrub.py` and `security_reviewer.py` are out of scope.
+- **Settled (owner, option A, comment on olafkfreund/AIFactory#2351, 2026-12-22).** Ship from `a1a7707a`; AIFactory's O1 and O4 are narrowed to what the hub rule covers; the rest is olafkfreund/Factory#4039. Do not add a local pattern. `investigation_scrub.py` and `security_reviewer.py` are out of scope.
+- **Given up, all malformed text no key tool writes** (spec D7): (1) a mismatched END line before the block's own, the tail stays; (2) a URL password directly followed by a cut key header and `@host` stays, for every `redact()` caller; (3) a token or header value under its rule's minimum, glued to a key header, stays; (4) a secret environment value holding a cut key header keeps the part before the header. Shapes 1, 3 (task logger) and 4 are AIFactory's. An `ENCRYPTED PRIVATE KEY` block is not redacted before or after.
 - **Accepted.** A key header with no footer redacts to the end of the value.
 - **Evidence already seen** (throwaway copies, not the portals' CI): the GitHub, provider and redaction tests gave the same results before and after the copy in all four, and `security_lint.py .` passed on the copied trees. Full suites were not run.
 
@@ -148,7 +149,7 @@ The CI drift checks each pull request must pass:
 Traps for every step:
 
 - `.hub-sha` and `HUB_SHA` must be a commit on hub `main`.
-- Tests run with a temporary `HOME`, at most 8 workers per pytest run, `authlib<1.10`. Interpreter: `PY=/mnt/code/Source-home/GitHub/<Repo>/apps/backend/.venv/bin/python`, run from the worktree (no `pytest-xdist` there; run separate suites in parallel instead). Never install into a shared clone.
+- Tests run with a temporary `HOME`, at most 6 workers per pytest run, `authlib<1.10`. Interpreter: `PY=/mnt/code/Source-home/GitHub/<Repo>/apps/backend/.venv/bin/python`, run from the worktree (no `pytest-xdist` there; run separate suites in parallel instead). Never install into a shared clone.
 - A local failure counts as new only if the same command does not fail the same way on a clean `origin/dev` worktree; record pre-existing ones under Deviations. A matching baseline failure explains a local run only: it does not prove O2, which needs green workflows.
 - A portal test that expects an old `gh` argument list or lacks `reopen_issue` on a fake: fix the test, never the vendored file, and record it as a deviation.
 - If pre-commit fails only on `test_mcp_remote_session_key` (stale local `mcp` package), commit with `--no-verify` and record it.
@@ -261,8 +262,8 @@ Each pull request then gets one read-only Codex diff review (this plan, `git dif
 ## Post-merge
 
 1. Manager: for each portal, fetch, then run Compare on a clean checkout of `origin/dev` and confirm the drift and test workflows on the merge commit are green.
-2. Manager: close #4023, #4024, #4027, #4029 and olafkfreund/AIFactory#2351 with that evidence; tick the re-vendor item of #4033 and leave #4033 open.
-3. Manager: open a Factory issue for the `ENCRYPTED PRIVATE KEY` header if none exists.
+2. Manager: close #4023, #4024, #4027, #4029 and olafkfreund/AIFactory#2351 with that evidence. #4033 is already closed and has no checklist: comment on it that the re-vendor is done.
+3. Manager: leave olafkfreund/Factory#4039 open (the follow-up for spec D7 and the encrypted header); when it is fixed it needs its own re-vendor.
 4. No deploy. Running portals get the fixes with their next release.
 
 ## Tests
@@ -285,12 +286,12 @@ None yet.
 
 - codex r1: 5 findings
 - codex r1 F1 [blocker] value masking before redact() can damage a key header and leave the body => fixed (step 1c runs the hub rule first; new guard test; reproduced on a throwaway copy)
-- codex r1 F2 [blocker] crossed END labels leave a tail the old local rule removed (AIFactory O4) => open, owner decision (spec, Open questions 2)
-- codex r1 F3 [blocker] ENCRYPTED PRIVATE KEY header is not redacted (AIFactory O1) => open, owner decision (spec, Open questions 1)
+- codex r1 F2 [blocker] crossed END labels leave a tail the old local rule removed (AIFactory O4) => fixed (spec/2026-12-22-4023-revendor-redact-gh-repo.md: owner option A, O4 narrowed, D7; #4039)
+- codex r1 F3 [blocker] ENCRYPTED PRIVATE KEY header is not redacted (AIFactory O1) => fixed (spec/2026-12-22-4023-revendor-redact-gh-repo.md: owner option A, O1 narrowed, D7; #4039)
 - codex r1 F4 [blocker] Compare skipped CFactory's factory_common and ignored extra modules => fixed (Compare checks every copy and the module set)
 - codex r1 F5 local baseline failures must not count as proof of O2 => fixed (Copy and compare, traps; Tests)
 - codex r2: 4 findings
 - codex r2 F1 [blocker] redact() alone in scrub lets an earlier token rule consume a key header => fixed (step 1d runs the hub rule first; new guard test; reproduced on a throwaway copy)
-- codex r2 F2 [blocker] crossed END labels, same as r1 F2; a drop-to-end rule is a third choice => open, owner decision (spec, Open questions 2)
-- codex r2 F3 [blocker] ENCRYPTED PRIVATE KEY header, same as r1 F3 => open, owner decision (spec, Open questions 1)
+- codex r2 F2 [blocker] crossed END labels, same as r1 F2; a drop-to-end rule is a third choice => fixed (spec/2026-12-22-4023-revendor-redact-gh-repo.md: owner option A; the drop-to-end rule is rejected there)
+- codex r2 F3 [blocker] ENCRYPTED PRIVATE KEY header, same as r1 F3 => fixed (spec/2026-12-22-4023-revendor-redact-gh-repo.md: owner option A; #4039)
 - codex r2 F4 Compare would not notice a deleted .hub-sha => rejected: the pins are rewritten, not deleted, by each step, and the changed-file list would show a deletion
