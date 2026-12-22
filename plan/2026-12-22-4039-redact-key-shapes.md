@@ -214,6 +214,12 @@ Fourth diff review round (Codex). Recorded here, evidence and triage included, w
 - codex-diff r5: 2 findings
 - codex-diff r5 F1 a Bearer value running into a URL's scheme left the start of a password in front of an `ENCRYPTED` key block => fixed (fourth view with only the key blocks starred; test added)
 - codex-diff r5 F2 the starred copy still allocated per character when anything matched => fixed (joined from slices and runs)
+- Sixth diff review round (Codex), the last one: `_spans` gains one more pass, every rule on its own over the original text with only the private-key-block matches starred, when there is a key block. In turn, a plain `Bearer` or `PRIVATE-TOKEN` value took the URL's scheme with it, so the start of a password stayed in front of a key block; `origin/main` and earlier heads of this pull request leave it too. The pass only adds spans. New test case `plain-header-url-encrypted-key`.
+- Sixth round, non-blocking follow-up: with the new pass, dropping the key-only view applied in turn (fifth round) fails no test, and 600,000 seeded strings give the same spans without it. It stays, because it can only add spans; removing it is a possible simplification.
+- Evidence, sixth round: red `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 1 failed, 105 passed (`plain-header-url-encrypted-key`); green → 106 passed, three runs in a row; `shared/factory-common/tests` 165 passed; `shared/factory-cli/tests` 198 passed; `tests/ -k "secret or redact or url_safety or harness"` 167 passed. Mutants: without the new pass, 1 failed; without the all-spans view, 1 failed; `SECRET_PATTERNS` in view 2, 4 failed; no view 2, 3 failed; no original-text spans, 18 failed; no clamp in `_starred`, 4 failed; optional END group, `-k doubles` failed (139 s).
+- Evidence, sixth round: 600,000 seeded strings, with complete `RSA ` and `ENCRYPTED ` blocks and `Bearer` and `PRIVATE-TOKEN` values running into a URL among the pieces: nothing `origin/main`, the head before this round (b50f01d8) or 58ce657e removes is left. e88a199a removed something left now in 335 strings (not classified again; the fifth round's limit applies).
+- codex-diff r6: 1 finding
+- codex-diff r6 F1 a plain Bearer value running into a URL's scheme left the start of a password in front of a key block => fixed (extra pass over the key-starred text; test added)
 
 ## Evidence
 

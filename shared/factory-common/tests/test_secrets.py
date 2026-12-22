@@ -367,8 +367,19 @@ def test_a_key_straight_after_a_token_is_removed(token: str) -> None:
             "Authorization: Bearer ghp_" + "a" * 36 + ".https://u:pw" + _ENCRYPTED_KEY + "@h",
             "Authorization: Bearer " + _P + "://u:" + _P + "@h",
         ),
+        (
+            "Authorization: Bearer faketokenvalue.https://u:pw" + _ENCRYPTED_KEY + "@h",
+            "Authorization: Bearer " + _P + "://u:" + _P + "@h",
+        ),
     ],
-    ids=["token-url", "token-header", "header-token", "header-url-key", "header-url-encrypted-key"],
+    ids=[
+        "token-url",
+        "token-header",
+        "header-token",
+        "header-url-key",
+        "header-url-encrypted-key",
+        "plain-header-url-encrypted-key",
+    ],
 )
 def test_no_rule_consumes_what_another_needs(text: str, expected: str) -> None:
     assert secrets.redact(text) == expected

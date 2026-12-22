@@ -204,6 +204,11 @@ def _spans(text: str) -> list[tuple[int, int]]:
         masked = _starred(text, removed)
         for pattern in SECRET_PATTERNS:
             masked = pattern.regex.sub(mask, masked)
+    # In turn, a plain Bearer value still hides the URL rule with only the keys
+    # removed, so there every rule also reads that text on its own.
+    if keys:
+        bare = _starred(text, keys)
+        spans += [span(m) for p in SECRET_PATTERNS for m in p.regex.finditer(bare)]
     merged: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         if merged and start < merged[-1][1]:  # overlap; touching spans stay two
