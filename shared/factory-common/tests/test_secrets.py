@@ -54,6 +54,16 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
     return "-----" + kind + " " + label + "-----"
 
 
+_ENCRYPTED_KEY = (
+    _line("BEGIN", "ENCRYPTED " + _PRIVATE)
+    + "\n" + _KEY_LINE + "\n" + _line("END", "ENCRYPTED " + _PRIVATE)
+)  # fmt: skip
+# A block with a plain BEGIN line inside it, then an END line with another label:
+# only the pre-#4039 rule reaches that last line.
+_NESTED = (
+    _line("BEGIN", "ENCRYPTED " + _PRIVATE) + _KEY_BEGIN
+    + _line("END", "ENCRYPTED " + _PRIVATE) + _line("END", "EC " + _PRIVATE)
+)  # fmt: skip
 _KEY_AT = _KEY_BEGIN + "\nexample@inside\n" + _KEY_END
 # an RSA key whose only END line is an EC one
 _FOREIGN = _KEY_BEGIN + "\n" + _KEY_LINE + "\n" + _line("END", "EC " + _PRIVATE)
@@ -353,8 +363,12 @@ def test_a_key_straight_after_a_token_is_removed(token: str) -> None:
             "Authorization: Bearer ghp_" + "a" * 36 + ".https://u:pw" + _KEY + "@h",
             "Authorization: Bearer " + _P + "://u:" + _P + "@h",
         ),
+        (
+            "Authorization: Bearer ghp_" + "a" * 36 + ".https://u:pw" + _ENCRYPTED_KEY + "@h",
+            "Authorization: Bearer " + _P + "://u:" + _P + "@h",
+        ),
     ],
-    ids=["token-url", "token-header", "header-token", "header-url-key"],
+    ids=["token-url", "token-header", "header-token", "header-url-key", "header-url-encrypted-key"],
 )
 def test_no_rule_consumes_what_another_needs(text: str, expected: str) -> None:
     assert secrets.redact(text) == expected
@@ -366,8 +380,9 @@ def test_no_rule_consumes_what_another_needs(text: str, expected: str) -> None:
         ("https://u:pw" + _KEY + "@h", "https://u:" + _P + "@h"),
         ("https://u:pw" + _KEY_AT + "tail@h", "https://u:" + _P + "@h"),
         ("https://u" + _KEY_AT + ":password@h", "https://u" + _P + ":" + _P + "@h"),
+        ("https://u:pw" + _NESTED + "@h", "https://u:" + _P + "@h"),
     ],
-    ids=["key-in-password", "at-inside-key", "key-in-user"],
+    ids=["key-in-password", "at-inside-key", "key-in-user", "nested-begin-in-password"],
 )
 def test_a_url_credential_around_a_key_is_still_removed(text: str, expected: str) -> None:
     assert secrets.redact(text) == expected
@@ -391,6 +406,10 @@ def test_a_token_glued_to_a_footer_keeps_the_text_after_the_key() -> None:
 
 def test_touching_keys_stay_two_placeholders() -> None:
     assert secrets.redact(_KEY + _KEY) == _P + _P
+
+
+def test_starred_keeps_the_length_when_spans_overlap() -> None:
+    assert secrets._starred("abcdefgh", [(4, 6), (1, 5), (2, 3), (7, 8)]) == "a*****g*"
 
 
 # The private-key rule of 3b8aa364, before #4039.

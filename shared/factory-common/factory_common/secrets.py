@@ -160,6 +160,17 @@ def scan(text: str) -> list[tuple[str, str]]:
     return findings
 
 
+def _starred(text: str, spans: list[tuple[int, int]]) -> str:
+    """*text* with *spans*, which may overlap, replaced by the same length of ``*``."""
+    parts, done = [], 0
+    for start, end in sorted(spans):
+        if end > done:
+            begin = max(start, done)
+            parts += [text[done:begin], "*" * (end - begin)]
+            done = end
+    return "".join([*parts, text[done:]])
+
+
 def _spans(text: str) -> list[tuple[int, int]]:
     """Sorted, non-overlapping spans of *text* that ``redact`` removes."""
     spans: list[tuple[int, int]] = []
@@ -173,22 +184,26 @@ def _spans(text: str) -> list[tuple[int, int]]:
         whole, at = match.group(0), match.start()
         return whole[: start - at] + "*" * (end - start) + whole[end - at :]
 
+    keys: list[tuple[int, int]] = []
     for pattern in SECRET_PATTERNS:
-        spans.extend(map(span, pattern.regex.finditer(text)))
+        found = list(map(span, pattern.regex.finditer(text)))
+        spans += found
+        if pattern.name == "private-key-block":
+            keys = found
     masked = text  # what was removed before #4039, with offsets unchanged
     for pattern in _IN_TURN:
         masked = pattern.regex.sub(mask, masked)
     if not spans:
         return []
-    # The current rules also run in turn over the text with every span found so
-    # far removed, so a URL password around a key block is still seen. Not over
-    # the copy above: a token there can run into a key's header or END line.
-    chars = list(text)
-    for start, end in spans:
-        chars[start:end] = "*" * (end - start)
-    masked = "".join(chars)
-    for pattern in SECRET_PATTERNS:
-        masked = pattern.regex.sub(mask, masked)
+    # The current rules also run in turn, so a URL password around a key block is
+    # still seen: over the text with every span found so far removed, then with only
+    # the key blocks removed (a Bearer value can run into the scheme and hide it in
+    # the first). Not over the copy above: a token there can run into a key's
+    # header or END line.
+    for removed in filter(None, (spans, keys)):
+        masked = _starred(text, removed)
+        for pattern in SECRET_PATTERNS:
+            masked = pattern.regex.sub(mask, masked)
     merged: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         if merged and start < merged[-1][1]:  # overlap; touching spans stay two
