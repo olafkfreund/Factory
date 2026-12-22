@@ -85,7 +85,7 @@ Covers #4023, #4024, #4027, #4029, the re-vendor item of #4033, and olafkfreund/
 - **Shape.** One pull request per portal, base `dev`, byte copies only. Never edit, reformat or lint-fix a vendored file. Vendored `README.md` files are portal-owned and stay.
 - **State on `origin/dev`** (AIFactory `15f2be63`, PFactory `595624e0`, TFactory `421859f6`, CFactory `a9a29c09`): AIFactory's two `factory_common` copies are pinned `46b35a7f`, PFactory's and TFactory's `b9936d51`; only `secrets.py` differs. Their factory-github `HUB_SHA` is `479f2a5b` with seven files behind. CFactory's `factory_common` is current; its factory-github `HUB_SHA` is `d29ed565` with two files behind.
 - **Behaviour.** URL credentials are masked whatever the scheme's case, long tokens are read once, private key bodies (cut keys and PGP armor included) are removed, and `gh` calls name the configured repository. With none configured the arguments are unchanged. AIFactory, PFactory and TFactory also gain `reopen_issue` (#4008).
-- **AIFactory task logger.** Its two local private-key patterns go; the vendored hub rule is the only one. `tool_input.py` calls `redact()`. `transcript.py` runs the hub's `private-key-block` rule first, before value masking, which could otherwise damage a key header. `_ANTHROPIC_KEY` stays (not a private-key pattern).
+- **AIFactory task logger.** Its two local private-key patterns go; the vendored hub rule is the only one. Both `transcript.py` and `tool_input.py` run the hub's `private-key-block` rule first: value masking, or an earlier token rule inside `redact()`, can otherwise damage a key header. `_ANTHROPIC_KEY` stays (not a private-key pattern).
 - **Open, needs the owner** (spec, Open questions): the `ENCRYPTED PRIVATE KEY` header is not covered (AIFactory O1), and a key with crossed END labels keeps a tail the old local rule removed (AIFactory O4). Do not add a local pattern. `investigation_scrub.py` and `security_reviewer.py` are out of scope.
 - **Accepted.** A key header with no footer redacts to the end of the value.
 - **Evidence already seen** (throwaway copies, not the portals' CI): the GitHub, provider and redaction tests gave the same results before and after the copy in all four, and `security_lint.py .` passed on the copied trees. Full suites were not run.
@@ -206,6 +206,13 @@ def test_uppercase_scheme_url_credential_is_redacted() -> None:
           for label in ("", "RSA ", "EC ", "OPENSSH ", "DSA ", "PGP "):
               pem = f"-----BEGIN {label}PRIVATE KEY-----\nfakebody\n-----END {label}PRIVATE KEY-----"
               assert scrub(f"a {pem} z") == "a ***REDACTED*** z"
+
+
+      def test_a_token_next_to_a_key_cannot_unmask_it():
+          pem = "-----BEGIN RSA PRIVATE KEY-----\nfakebody\n-----END RSA PRIVATE KEY-----"
+          text = "sk-ant-" + "q" * 12 + pem
+          assert "fakebody" not in scrub(text)
+          assert "fakebody" not in describe_tool_input({"command": text})
       ```
 
       Also in `test_transcript.py`, the guard for the masking order (it passes before the change and must still pass after):
@@ -219,16 +226,16 @@ def test_uppercase_scheme_url_credential_is_redacted() -> None:
           assert "fakebody" not in transcript.written_files()[0].read_text()
       ```
 
-      Run them and keep the failing output (the URL, cut and armored tests fail before the copy; the per-label and masking tests are guards and pass). To run the web-server file alone, set `PYTHONPATH=apps/backend` (its `conftest.py` imports backend modules).
+      Run them and keep the failing output (the URL, cut and armored tests fail before the copy; the per-label, token and masking tests are guards and pass). To run the web-server file alone, set `PYTHONPATH=apps/backend` (its `conftest.py` imports backend modules).
    b. Copy and compare. Both `factory_common` copies move in the same commit.
    c. `apps/backend/task_logger/transcript.py`: import `SECRET_PATTERNS` beside `redact`, and replace the `_PRIVATE_KEY = re.compile(...)` definition (lines 18-22) with the block below. Keep `value = _PRIVATE_KEY.sub(...)` where it is, first in `_clean`, and keep `import re` (still used).
 
       ```python
-      # The hub's rule, run first: the value masking below can damage a key's header.
+      # The hub's rule, run first: other masking can damage a key's header.
       _PRIVATE_KEY = next(p.regex for p in SECRET_PATTERNS if p.name == "private-key-block")
       ```
 
-   d. `apps/backend/task_logger/tool_input.py`: delete `_PEM` (lines 10-14) and `import re`; `scrub` becomes `return str(redact(text))` after its `None` check, docstring `"""Remove known secret shapes, private keys included."""`.
+   d. `apps/backend/task_logger/tool_input.py`: import `SECRET_PATTERNS` beside `redact`, replace the `_PEM = re.compile(...)` definition (lines 10-14) with the same `_PRIVATE_KEY = next(...)` line and comment as in 1c, and delete `import re`. `scrub` becomes `return str(redact(_PRIVATE_KEY.sub("***REDACTED***", text)))` after its `None` check, docstring `"""Remove known secret shapes, private keys first."""`. Do not call `redact()` alone here.
    → verify by Compare; `grep -nE "PRIVATE KEY" apps/backend/task_logger/transcript.py apps/backend/task_logger/tool_input.py` finds nothing; `$PY -m pytest apps/backend -q -o asyncio_mode=auto`; `$PY -m pytest apps/web-server/tests -q -o asyncio_mode=auto`; `$PY -m pytest tests/ -m "not slow" -q`; the ruff and mypy `scripts/cq_ratchet.py` calls from `.github/workflows/cq-ratchet.yml` with `--base origin/dev`; `ruff format --check` on the edited files; `python3 security-lint/security_lint.py .`.
    Deps: none
    Traps: the two `factory_common` copies share one package name and must be at one SHA. AIFactory also has its own `intent/`, `spec/` and `plan/` for #2351, already on the branch; `Refs #2351`.
@@ -282,3 +289,8 @@ None yet.
 - codex r1 F3 [blocker] ENCRYPTED PRIVATE KEY header is not redacted (AIFactory O1) => open, owner decision (spec, Open questions 1)
 - codex r1 F4 [blocker] Compare skipped CFactory's factory_common and ignored extra modules => fixed (Compare checks every copy and the module set)
 - codex r1 F5 local baseline failures must not count as proof of O2 => fixed (Copy and compare, traps; Tests)
+- codex r2: 4 findings
+- codex r2 F1 [blocker] redact() alone in scrub lets an earlier token rule consume a key header => fixed (step 1d runs the hub rule first; new guard test; reproduced on a throwaway copy)
+- codex r2 F2 [blocker] crossed END labels, same as r1 F2; a drop-to-end rule is a third choice => open, owner decision (spec, Open questions 2)
+- codex r2 F3 [blocker] ENCRYPTED PRIVATE KEY header, same as r1 F3 => open, owner decision (spec, Open questions 1)
+- codex r2 F4 Compare would not notice a deleted .hub-sha => rejected: the pins are rewritten, not deleted, by each step, and the changed-file list would show a deletion
