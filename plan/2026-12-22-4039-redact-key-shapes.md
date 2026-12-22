@@ -197,7 +197,20 @@ None yet.
 
 ## Evidence
 
-None yet.
+- 1: 7b7b21c3
+- 1 red: `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 8 failed, 71 passed (token-then-key, rule-order and seeded cases)
+- 1: `pytest -q -p no:cacheprovider shared/factory-common/tests` → 138 passed; mutant without the masked view: 5 failed (URL-credential cases among them); mutant with the masked view only: 8 failed (token-then-key cases among them)
+- 2: c6370b2c
+- 2 red: `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 9 failed, 90 passed (label, cut-encrypted, crossed, foreign-END, URL-before-crossed-block and encrypted-and-plain cases)
+- 2: `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 99 passed, three runs in a row; mutant with an optional END group: `-k doubles` failed (133 s); mutant with the current rules in the second view: 2 failed, the URL-before-crossed-block case among them
+- O1: `pytest ... shared/factory-common/tests/test_secrets.py` → label and cut-key tests pass, red before
+- O2: `pytest ... shared/factory-common/tests/test_secrets.py` → crossed and foreign END tests pass, red before
+- O3: `pytest ... shared/factory-common/tests/test_secrets.py` → exact-output, URL-password, seeded and foreign-footer cases pass
+- O4: `pytest ... shared/factory-common/tests/test_secrets.py` → `test_ordinary_text_survives` and the between-keys and clean-text tests pass
+- O5: `pytest ... shared/factory-common/tests/test_secrets.py` → long-input and doubling cases pass; the mutant fails the doubling test
+- O6: `cmp $CANON $COPY` → no output
+- Gates: `pytest ... shared/factory-common/tests` → 158 passed; `shared/factory-cli/tests` (a portal backend venv) → 198 passed; `tests/ -k "secret or redact or url_safety or harness"` → 167 passed
+- Gates: `ruff check` and `ruff format --check` → clean; ruff and mypy ratchets against `origin/main` → passed (local mypy is newer than CI's pin); security lint, jscpd budget (31 of 31), gitleaks over the branch, pre-commit over the changed range and `check_artifact_approvals.py` → passed
 
 ## Review triage
 
@@ -213,3 +226,4 @@ None yet.
 - codex r2 F2 the seeded comparison reads the new key rule after step 2 => fixed (the test writes out the old regex)
 - codex r3: 1 finding
 - codex r3 F1 the table comment would still say ordering matters only for reporting => fixed (step 1 rewrites that sentence)
+- codex-diff r1: 0 findings
