@@ -373,6 +373,14 @@ def test_a_url_credential_around_a_key_is_still_removed(text: str, expected: str
     assert secrets.redact(text) == expected
 
 
+@pytest.mark.parametrize("prefix", ["RSA ", "ENCRYPTED "])
+def test_a_key_of_any_label_does_not_hide_a_url_password(prefix: str) -> None:
+    begin, end = _line("BEGIN", prefix + _PRIVATE), _line("END", prefix + _PRIVATE)
+    key = begin + "\n" + _KEY_LINE + "\n" + end
+    for text in ("https://u:sample" + key + "@h", "https://u:" + key + "sample@h"):
+        assert secrets.redact(text) == "https://u:" + _P + "@h"
+
+
 def test_touching_keys_stay_two_placeholders() -> None:
     assert secrets.redact(_KEY + _KEY) == _P + _P
 
