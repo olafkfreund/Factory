@@ -47,6 +47,14 @@ _KEY_BEGIN = "-----BEGIN RSA PRIVATE" + " KEY-----"
 _KEY_END = "-----END RSA PRIVATE" + " KEY-----"
 _KEY_LINE = "MIIEpAIBAAKCAQEA7" + "b" * 47
 _KEY = _KEY_BEGIN + "\n" + (_KEY_LINE + "\n") * 25 + _KEY_END
+_PRIVATE = "PRIVATE" + " KEY"
+
+
+def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
+    return "-----" + kind + " " + label + "-----"
+
+
+_KEY_AT = _KEY_BEGIN + "\nexample@inside\n" + _KEY_END
 
 
 def test_pgp_armor_is_detected_and_redacted() -> None:
@@ -177,6 +185,8 @@ _LONG_INPUTS = {
     "key-pairs": (_KEY_BEGIN + "\nx\n" + _KEY_END + "\n") * 280,
     # the END line lacks one dash
     "key-near-miss-end": (_KEY_BEGIN + "\n" + _KEY_END[:-1] + "\n") * 300,
+    "many-tokens": ("xoxb-" + "1" * 12 + " ") * 900,
+    "many-overlaps": ("Authorization: Bearer ghp_" + "a" * 36 + "\n") * 250,
 }
 
 
@@ -304,3 +314,108 @@ def test_lowercase_scheme_matches_are_unchanged_on_seeded_strings() -> None:
         if text == text.lower():
             assert before == now, text
     assert matched >= 1000  # the comparison is not vacuous
+
+
+# ── Every rule reads the original text (#4039) ──────────────────────────
+
+_P = secrets.PLACEHOLDER
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["xoxb-" + "1" * 12, "sk-ant-" + "a" * 12, "glpat-" + "x" * 20],
+    ids=["slack", "anthropic", "gitlab"],
+)
+def test_a_key_straight_after_a_token_is_removed(token: str) -> None:
+    assert secrets.redact(token + _KEY + "\nafter\n") == _P + "\nafter\n"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("xoxb-" + "1" * 12 + "-https://u:fakepw@h", _P + "://u:" + _P + "@h"),
+        ("sk-ant-" + "a" * 12 + "Authorization: Bearer faketokenvalue", _P + ": Bearer " + _P),
+        ("Authorization: Bearer ghp_" + "a" * 36 + ".tail", "Authorization: Bearer " + _P),
+        (
+            "Authorization: Bearer ghp_" + "a" * 36 + ".https://u:pw" + _KEY + "@h",
+            "Authorization: Bearer " + _P + "://u:" + _P + "@h",
+        ),
+    ],
+    ids=["token-url", "token-header", "header-token", "header-url-key"],
+)
+def test_no_rule_consumes_what_another_needs(text: str, expected: str) -> None:
+    assert secrets.redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("https://u:pw" + _KEY + "@h", "https://u:" + _P + "@h"),
+        ("https://u:pw" + _KEY_AT + "tail@h", "https://u:" + _P + "@h"),
+        ("https://u" + _KEY_AT + ":password@h", "https://u" + _P + ":" + _P + "@h"),
+    ],
+    ids=["key-in-password", "at-inside-key", "key-in-user"],
+)
+def test_a_url_credential_around_a_key_is_still_removed(text: str, expected: str) -> None:
+    assert secrets.redact(text) == expected
+
+
+def test_touching_keys_stay_two_placeholders() -> None:
+    assert secrets.redact(_KEY + _KEY) == _P + _P
+
+
+# The private-key rule of 3b8aa364, before #4039.
+_KEY_RULE_BEFORE_4039 = re.compile(
+    r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY(?: BLOCK)?-----"
+    r"(?:[\s\S]*?-----END (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY(?: BLOCK)?-----"
+    r"|[\s\S]*)"
+)
+
+
+def _removed_before_4039(text: str) -> set[int]:
+    """Offsets of *text* removed when the rules ran one after another."""
+    work = text
+    offsets: list[int | None] = list(range(len(text)))  # None marks a placeholder
+    for pattern in secrets.SECRET_PATTERNS:
+        is_key = pattern.name == "private-key-block"
+        regex = _KEY_RULE_BEFORE_4039 if is_key else pattern.regex
+        parts: list[str] = []
+        kept: list[int | None] = []
+        done = 0
+        for match in regex.finditer(work):
+            group = "secret" if match.groupdict().get("secret") is not None else 0
+            start, end = match.span(group)
+            parts += [work[done:start], _P]
+            kept += offsets[done:start] + [None] * len(_P)
+            done = end
+        work = "".join(parts) + work[done:]
+        offsets = kept + offsets[done:]
+    return set(range(len(text))).difference(offsets)
+
+
+_SECRET_PIECES = [
+    _line("BEGIN", "RSA " + _PRIVATE), _line("BEGIN", "EC " + _PRIVATE),
+    _line("END", "RSA " + _PRIVATE), _line("END", "EC " + _PRIVATE),
+    _line("BEGIN", "PGP " + _PRIVATE + " BLOCK"),
+    "Authorization: Bearer ", "authorization=Basic ", "PRIVATE-TOKEN: ",
+    "https://", "https://u", "https://u:pw", ":password@h", "example@inside",
+    "://", "u:", "pw", "@h", "@", ".", "-", " ", "\n", ":", "/", "=", "a", "faketoken",
+    "xoxb-" + "1" * 12, "sk-ant-" + "a" * 12, "ghp_" + "a" * 36,
+    "glpat-" + "x" * 20, "AKIA" + "A" * 16,
+]  # fmt: skip
+
+
+def test_nothing_removed_before_4039_survives() -> None:
+    rng = random.Random(4039)  # noqa: S311 - seeded test data, not a secret
+    removing = 0
+    for _ in range(20_000):
+        text = "".join(rng.choices(_SECRET_PIECES, k=rng.randint(1, 10)))
+        covered = {i for start, end in secrets._spans(text) for i in range(start, end)}
+        before = _removed_before_4039(text)
+        removing += bool(before)
+        assert before <= covered, text
+        for pattern in secrets.SECRET_PATTERNS:
+            for match in pattern.regex.finditer(text):
+                group = "secret" if match.groupdict().get("secret") is not None else 0
+                assert set(range(*match.span(group))) <= covered, text
+    assert removing >= 1000  # the comparison is not vacuous

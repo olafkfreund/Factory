@@ -61,7 +61,8 @@ def _p(name: str, pattern: str, description: str, flags: int = 0) -> SecretPatte
 
 # Canonical pattern table (single source of truth for the fleet).
 #
-# Ordering matters only for reporting; redaction applies every pattern. Patterns
+# Every pattern reads the original text. The order also matters: ``redact()``
+# still applies them one after another for its second view (#4039). Patterns
 # that wrap a credential in context (headers, URL userinfo) use a named ``secret``
 # group so the context is preserved in redacted output.
 SECRET_PATTERNS: tuple[SecretPattern, ...] = (
@@ -148,17 +149,45 @@ def scan(text: str) -> list[tuple[str, str]]:
     return findings
 
 
+def _spans(text: str) -> list[tuple[int, int]]:
+    """Sorted, non-overlapping spans of *text* that ``redact`` removes."""
+    spans: list[tuple[int, int]] = []
+
+    def span(match: re.Match[str]) -> tuple[int, int]:
+        return match.span("secret") if match.groupdict().get("secret") is not None else match.span()
+
+    def mask(match: re.Match[str]) -> str:
+        start, end = span(match)
+        spans.append((start, end))
+        whole, at = match.group(0), match.start()
+        return whole[: start - at] + "*" * (end - start) + whole[end - at :]
+
+    masked = text  # the rules applied one after another, with offsets unchanged
+    for pattern in SECRET_PATTERNS:
+        spans.extend(map(span, pattern.regex.finditer(text)))
+        masked = pattern.regex.sub(mask, masked)
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if merged and start < merged[-1][1]:  # overlap; touching spans stay two
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
+
+
 def redact(text: str) -> str:
     """Return *text* with every recognised secret replaced by the placeholder.
 
     Safe to wrap any log line / error string / argv with. Context around a
     credential (header names, URL scheme + user) is preserved; only the secret
-    span is replaced.
+    span is replaced. Every rule reads the original text, and overlapping
+    matches become one placeholder.
     """
-    result = text
-    for pattern in SECRET_PATTERNS:
-        result = pattern.regex.sub(pattern.redacted, result)
-    return result
+    parts, done = [], 0
+    for start, end in _spans(text):
+        parts += [text[done:start], PLACEHOLDER]
+        done = end
+    return "".join([*parts, text[done:]])
 
 
 def contains_secret(text: str) -> bool:
