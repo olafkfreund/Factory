@@ -123,7 +123,7 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
        return "".join([*parts, text[done:]])
    ```
 
-   Keep `redact()`'s docstring and add to it: every rule reads the original text, and overlapping matches become one placeholder. In the table comment, replace "redaction applies every pattern" with "every pattern reads the original text". Then `cp $CANON $COPY`.
+   Keep `redact()`'s docstring and add to it: every rule reads the original text, and overlapping matches become one placeholder. Replace the first sentence of the table comment ("Ordering matters only for reporting; redaction applies every pattern.") with: "Every pattern reads the original text. The order also matters: `redact()` still applies them one after another for its second view (#4039)." Then `cp $CANON $COPY`.
 
    Mutant runs, in the working tree only, each restored afterwards: (a) drop the `masked` view (original-text spans only): `test_a_url_credential_around_a_key_is_still_removed` fails; (b) remove the `spans.extend` line (masked view only): the token-then-key cases fail.
    -> verify by: `pytest -q -p no:cacheprovider shared/factory-common/tests` passes; `cmp $CANON $COPY` prints nothing.
@@ -209,3 +209,5 @@ None yet.
 - codex r2: 2 findings
 - codex r2 F1 [blocker] keeping `@` in the masked copy leaves a URL password that is removed today => fixed (the second view is today's rules, old key regex included, masked fully with `*`; exact-output cases in step 1 and step 2)
 - codex r2 F2 the seeded comparison reads the new key rule after step 2 => fixed (the test writes out the old regex)
+- codex r3: 1 finding
+- codex r3 F1 the table comment would still say ordering matters only for reporting => fixed (step 1 rewrites that sentence)
