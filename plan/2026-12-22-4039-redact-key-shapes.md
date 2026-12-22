@@ -1,7 +1,7 @@
 ---
 status: approved
-approved_digest: 2ac7cad2bc2161b7
-spec_digest: 42f1476c5fd6227a
+approved_digest: d6b713c642dc819c
+spec_digest: 39f6a9a9e67edbb4
 issue: 4039
 spec: spec/2026-12-22-4039-redact-key-shapes.md
 tiers:
@@ -28,7 +28,7 @@ Factory hub, branch `fix/4039-redact-key-shapes` off `origin/main`. Two steps, i
 
 - **Problem.** `redact()` keeps (a) a key with the `ENCRYPTED PRIVATE KEY` label, (b) what follows an END line whose label differs from the BEGIN line, (c) a value whose start an earlier rule consumed (token then key, URL or header).
 - **D1 pattern.** The `private-key-block` regex becomes `-----BEGIN (?P<label>[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?)-----(?:[\s\S]*?-----END (?P=label)-----|[\s\S]*)`. The label is a run of capitals, digits and spaces ending in `PRIVATE KEY` (no hyphens); only an END marker with the same label closes it, wherever in a line it stands; without one the match runs to the end of the text. No group named `secret`. The name `private-key-block` stays.
-- **D2 `redact()`.** The union, in original offsets, of (1) every rule's matches on the original text and (2) what `redact()` removes today: the rules applied one after another with the pre-change private-key rule, on a copy masked with same-length `*`, followed on the same copy by the current rules, one after another. Overlapping spans merge, touching ones do not; one placeholder each.
+- **D2 `redact()`.** The union, in original offsets, of (1) every rule's matches on the original text and (2) what `redact()` removes today: the rules applied one after another with the pre-change private-key rule, on a copy masked with same-length `*`, followed on the same copy by the current rules, one after another. Overlapping spans merge, touching ones do not; one placeholder each. A third view then removes every span found so far from the original text, the same way, and applies the current rules to it one after another, because a token in the second view can run into a key header and hide the key from its rule.
 - **Order of the steps.** D2 first, then D1; step 2 keeps the old key regex as `_FIRST_END_KEY` for view 2.
 - **D3 copies.** The `factory-cli` copy is made with `cp`. Product repositories re-vendor later.
 - `scan()` and `contains_secret()` do not change.
@@ -165,6 +165,7 @@ def _line(kind: str, label: str) -> str:  # kind: BEGIN or END
 
    Mutant runs, in the working tree only, each restored afterwards: (a) remove `|[\s\S]*` and make the remaining group optional (`(?:...)?`), then run `pytest -q -p no:cacheprovider $TESTS -k doubles`: it fails (the whole file takes about five minutes under this mutant); (b) iterate `SECRET_PATTERNS` instead of `_IN_TURN` in the second view: `test_a_url_credential_before_a_crossed_block_is_still_removed` fails.
    After the diff review (Codex): the second view iterates `_IN_TURN + SECRET_PATTERNS`, with `test_a_key_of_any_label_does_not_hide_a_url_password` (`RSA ` and `ENCRYPTED `), red before. Mutant (b) is then iterating `SECRET_PATTERNS` alone; mutant (c), `_IN_TURN` alone, fails the `ENCRYPTED ` case.
+   After the second diff review finding (Codex): `_spans` runs `SECRET_PATTERNS` once more, over the original text with every span found so far masked; the same test gains a password with a token straight before the key block, red before. Dropping the third view fails the new cases. It also covers the `ENCRYPTED ` URL case, so mutant (c) no longer fails any test; view 2 keeps its second pass because it can only add spans, although a 200,000-string seeded comparison found no string where it changes the result. Mutant (b) still fails the crossed-block and seeded tests.
    -> verify by: the commands under Tests.
    Deps: 1
    Traps: the END search stays lazy (`*?`), a greedy one joins two keys; the existing `test_private_key_header_detected` and `test_other_end_labels_close_a_private_key` pass unchanged.
@@ -205,6 +206,7 @@ None yet.
 - 2 red: `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 9 failed, 90 passed (label, cut-encrypted, crossed, foreign-END, URL-before-crossed-block and encrypted-and-plain cases)
 - 2: `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 99 passed, three runs in a row; mutant with an optional END group: `-k doubles` failed (133 s); mutant with the current rules in the second view: 2 failed, the URL-before-crossed-block case among them
 - 2 (diff review fix): red `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 1 failed, 100 passed (the `ENCRYPTED ` URL case); green → 101 passed, three runs in a row; mutant `_IN_TURN` alone: 1 failed; mutant `SECRET_PATTERNS` alone: 2 failed; mutant with an optional END group: `-k doubles` failed (137 s)
+- 2 (diff review r3 fix): red `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 2 failed, 99 passed (both URL cases with a token before the key); green → 101 passed, three runs in a row; mutant without the third view: 2 failed; mutant `SECRET_PATTERNS` alone in view 2: 2 failed; mutant `_IN_TURN` alone: 101 passed; mutant with an optional END group: `-k doubles` failed (147 s)
 - O1: `pytest ... shared/factory-common/tests/test_secrets.py` → label and cut-key tests pass, red before
 - O2: `pytest ... shared/factory-common/tests/test_secrets.py` → crossed and foreign END tests pass, red before
 - O3: `pytest ... shared/factory-common/tests/test_secrets.py` → exact-output, URL-password, seeded and foreign-footer cases pass
@@ -229,5 +231,7 @@ None yet.
 - codex r3: 1 finding
 - codex r3 F1 the table comment would still say ordering matters only for reporting => fixed (step 1 rewrites that sentence)
 - codex-diff r1: 0 findings
-- codex (diff) r1: 1 finding
-- codex (diff) r1 F1 a URL password around a block that only the new key rule matches was left in part => fixed (the second view also applies the current rules in turn; `ENCRYPTED` URL cases)
+- codex-diff r2: 1 finding
+- codex-diff r2 F1 a URL password around a block that only the new key rule matches was left in part => fixed (the second view also applies the current rules in turn; `ENCRYPTED` URL cases)
+- codex-diff r3: 1 finding
+- codex-diff r3 F1 a token straight before a key block inside a URL password hid the key from the second view and left the start of the password => fixed (a third view applies the current rules to the text with every span found so far masked; token-before-key URL cases)
