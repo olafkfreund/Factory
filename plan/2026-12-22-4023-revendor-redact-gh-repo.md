@@ -320,6 +320,10 @@ Revert the portal's pull request on `dev`: the files and their pins return toget
 
 - TFactory (step 3), https://github.com/olafkfreund/TFactory/pull/1834, head `420005d9`: copied and compared as planned; T-URL failed before the copy and passes after it; all required checks passed. Committed with `--no-verify` (only `test_mcp_remote_session_key`, stale local `mcp`; the rest of the critical lane passed). Locally, web-server tests had the same 21 failures as a clean `origin/dev`; `tests/` was run in six parts, with nine failures also on clean `origin/dev` and one order-dependent failure that passes alone. Codex diff review not run by the implementer. (Recorded here because the Evidence section is covered by the approval digest.)
 - All four steps are merged to `dev`: olafkfreund/AIFactory#2371 (`b720d732`), olafkfreund/PFactory#1228 (`4decaaa6`), olafkfreund/TFactory#1834 (`21fb6280`), olafkfreund/CFactory#663 (`d8a113cb`). `git ls-tree` blob ids of every vendored `factory_common` and factory-github module on each `origin/dev` are identical to hub `a1a7707a`, none missing. The drift and test workflows on those commits are checked before the issues are closed. (Recorded here because the approval digest covers the Evidence section.)
+- `.gitleaksignore` added: gitleaks flags a private-key header line named in prose in draft commit `669216d9`; there is no key, and the current text no longer has the line. The file holds that one fingerprint.
+
+files:
+  - .gitleaksignore
 
 ## Evidence
 
