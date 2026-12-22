@@ -85,8 +85,8 @@ Covers #4023, #4024, #4027, #4029, the re-vendor item of #4033, and olafkfreund/
 - **Shape.** One pull request per portal, base `dev`, byte copies only. Never edit, reformat or lint-fix a vendored file. Vendored `README.md` files are portal-owned and stay.
 - **State on `origin/dev`** (AIFactory `15f2be63`, PFactory `595624e0`, TFactory `421859f6`, CFactory `a9a29c09`): AIFactory's two `factory_common` copies are pinned `46b35a7f`, PFactory's and TFactory's `b9936d51`; only `secrets.py` differs. Their factory-github `HUB_SHA` is `479f2a5b` with seven files behind. CFactory's `factory_common` is current; its factory-github `HUB_SHA` is `d29ed565` with two files behind.
 - **Behaviour.** URL credentials are masked whatever the scheme's case, long tokens are read once, private key bodies (cut keys and PGP armor included) are removed, and `gh` calls name the configured repository. With none configured the arguments are unchanged. AIFactory, PFactory and TFactory also gain `reopen_issue` (#4008).
-- **AIFactory task logger.** Its two local private-key patterns go; the vendored `redact()` is the only rule. `_ANTHROPIC_KEY` stays (not a private-key pattern). The environment-value replacement stays before `redact()`.
-- **Not covered.** `-----BEGIN ENCRYPTED PRIVATE KEY-----` is matched by neither the hub helper nor AIFactory's old pattern. Do not add a local pattern; #4033 stays open. `investigation_scrub.py` and `security_reviewer.py` are out of scope.
+- **AIFactory task logger.** Its two local private-key patterns go; the vendored hub rule is the only one. `tool_input.py` calls `redact()`. `transcript.py` runs the hub's `private-key-block` rule first, before value masking, which could otherwise damage a key header. `_ANTHROPIC_KEY` stays (not a private-key pattern).
+- **Open, needs the owner** (spec, Open questions): the `ENCRYPTED PRIVATE KEY` header is not covered (AIFactory O1), and a key with crossed END labels keeps a tail the old local rule removed (AIFactory O4). Do not add a local pattern. `investigation_scrub.py` and `security_reviewer.py` are out of scope.
 - **Accepted.** A key header with no footer redacts to the end of the value.
 - **Evidence already seen** (throwaway copies, not the portals' CI): the GitHub, provider and redaction tests gave the same results before and after the copy in all four, and `security_lint.py .` passed on the copied trees. Full suites were not run.
 
@@ -107,7 +107,7 @@ SHA=a1a7707a3ea397d5602a682bb7bbe7822e5ff583
 HUB=$(mktemp -d)   # empty directory for the hub tree; point TMPDIR at the session scratchpad
 git -C /mnt/code/Source-home/GitHub/Factory fetch -q origin || exit 1
 git -C /mnt/code/Source-home/GitHub/Factory archive "$SHA" shared scripts | tar -x -C "$HUB" || exit 1
-DIRS="..."         # this step's factory_common directories; empty for CFactory
+DIRS="..."         # factory_common directories to copy into; empty for CFactory
 for d in $DIRS; do
   cp "$HUB"/shared/factory-common/factory_common/*.py "$d"/ || exit 1
   printf '%s\n' "$SHA" > "$d"/.hub-sha
@@ -117,12 +117,16 @@ WT=$PWD
 sed -i "s/HUB_SHA: \"[0-9a-f]\{40\}\"/HUB_SHA: \"$SHA\"/" .github/workflows/factory-github-drift.yml
 ```
 
-Compare (stops at the first mismatch):
+Compare (stops at the first mismatch). It checks every `factory_common` copy in the repository, CFactory's too, whether or not this step copied it, and the module set as well as the bytes:
 
 ```bash
-for d in $DIRS; do
+CANON="$HUB"/shared/factory-common/factory_common
+ALL=$(git ls-files '*/factory_common/.hub-sha' | xargs -r -n1 dirname)
+[ -n "$ALL" ] || exit 1
+for d in $ALL; do
   [ "$(cat "$d"/.hub-sha)" = "$SHA" ] || exit 1
-  for f in "$HUB"/shared/factory-common/factory_common/*.py; do cmp "$f" "$d/${f##*/}" || exit 1; done
+  [ "$(cd "$d" && ls -- *.py)" = "$(cd "$CANON" && ls -- *.py)" ] || exit 1
+  for f in "$CANON"/*.py; do cmp "$f" "$d/${f##*/}" || exit 1; done
 done
 python3 "$HUB"/scripts/check_factory_github_drift.py --canonical "$HUB"/shared/factory-github --service "$WT"/apps/backend/runners/github || exit 1
 grep -q "HUB_SHA: \"$SHA\"" .github/workflows/factory-github-drift.yml || exit 1
@@ -145,7 +149,7 @@ Traps for every step:
 
 - `.hub-sha` and `HUB_SHA` must be a commit on hub `main`.
 - Tests run with a temporary `HOME`, at most 8 workers per pytest run, `authlib<1.10`. Interpreter: `PY=/mnt/code/Source-home/GitHub/<Repo>/apps/backend/.venv/bin/python`, run from the worktree (no `pytest-xdist` there; run separate suites in parallel instead). Never install into a shared clone.
-- A failure counts as new only if the same command does not fail the same way on a clean `origin/dev` worktree; record pre-existing ones under Deviations.
+- A local failure counts as new only if the same command does not fail the same way on a clean `origin/dev` worktree; record pre-existing ones under Deviations. A matching baseline failure explains a local run only: it does not prove O2, which needs green workflows.
 - A portal test that expects an old `gh` argument list or lacks `reopen_issue` on a fake: fix the test, never the vendored file, and record it as a deviation.
 - If pre-commit fails only on `test_mcp_remote_session_key` (stale local `mcp` package), commit with `--no-verify` and record it.
 - Merge `origin/dev` once before finishing. PR body writes `Refs olafkfreund/Factory#4023`, `#4024`, `#4027`, `#4029`, `#4033` each with the `olafkfreund/Factory` prefix, and no closing keyword. It ends with "🤖 Generated with [Claude Code](https://claude.com/claude-code)".
@@ -176,7 +180,9 @@ def test_uppercase_scheme_url_credential_is_redacted() -> None:
       def test_cut_and_armored_private_keys_are_redacted(tmp_path):
           begin, end = "-----BEGIN ", "-----END "
           cut = f"{begin}RSA PRIVATE KEY-----\nfakebody"
-          armor = f"{begin}PGP PRIVATE KEY BLOCK-----\nfakebody\n{end}PGP PRIVATE KEY BLOCK-----"
+          armor = (
+              f"{begin}PGP PRIVATE KEY BLOCK-----\nfakebody\n{end}PGP PRIVATE KEY BLOCK-----"
+          )
           transcript.start(tmp_path)
           transcript.tool_start("Read", {"cut": cut, "armor": armor}, "id-1")
           assert "fakebody" not in transcript.written_files()[0].read_text()
@@ -188,7 +194,9 @@ def test_uppercase_scheme_url_credential_is_redacted() -> None:
       def test_cut_and_armored_private_keys_are_scrubbed():
           begin, end = "-----BEGIN ", "-----END "
           cut = f"{begin}RSA PRIVATE KEY-----\nfakebody"
-          armor = f"{begin}PGP PRIVATE KEY BLOCK-----\nfakebody\n{end}PGP PRIVATE KEY BLOCK-----"
+          armor = (
+              f"{begin}PGP PRIVATE KEY BLOCK-----\nfakebody\n{end}PGP PRIVATE KEY BLOCK-----"
+          )
           for text in (cut, armor):
               assert "fakebody" not in scrub(text)
               assert "fakebody" not in describe_tool_input({"command": text})
@@ -200,9 +208,26 @@ def test_uppercase_scheme_url_credential_is_redacted() -> None:
               assert scrub(f"a {pem} z") == "a ***REDACTED*** z"
       ```
 
-      Run them and keep the failing output (all but the per-label test fail before the copy).
+      Also in `test_transcript.py`, the guard for the masking order (it passes before the change and must still pass after):
+
+      ```python
+      def test_value_masking_cannot_unmask_a_private_key(tmp_path, monkeypatch):
+          monkeypatch.setenv("CUSTOM_KEY_FOR_TEST", "PRIVATE KEY")
+          pem = "-----BEGIN RSA PRIVATE KEY-----\nfakebody\n-----END RSA PRIVATE KEY-----"
+          transcript.start(tmp_path)
+          transcript.tool_start("Read", {"pem": pem}, "id-1")
+          assert "fakebody" not in transcript.written_files()[0].read_text()
+      ```
+
+      Run them and keep the failing output (the URL, cut and armored tests fail before the copy; the per-label and masking tests are guards and pass). To run the web-server file alone, set `PYTHONPATH=apps/backend` (its `conftest.py` imports backend modules).
    b. Copy and compare. Both `factory_common` copies move in the same commit.
-   c. `apps/backend/task_logger/transcript.py`: delete `_PRIVATE_KEY` (lines 18-22) and `value = _PRIVATE_KEY.sub(...)` in `_clean`. Keep `import re` (still used).
+   c. `apps/backend/task_logger/transcript.py`: import `SECRET_PATTERNS` beside `redact`, and replace the `_PRIVATE_KEY = re.compile(...)` definition (lines 18-22) with the block below. Keep `value = _PRIVATE_KEY.sub(...)` where it is, first in `_clean`, and keep `import re` (still used).
+
+      ```python
+      # The hub's rule, run first: the value masking below can damage a key's header.
+      _PRIVATE_KEY = next(p.regex for p in SECRET_PATTERNS if p.name == "private-key-block")
+      ```
+
    d. `apps/backend/task_logger/tool_input.py`: delete `_PEM` (lines 10-14) and `import re`; `scrub` becomes `return str(redact(text))` after its `None` check, docstring `"""Remove known secret shapes, private keys included."""`.
    → verify by Compare; `grep -nE "PRIVATE KEY" apps/backend/task_logger/transcript.py apps/backend/task_logger/tool_input.py` finds nothing; `$PY -m pytest apps/backend -q -o asyncio_mode=auto`; `$PY -m pytest apps/web-server/tests -q -o asyncio_mode=auto`; `$PY -m pytest tests/ -m "not slow" -q`; the ruff and mypy `scripts/cq_ratchet.py` calls from `.github/workflows/cq-ratchet.yml` with `--base origin/dev`; `ruff format --check` on the edited files; `python3 security-lint/security_lint.py .`.
    Deps: none
@@ -235,7 +260,7 @@ Each pull request then gets one read-only Codex diff review (this plan, `git dif
 
 ## Tests
 
-The per-step commands and each pull request's CI, all with no new failure against `origin/dev`.
+The per-step commands, with no new local failure against `origin/dev`, and each pull request's CI, green.
 
 ## Rollback
 
@@ -251,4 +276,9 @@ None yet.
 
 ## Review triage
 
-None yet.
+- codex r1: 5 findings
+- codex r1 F1 [blocker] value masking before redact() can damage a key header and leave the body => fixed (step 1c runs the hub rule first; new guard test; reproduced on a throwaway copy)
+- codex r1 F2 [blocker] crossed END labels leave a tail the old local rule removed (AIFactory O4) => open, owner decision (spec, Open questions 2)
+- codex r1 F3 [blocker] ENCRYPTED PRIVATE KEY header is not redacted (AIFactory O1) => open, owner decision (spec, Open questions 1)
+- codex r1 F4 [blocker] Compare skipped CFactory's factory_common and ignored extra modules => fixed (Compare checks every copy and the module set)
+- codex r1 F5 local baseline failures must not count as proof of O2 => fixed (Copy and compare, traps; Tests)

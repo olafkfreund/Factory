@@ -41,7 +41,7 @@ No portal has a vendoring script. The copy is: extract `shared/` from the pinned
 
 In `apps/backend/task_logger/`:
 
-- `transcript.py`: delete `_PRIVATE_KEY` and its `sub` call in `_clean`. The `redact()` that already ends `_clean` does the work. The order of the environment-value replacement before `redact()` is unchanged.
+- `transcript.py`: `_PRIVATE_KEY` stops being a local pattern and becomes the hub's, `next(p.regex for p in SECRET_PATTERNS if p.name == "private-key-block")`. Its `sub` call stays first in `_clean`. It must see the untouched string: the environment-value replacement that follows can damage a key's header (a value of `PRIVATE KEY` did so in a probe), and then the final `redact()` misses the body. The rest of the order is unchanged.
 - `tool_input.py`: delete `_PEM` and `import re`; `scrub` returns `str(redact(text))`; update its docstring.
 
 `_ANTHROPIC_KEY` in `transcript.py` stays: the hub helper now covers the same shape, but the approved intent is about private keys.
@@ -59,7 +59,7 @@ Each copy that changes gets one test that an uppercase-scheme URL credential is 
 
 CFactory's `factory_common` does not change, so it gets no new test.
 
-AIFactory also gets tests in `test_transcript.py` and `test_tool_input.py` for a key with no footer, PGP armor, and every header label the old local pattern matched. Key bodies in tests are short and obviously fake.
+AIFactory also gets tests in `test_transcript.py` and `test_tool_input.py` for a key with no footer, PGP armor, every header label the old local pattern matched, and a masked environment value that overlaps a key header. Key bodies in tests are short and obviously fake.
 
 ## Alternatives rejected
 
@@ -73,10 +73,18 @@ AIFactory also gets tests in `test_transcript.py` and `test_tool_input.py` for a
 - A portal test that asserts an old `gh` argument list, or a fake that lacks `reopen_issue`, could fail. A dry run on throwaway copies of the four `origin/dev` trees (2026-12-22) ran the GitHub, provider and redaction tests before and after the copy and saw no new failure. That was a selection, not the full suites; the full suites and CI decide.
 - A call that used to follow the working directory's remote now goes to the configured repository. That is the fix; a deployment with a wrong configured repository would now show it.
 - A key header with no footer is redacted to the end of the value, so a quoted header line loses the rest of that value (accepted by the owner for #2351).
-- The hub rule stops at the first private-key END line of any label, the old local rule at the END line with the same label. They differ only on malformed text with crossed labels, which no key format produces.
-- `-----BEGIN ENCRYPTED PRIVATE KEY-----` is matched by neither the hub helper nor AIFactory's old pattern. This work does not change that. #2351's outcomes hold for the labels in D6; #4033 stays open for the follow-up it asked for.
+- Two gaps against the outcomes of #2351, listed under Open questions.
 - Running portals keep the old behaviour until their next release. No deploy is part of this work.
 - Reverting a portal pull request restores the weaker redaction.
+
+## Open questions
+
+Both need the owner; this spec and its plan are not approved until they are settled.
+
+1. **AIFactory O1.** "A private key with no footer is redacted" is not true for `-----BEGIN ENCRYPTED PRIVATE KEY-----`: neither the hub helper nor AIFactory's old pattern matches that header. Meeting O1 for it needs a hub change.
+2. **AIFactory O4.** "Everything redacted today is still redacted" is not true for one malformed shape: a header of label A, an END line of label B, more text, then the END line of label A. The old local rule removes all of it; the hub rule stops at B and leaves the rest. No key tool writes that shape. Keeping the old coverage needs a hub change or a second local rule, which O3 forbids.
+
+Either narrow O1 and O4 to what the hub helper covers, or change the hub pattern first and re-vendor from that commit.
 
 ## Verification
 
