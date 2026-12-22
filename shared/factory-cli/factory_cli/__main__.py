@@ -7,6 +7,7 @@ import contextvars
 import json
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -22,6 +23,7 @@ from factory_cli.config import (
 from factory_cli.doctor import run_doctor
 from factory_cli.mcp_config import AGENTS, AgentName, run_mcp_config
 from factory_cli.model_report import add_limit_options, selected_limits
+from factory_cli.runclock import MARKS, operate as run_clock_operate
 from factory_cli.status import run_status
 from factory_cli.submit import EXIT_PRECONDITION, run_submit
 from factory_cli.testrun import run_test, validate_correlation_key
@@ -68,6 +70,48 @@ def _add_verify_parser(sub: argparse._SubParsersAction[_RedactingArgumentParser]
     model = verify_sub.add_parser("model-check")
     model.add_argument("model_file")
     add_limit_options(model)
+
+
+def _add_run_parser(sub: argparse._SubParsersAction[_RedactingArgumentParser]) -> None:
+    run_p = sub.add_parser("run", help="Run clock, fill gate and watchdog tick for a bulk run")
+    run_sub = run_p.add_subparsers(dest="operation", required=True)
+    parsers = {
+        name: run_sub.add_parser(name)
+        for name in ("start", "status", "mark", "tick", "finish", "spend")
+    }
+    for run_parser in parsers.values():
+        run_parser.add_argument("--state", required=True, help="Path of the run-state JSON file")
+    start = parsers["start"]
+    start.add_argument("--deadline", help="ISO 8601 time with offset")
+    start.add_argument("--minutes", type=int)
+    start.add_argument("--fill", action="store_true")
+    start.add_argument("--token-budget", dest="token_budget", type=int)
+    start.add_argument("--wrap-up-fraction", dest="wrap_up_fraction", type=float, default=0.8)
+    parsers["mark"].add_argument("status", choices=MARKS)
+    parsers["finish"].add_argument("--reason", default="")
+    parsers["spend"].add_argument("tokens", type=int, metavar="TOKENS")
+
+
+def _add_local_parsers(sub: argparse._SubParsersAction[_RedactingArgumentParser]) -> None:
+    """Commands that work on local files and need no portal key."""
+    _add_verify_parser(sub)
+    _add_run_parser(sub)
+
+
+def _run_clock(args: argparse.Namespace, rt: RuntimeContext) -> tuple[dict[str, Any], int]:
+    return run_clock_operate(
+        args.operation,
+        (rt.cwd or Path.cwd()) / args.state,
+        datetime.now(UTC),
+        deadline=getattr(args, "deadline", None),
+        minutes=getattr(args, "minutes", None),
+        fill=getattr(args, "fill", False),
+        token_budget=getattr(args, "token_budget", None),
+        wrap_up_fraction=getattr(args, "wrap_up_fraction", 0.8),
+        status=getattr(args, "status", ""),
+        reason=getattr(args, "reason", ""),
+        tokens=getattr(args, "tokens", 0),
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -126,7 +170,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Identifier: pf:<session> | af:<task> | tf:<project>/<spec> | <correlation-key>",
     )
 
-    _add_verify_parser(sub)
+    _add_local_parsers(sub)
 
     project_p = sub.add_parser("project", help="List or register projects")
     project_sub = project_p.add_subparsers(dest="operation", required=True)
@@ -219,9 +263,11 @@ def _dispatch_command(  # noqa: PLR0912
     rt: RuntimeContext,
 ) -> int:
     cmd = str(args.command)
-    if cmd == "verify":
+    if cmd in ("verify", "run"):
         cwd = rt.cwd or Path.cwd()
-        if args.operation == "mutate":
+        if cmd == "run":
+            result, code = _run_clock(args, rt)
+        elif args.operation == "mutate":
             result, code = operate_mutation(cwd, args.target, args.budget, args.seed)
         elif args.operation == "model-check":
             try:

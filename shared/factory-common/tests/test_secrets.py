@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import random
+import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -36,6 +40,62 @@ def test_private_key_header_detected() -> None:
     text = "-----BEGIN OPENSSH PRIVATE KEY-----\nbody\n"
     assert secrets.contains_secret(text)
     assert "-----BEGIN" not in secrets.redact(text)
+
+
+# Key lines are built by concatenation so this file holds no key-shaped line.
+_KEY_BEGIN = "-----BEGIN RSA PRIVATE" + " KEY-----"
+_KEY_END = "-----END RSA PRIVATE" + " KEY-----"
+_KEY_LINE = "MIIEpAIBAAKCAQEA7" + "b" * 47
+_KEY = _KEY_BEGIN + "\n" + (_KEY_LINE + "\n") * 25 + _KEY_END
+
+
+def test_pgp_armor_is_detected_and_redacted() -> None:
+    begin = "-----BEGIN PGP PRIVATE" + " KEY BLOCK-----"
+    end = "-----END PGP PRIVATE" + " KEY BLOCK-----"
+    armor = begin + "\n\n" + (_KEY_LINE + "\n") * 25 + "=AbCd\n" + end
+    assert secrets.contains_secret(armor)
+    assert secrets.scan(armor) == [("private-key-block", armor)]
+    out = secrets.redact("a\n" + armor + "\nafter\n")
+    assert out == "a\n" + secrets.PLACEHOLDER + "\nafter\n"
+
+
+@pytest.mark.parametrize(
+    ("label", "suffix"),
+    [("", ""), ("EC ", ""), ("OPENSSH ", ""), ("DSA ", ""), ("PGP ", ""), ("PGP ", " BLOCK")],
+)
+def test_other_end_labels_close_a_private_key(label: str, suffix: str) -> None:
+    begin = "-----BEGIN " + label + "PRIVATE" + " KEY" + suffix + "-----"
+    end = "-----END " + label + "PRIVATE" + " KEY" + suffix + "-----"
+    out = secrets.redact(begin + "\nbody\n" + end + "\nafter")
+    assert out == secrets.PLACEHOLDER + "\nafter"
+
+
+def test_redact_removes_a_whole_private_key() -> None:
+    out = secrets.redact("deploy key:\n" + _KEY + "\nafter\n")
+    assert out == "deploy key:\n" + secrets.PLACEHOLDER + "\nafter\n"
+
+
+def test_redact_keeps_the_text_between_two_private_keys() -> None:
+    p = secrets.PLACEHOLDER
+    out = secrets.redact("a\n" + _KEY + "\nbetween\n" + _KEY + "\nz\n")
+    assert out == "a\n" + p + "\nbetween\n" + p + "\nz\n"
+
+
+def test_redact_removes_a_cut_private_key() -> None:
+    cut = "x\n" + _KEY_BEGIN + "\n" + (_KEY_LINE + "\n") * 25
+    assert secrets.redact(cut) == "x\n" + secrets.PLACEHOLDER
+
+
+def test_redact_removes_a_private_key_inside_a_json_string() -> None:
+    out = secrets.redact(json.dumps({"key": _KEY, "after": "kept"}))
+    assert _KEY_LINE not in out
+    assert "END RSA" not in out
+    assert "kept" in out
+
+
+def test_a_private_key_is_one_scan_finding() -> None:
+    assert secrets.scan(_KEY) == [("private-key-block", _KEY)]
+    assert secrets.contains_secret(_KEY)
 
 
 def test_redact_replaces_full_token() -> None:
@@ -97,3 +157,150 @@ def test_every_pattern_has_name_and_description() -> None:
         assert pattern.name
         assert pattern.description
         assert pattern.regex is not None
+
+
+# ── Linear time on long unbroken input (#4023) ──────────────────────────
+
+_SHORT_LINES = "project note\n" * 1300  # 16.9 KB, the fast shape
+_LONG_INPUTS = {
+    "unbroken-token": "x" * 17000,
+    "mixed-scheme-chars": "a.b-c+" * 2800,
+    "letter-digit": "a1" * 8500,
+    "long-password-no-at": "http://u:" + "p" * 17000,
+    "repeated-scheme": "a://" * 4250,
+    "header-then-spaces": "authorization" + " " * 17000,
+    "long-user": "a://" + "u" * 17000,
+    "uppercase-token": "X" * 17000,
+    "mixed-case": "aB" * 8500,
+    "key-headers-no-end": (_KEY_BEGIN + "\n") * 600,
+    "key-header-long-body": _KEY_BEGIN + "\n" + "A" * 17000,
+    "key-pairs": (_KEY_BEGIN + "\nx\n" + _KEY_END + "\n") * 280,
+    # the END line lacks one dash
+    "key-near-miss-end": (_KEY_BEGIN + "\n" + _KEY_END[:-1] + "\n") * 300,
+}
+
+
+def _best(text: str) -> float:
+    """Fastest of five ``redact`` runs: a ratio of two of these is stable."""
+    times = []
+    for _ in range(5):
+        start = time.perf_counter()
+        secrets.redact(text)
+        times.append(time.perf_counter() - start)
+    return min(times)
+
+
+@pytest.mark.parametrize("text", _LONG_INPUTS.values(), ids=_LONG_INPUTS.keys())
+def test_redact_is_not_slower_on_long_unbroken_input(text: str) -> None:
+    assert _best(text) <= 20 * _best(_SHORT_LINES)
+
+
+def test_redact_time_doubles_with_many_unclosed_key_headers() -> None:
+    # Linear gives a ratio near 2, a quadratic pattern near 4; sizes are large
+    # enough that timer noise does not decide it.
+    small = _best((_KEY_BEGIN + "\n") * 4000)
+    assert _best((_KEY_BEGIN + "\n") * 8000) <= 3 * small
+
+
+# The url-userinfo pattern before #4023 and #4024: lowercase schemes only.
+_LOWERCASE_URL_USERINFO = re.compile(
+    r"(?P<scheme>[a-z][a-z0-9+.-]*://)(?P<user>[^:@/\s]+):(?P<secret>[^@/\s]+)@"
+)
+# The plain, quadratic form of today's rule, kept only to prove the faster
+# pattern finds exactly the same secrets.
+_PLAIN_URL_USERINFO = re.compile(
+    r"(?P<scheme>[A-Za-z][A-Za-z0-9+.-]*://)(?P<user>[^:@/\s]+):(?P<secret>[^@/\s]+)@"
+)
+_URL_USERINFO = next(p for p in secrets.SECRET_PATTERNS if p.name == "url-userinfo")
+_PIECES = [
+    "http", "s", "a", "z", "1", "9", "+", ".", "-", "://", ":", "@", "/", " ", "\n",
+    "u", "pw", "A", "HTTP", "S", "x://u:p@h",
+]  # fmt: skip
+
+
+def _same_result(text: str) -> bool:
+    new = _URL_USERINFO.regex
+    return (
+        _PLAIN_URL_USERINFO.sub(_URL_USERINFO.redacted, text)
+        == new.sub(_URL_USERINFO.redacted, text)
+        and [m.group("secret") for m in _PLAIN_URL_USERINFO.finditer(text)]
+        == [m.group("secret") for m in new.finditer(text)]
+        and bool(_PLAIN_URL_USERINFO.search(text)) == bool(new.search(text))
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://user:s3cretpw@gitlab.com/api",
+        "1abc://u:p@h",
+        "ab1://u:p@h",
+        "a+b.c-1://u:p@h",
+        "HTTP://u:p@h",
+        "Http://u:p@h",
+        "httpS://u:p@h",
+        "GIT+SSH://u:p@h",
+        "://u:p@h",
+        "xhttp://u:p@h http://a:b@c",
+        "http://u:p@h://x:y@z",
+        "http://u:p:q@h",
+        "http://u@h",
+        "a://u:p @h",
+        "git+ssh://u:p@h",
+        "",
+    ],
+)
+def test_url_userinfo_matches_what_the_plain_form_matches(text: str) -> None:
+    assert _same_result(text)
+
+
+def test_url_userinfo_matches_the_plain_form_on_seeded_strings() -> None:
+    rng = random.Random(4023)  # noqa: S311 - seeded test data, not a secret
+    texts = ["".join(rng.choices(_PIECES, k=rng.randint(1, 12))) for _ in range(20_000)]
+    assert [t for t in texts if not _same_result(t)] == []
+    matched = [t for t in texts if _PLAIN_URL_USERINFO.search(t)]
+    assert len(matched) >= 1000  # the comparison is not vacuous
+    # The new pattern starts at the last letter before "://", so the start moves
+    # while the secret does not. Zero here means the pattern has gone back to the plain form.
+    moved = [
+        t
+        for t in matched
+        if _PLAIN_URL_USERINFO.search(t).start() != _URL_USERINFO.regex.search(t).start()  # type: ignore[union-attr]
+    ]
+    assert len(moved) >= 100
+
+
+def test_url_userinfo_keeps_the_context_exactly() -> None:
+    assert (
+        secrets.redact("https://user:s3cretpw@gitlab.com/api")
+        == "https://user:" + secrets.PLACEHOLDER + "@gitlab.com/api"
+    )
+
+
+# ── Schemes are case-insensitive (#4024) ────────────────────────────────
+
+
+@pytest.mark.parametrize("scheme", ["HTTPS://", "httpS://", "GIT+SSH://"])
+def test_url_userinfo_is_redacted_when_the_scheme_ends_in_uppercase(scheme: str) -> None:
+    url = scheme + "user:s3cretpw@gitlab.com/api"
+    assert secrets.redact(url) == scheme + "user:" + secrets.PLACEHOLDER + "@gitlab.com/api"
+    assert ("url-userinfo", "s3cretpw") in secrets.scan(url)
+    assert secrets.contains_secret(url)
+
+
+def _secret_spans(regex: re.Pattern[str], text: str) -> list[tuple[int, str]]:
+    return [(m.start("secret"), m.group("secret")) for m in regex.finditer(text)]
+
+
+def test_lowercase_scheme_matches_are_unchanged_on_seeded_strings() -> None:
+    rng = random.Random(4024)  # noqa: S311 - seeded test data, not a secret
+    texts = ["".join(rng.choices(_PIECES, k=rng.randint(1, 12))) for _ in range(20_000)]
+    matched = 0
+    for text in texts:
+        before = _secret_spans(_LOWERCASE_URL_USERINFO, text)
+        now = _secret_spans(_URL_USERINFO.regex, text)
+        matched += bool(before)
+        assert set(before) <= set(now), text
+        if text == text.lower():
+            assert before == now, text
+    assert matched >= 1000  # the comparison is not vacuous

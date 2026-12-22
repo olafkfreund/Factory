@@ -31,8 +31,12 @@ _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 # Matches URLs with userinfo (both `scheme://user:pass@host` and `scheme://user@host`)
 # as well as SCP-style `user@host:path` when username is not `git`.
+# The scheme part starts at the LAST letter before "://" (one letter, then only
+# digits and "+.-"), so a long run is read once; the letters before it stay in the
+# text untouched. Widening the class back to [a-zA-Z0-9+.-] redacts the same text
+# in quadratic time (Factory#4023).
 _URL_USERINFO_RE = re.compile(
-    r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)(?P<userinfo>[^/@\s]+)@(?P<host>[^\s/]+)"
+    r"(?P<scheme>[a-zA-Z][0-9+.-]*://)(?P<userinfo>[^/@\s]+)@(?P<host>[^\s/]+)"
 )
 
 

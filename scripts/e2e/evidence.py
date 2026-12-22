@@ -64,6 +64,13 @@ STAGE_FIELDS = {
     "work_item",
     "criterion_ids",
     "stop_stage",
+    "question_task",
+    "question_id",
+    "question_answered",
+    "answer_delivered",
+    "squashed",
+    "question_variant",
+    "expected_stop",
 }
 PROBE_FIELDS = {"status", "reason", "code", "field", "before", "after"}
 PROBE_KEYS = set("abcdefghijklm")

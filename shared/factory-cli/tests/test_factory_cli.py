@@ -22,9 +22,12 @@ import http.server
 import inspect
 import json
 import os
+import random
+import re
 import subprocess
 import sys
 import threading
+import time
 import tomllib
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -83,8 +86,10 @@ from factory_cli.testrun import (  # noqa: E402
     run_test,
 )
 from factory_cli.transport import (  # noqa: E402
+    _URL_USERINFO_RE,
     PortalTransport,
     redact_text,
+    redact_url_userinfo,
     validate_cli_url,
 )
 
@@ -1074,6 +1079,86 @@ def test_mcp_is_imported_only_in_mcp_server_module() -> None:
         )
 
 
+# ── Linear time on long unbroken input (Factory#4023) ───────────────────
+
+_SHORT_LINES = "project note\n" * 1300  # 16.9 KB, the fast shape
+_LONG_INPUTS = {
+    "unbroken-token": "x" * 17000,
+    "mixed-scheme-chars": "a.b-c+" * 2800,
+    "letter-digit": "a1" * 8500,
+    "long-password-no-at": "http://u:" + "p" * 17000,
+    "repeated-scheme": "a://" * 4250,
+    "header-then-spaces": "authorization" + " " * 17000,
+    "long-user": "a://" + "u" * 17000,
+}
+
+
+def _best_redact_text(text: str) -> float:
+    """Fastest of five ``redact_text`` runs: a ratio of two of these is stable."""
+    times = []
+    for _ in range(5):
+        start = time.perf_counter()
+        redact_text(text)
+        times.append(time.perf_counter() - start)
+    return min(times)
+
+
+@pytest.mark.parametrize("text", _LONG_INPUTS.values(), ids=_LONG_INPUTS.keys())
+def test_redact_text_is_not_slower_on_long_unbroken_input(text: str) -> None:
+    assert _best_redact_text(text) <= 20 * _best_redact_text(_SHORT_LINES)
+
+
+# transport._URL_USERINFO_RE before Factory#4023, kept only to prove the faster
+# one redacts exactly the same text.
+_OLD_URL_USERINFO_RE = re.compile(
+    r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)(?P<userinfo>[^/@\s]+)@(?P<host>[^\s/]+)"
+)
+_URL_PIECES = [
+    "http", "s", "a", "z", "1", "9", "+", ".", "-", "://", ":", "@", "/", " ", "\n",
+    "u", "pw", "A", "H", "x://u:p@h",
+]  # fmt: skip
+
+
+def _old_redact_url_userinfo(text: str) -> str:
+    return _OLD_URL_USERINFO_RE.sub(
+        lambda m: f"{m.group('scheme')}***REDACTED***@{m.group('host')}", text
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "https://user:pw@host/x",
+        "HTTPS://user:pw@host",
+        "1Abc://u@h",
+        "xhttp://u:p@h http://a@c",
+        "http://u@h://x@z",
+        "git+ssh://u@h",
+        "user@host:path",
+        "://u@h",
+        "",
+    ],
+)
+def test_redact_url_userinfo_matches_the_old_pattern(text: str) -> None:
+    assert redact_url_userinfo(text) == _old_redact_url_userinfo(text)
+
+
+def test_redact_url_userinfo_matches_the_old_pattern_on_seeded_strings() -> None:
+    rng = random.Random(4023)  # noqa: S311 - seeded test data, not a secret
+    texts = ["".join(rng.choices(_URL_PIECES, k=rng.randint(1, 12))) for _ in range(20_000)]
+    assert [t for t in texts if redact_url_userinfo(t) != _old_redact_url_userinfo(t)] == []
+    matched = [t for t in texts if _OLD_URL_USERINFO_RE.search(t)]
+    assert len(matched) >= 1000  # the comparison is not vacuous
+    # The new pattern starts at the last letter before "://". Zero here means the
+    # old pattern is still in place.
+    moved = [
+        t
+        for t in matched
+        if _OLD_URL_USERINFO_RE.search(t).start() != _URL_USERINFO_RE.search(t).start()  # type: ignore[union-attr]
+    ]
+    assert len(moved) >= 100
+
+
 def test_redact_text_handles_canary_and_patterns() -> None:
     raw = (
         f"Authorization: Bearer {CANARY_KEY} and " + "ghp_" + "123456789012345678901234567890123456"
@@ -2007,6 +2092,12 @@ def test_canary_redaction_everywhere_and_mcp_tools_registration(
         "verify_run",
         "verify_mutate",
         "model_check",
+        "run_clock_start",
+        "run_clock_status",
+        "run_clock_mark",
+        "run_clock_tick",
+        "run_clock_finish",
+        "run_clock_spend",
     }
     submit_fn = recorded_tools["factory_submit"][0]
     assert inspect.signature(submit_fn).parameters["dry_run"].default is True
