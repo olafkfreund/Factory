@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 857b7f5797a7b265
+intent_digest: d50b49995108d939
 issue: 4039
 intent: intent/2026-12-22-4039-redact-key-shapes.md
 ---
