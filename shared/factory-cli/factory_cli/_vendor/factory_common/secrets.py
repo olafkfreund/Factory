@@ -178,6 +178,14 @@ def _spans(text: str) -> list[tuple[int, int]]:
     masked = text  # what was removed before #4039, then by the current rules; same offsets
     for pattern in _IN_TURN + SECRET_PATTERNS:
         masked = pattern.regex.sub(mask, masked)
+    # A token in that copy can run into a key's header and hide the key from its
+    # rule, so the rules also read the text with every span found so far removed.
+    chars = list(text)
+    for start, end in spans:
+        chars[start:end] = "*" * (end - start)
+    masked = "".join(chars)
+    for pattern in SECRET_PATTERNS:
+        masked = pattern.regex.sub(mask, masked)
     merged: list[tuple[int, int]] = []
     for start, end in sorted(spans):
         if merged and start < merged[-1][1]:  # overlap; touching spans stay two

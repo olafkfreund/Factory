@@ -377,8 +377,9 @@ def test_a_url_credential_around_a_key_is_still_removed(text: str, expected: str
 def test_a_key_of_any_label_does_not_hide_a_url_password(prefix: str) -> None:
     begin, end = _line("BEGIN", prefix + _PRIVATE), _line("END", prefix + _PRIVATE)
     key = begin + "\n" + _KEY_LINE + "\n" + end
-    for text in ("https://u:sample" + key + "@h", "https://u:" + key + "sample@h"):
-        assert secrets.redact(text) == "https://u:" + _P + "@h"
+    token = "xoxb-" + "1" * 12  # runs into the key's dashes and BEGIN
+    for password in ("sample" + key, key + "sample", "sample" + token + key):
+        assert secrets.redact("https://u:" + password + "@h") == "https://u:" + _P + "@h"
 
 
 def test_touching_keys_stay_two_placeholders() -> None:
