@@ -346,3 +346,4 @@ The Setup, Copy and Compare scripts, run on throwaway copies of all four `origin
 - codex r4: 2 findings
 - codex r4 F1 [blocker] the companion plan's reference resolved to the older pushed plan => fixed (branch pushed; companion requires the approved copy)
 - codex r4 F2 triage claimed an intent re-approval that had not happened => fixed (wording)
+- codex r5: 0 findings
