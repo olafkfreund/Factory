@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 7d489c502fd5f3a9
+spec_digest: 7134046c9102c7b2
 issue: 4023
 spec: spec/2026-12-22-4023-revendor-redact-gh-repo.md
 coders:
