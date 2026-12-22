@@ -382,6 +382,13 @@ def test_a_key_of_any_label_does_not_hide_a_url_password(prefix: str) -> None:
         assert secrets.redact("https://u:" + password + "@h") == "https://u:" + _P + "@h"
 
 
+def test_a_token_glued_to_a_footer_keeps_the_text_after_the_key() -> None:
+    label = "ENCRYPTED " + _PRIVATE
+    body = _KEY_LINE + "\nxoxb-" + "1" * 12  # runs into the END line's dashes
+    block = _line("BEGIN", label) + "\n" + body + _line("END", label)
+    assert secrets.redact(block + "\nTAIL") == _P + "\nTAIL"
+
+
 def test_touching_keys_stay_two_placeholders() -> None:
     assert secrets.redact(_KEY + _KEY) == _P + _P
 

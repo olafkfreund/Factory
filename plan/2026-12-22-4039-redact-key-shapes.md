@@ -195,7 +195,16 @@ Revert the pull request: the pattern, `redact()`, the vendored copy and the test
 
 ## Deviations
 
-None yet.
+Fourth diff review round (Codex). Recorded here, evidence and triage included, without re-approving the plan or the spec.
+
+- D2 and step 2: view 2 no longer runs the current rules after the pre-change ones; it is `_IN_TURN` alone, as step 2 first had it. This replaces "followed on the same copy by the current rules" (spec D2, "Decisions carried from the spec", and step 2's "view 2 keeps its second pass"). The second pass could add spans that removed ordinary text: a token glued to a key's END line hid that line, so the key rule ran to the end of the text. The third view already applies the current rules in turn.
+- `_spans` returns before building the masked copy when nothing matched.
+- Evidence: red `pytest -q -p no:cacheprovider shared/factory-common/tests/test_secrets.py` → 1 failed, 101 passed (the glued END line case); green → 102 passed, three runs in a row; `shared/factory-common/tests` 161 passed. Mutant `SECRET_PATTERNS` in view 2: 3 failed; mutant without the third view: 2 failed. The optional END group mutant was not rerun (the pattern is unchanged).
+- Evidence: 400,000 seeded strings with `ENCRYPTED` labels among the pieces: nothing `origin/main` removes is left; in 218 the previous head (e88a199a) removed more, in each case only after a complete key block. With the repository test's own pieces (200,000 strings): nothing either removes is left.
+- Evidence: peak traced memory of `redact()` on 100,000 non-matching CJK characters: 7,002,737 bytes on e88a199a, 2,928 now.
+- codex-diff r4: 2 findings
+- codex-diff r4 F1 a token glued to a key's END line made `redact()` remove the text after the block => fixed (second pass of view 2 dropped; test added)
+- codex-diff r4 F2 the character list was built even when nothing matched => fixed (early return)
 
 ## Evidence
 

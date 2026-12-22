@@ -175,11 +175,14 @@ def _spans(text: str) -> list[tuple[int, int]]:
 
     for pattern in SECRET_PATTERNS:
         spans.extend(map(span, pattern.regex.finditer(text)))
-    masked = text  # what was removed before #4039, then by the current rules; same offsets
-    for pattern in _IN_TURN + SECRET_PATTERNS:
+    masked = text  # what was removed before #4039, with offsets unchanged
+    for pattern in _IN_TURN:
         masked = pattern.regex.sub(mask, masked)
-    # A token in that copy can run into a key's header and hide the key from its
-    # rule, so the rules also read the text with every span found so far removed.
+    if not spans:
+        return []
+    # The current rules also run in turn over the text with every span found so
+    # far removed, so a URL password around a key block is still seen. Not over
+    # the copy above: a token there can run into a key's header or END line.
     chars = list(text)
     for start, end in spans:
         chars[start:end] = "*" * (end - start)
