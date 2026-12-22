@@ -341,5 +341,8 @@ The Setup, Copy and Compare scripts, run on throwaway copies of all four `origin
 - codex r3 F2 [blocker] an armor comment holding an END line ends the match early (PGP O2) => fixed (not redacted today either; AIFactory O2 worded for it; spec D7; #4039 item 2)
 - codex r3 F3 [blocker] the URL-password loss also occurs with a footer => fixed (spec D7 shape 2 reworded)
 - codex r3 F4 [blocker] Compare used WT set only by the copy script => fixed (shared Setup block for Copy and Compare)
-- codex r3 F5 [blocker] O3 asked to tick a checklist #4033 does not have => fixed (intent O3 asks for a comment; intent re-approved)
+- codex r3 F5 [blocker] O3 asked to tick a checklist #4033 does not have => fixed (intent O3 asks for a comment; intent sent back to draft for re-approval)
 - codex r3 F6 provider methods pass -R even with an empty repository => fixed (spec D4 and plan wording)
+- codex r4: 2 findings
+- codex r4 F1 [blocker] the companion plan's reference resolved to the older pushed plan => fixed (branch pushed; companion requires the approved copy)
+- codex r4 F2 triage claimed an intent re-approval that had not happened => fixed (wording)
