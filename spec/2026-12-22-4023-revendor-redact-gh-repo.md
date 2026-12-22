@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 7134046c9102c7b2
+intent_digest: 4a048336dcd1e2be
 issue: 4023
 intent: intent/2026-12-22-4023-revendor-redact-gh-repo.md
 ---
