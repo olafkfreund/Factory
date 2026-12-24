@@ -325,6 +325,14 @@ Revert the pull request. No data or configuration changes.
 
 ## Evidence
 
+- 1 red: `pytest tests/test_gitlab_check_permissions.py` with the code of origin/main → 47 failed, 2 passed
+- 1: `pytest tests/test_gitlab_check_permissions.py` and the related provider tests → 162 passed
+- 1: `pytest tests` → 1775 passed, 60 failed; the same 60 fail on origin/main, because pytest-asyncio is missing locally
+- 2: docs/dev/provider-capability-matrix.md
+- O1: `pytest tests/test_gitlab_check_permissions.py` → 49 passed
+- O2: `pytest tests/test_gitlab_check_permissions.py` → 49 passed
+- O3: docs/dev/provider-capability-matrix.md
+
 ## Review triage
 
 - agy-plan r1: 3 findings
