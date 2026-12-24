@@ -341,3 +341,5 @@ Revert the pull request. No data or configuration changes.
 - agy-plan r1 F3 low plan/2026-12-23-4056-gitlab-exact-member.md:94,106,184-219: Minor guard and test-coverage gaps: => fixed (6ff1ef1e41)
 - agy-plan r2: 1 finding
 - agy-plan r2 F1 low plan/2026-12-23-4056-gitlab-exact-member.md:49: Step 1 says to replace `check_permissions (lines 791-813)`, but in `shared/factory-github/providers/gitlab_provider.py => fixed (5c3eb42879)
+- agy-diff r1: 1 finding
+- agy-diff r1 F1 Two level cases also pass on the old code => rejected: they pin the level mapping, and the plan names them (47 failed, 2 passed)
