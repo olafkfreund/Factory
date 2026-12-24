@@ -29,7 +29,7 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
 
 - **Problem.** `check_permissions` takes the first hit of the `members/all?query=` search, so it can answer for another member.
 - **Lookup.** `GET /api/v4/users?username=` (exactly one object, integer `id`, username equal ignoring case), then `GET /api/v4/projects/{project}/members/all/{id}` (includes inherited members).
-- **Active.** Same `id`, `state` = `active` (account), `membership_state` absent or `active` (Premium), `expires_at` absent, null or an ISO date after today (UTC).
+- **Active.** Same `id` and `username`, `state` = `active` (account), `membership_state` absent, null or `active` (Premium), `expires_at` absent, null or an ISO date after today (UTC).
 - **Levels.** Integer `access_level`: >=40 `admin`, >=30 `write`, >=10 `read`, else `none`.
 - **Failures.** Empty name (no request), non-200, redirect, transport error, bad JSON or wrong shape: `none`. A non-200 (except the member 404) logs a warning with the status; transport and JSON errors log one with the error type only.
 - **Unverified.** No live GitLab was contacted; see the spec for what rests on GitLab's docs and source.
@@ -46,10 +46,11 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
 ## Steps
 
 1. `shared/factory-github/providers/gitlab_provider.py`, replace
-   `check_permissions` (lines 791-813) with the method below, and add
+   `check_permissions` (lines 791-813) with the method below, import `date` from
+   `datetime` on line 13 too, and add
    `tests/test_gitlab_check_permissions.py` as below. Write the test first and
-   see it fail (39 failed, 2 passed on 103bf0fb) → verify by
-   `pytest tests/test_gitlab_check_permissions.py` → 41 passed.
+   see it fail (47 failed, 2 passed on 103bf0fb) → verify by
+   `pytest tests/test_gitlab_check_permissions.py` → 49 passed.
    Deps: none
    Traps: keep `follow_redirects=False` in `_client()`. The ruff and mypy
    ratchet covers `scripts/` and `tests/` only, so it checks the new test file
@@ -83,7 +84,8 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
                    user = users[0]
                    if not isinstance(user, dict) or type(user.get("id")) is not int:
                        return "none"
-                   if str(user.get("username", "")).lower() != username.lower():
+                   name = user.get("username")
+                   if not isinstance(name, str) or name.lower() != username.lower():
                        return "none"
                    resp = await client.get(
                        f"/api/v4/projects/{self._project_id}/members/all/{user['id']}"
@@ -95,10 +97,15 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
            except (httpx.HTTPError, ValueError) as exc:
                logger.warning("GitLab permission lookup failed: %s", type(exc).__name__)
                return "none"
-           if not isinstance(member, dict) or member.get("id") != user["id"]:
+           if not isinstance(member, dict) or type(member.get("id")) is not int:
+               return "none"
+           if (member["id"], member.get("username")) != (user["id"], name):
                return "none"
            # `state` is the account; `membership_state` (Premium) can be "awaiting".
-           if member.get("state") != "active" or member.get("membership_state", "active") != "active":
+           if member.get("state") != "active" or member.get("membership_state") not in (
+               None,
+               "active",
+           ):
                return "none"
            # An expired membership can stay listed until GitLab's daily cleanup.
            expires_at = member.get("expires_at")
@@ -121,10 +128,6 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
            if access_level >= 10:
                return "read"
            return "none"
-
-       # -------------------------------------------------------------------------
-       # Low-level REST Operations
-       # -------------------------------------------------------------------------
    ```
 
    The test file:
@@ -186,9 +189,19 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
        assert _ask([ALICE], {**MEMBER, "access_level": level}) == expected
 
 
-   def test_an_expiry_date_in_the_future_keeps_access() -> None:
-       member = {**MEMBER, "expires_at": "2999-01-01", "membership_state": "active"}
-       assert _ask([ALICE], member) == "write"
+   @pytest.mark.parametrize(
+       "extra",
+       [
+           {"expires_at": "2999-01-01", "membership_state": "active"},
+           {"expires_at": None, "membership_state": None},  # GitLab's "not set"
+       ],
+   )
+   def test_a_current_membership_keeps_access(extra: dict[str, Any]) -> None:
+       assert _ask([ALICE], {**MEMBER, **extra}) == "write"
+
+
+   def test_a_name_that_is_not_text_never_matches() -> None:
+       assert _ask([{"id": 7, "username": None}], username="none") == "none"
 
 
    @pytest.mark.parametrize(
@@ -199,6 +212,7 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
            [ALICE, ALICE],
            [{"username": "alice"}],
            [{"id": "7/../1", "username": "alice"}],
+           [{"id": True, "username": "alice"}],
            ["alice"],
            {"message": "nope"},
            httpx.Response(403),
@@ -225,6 +239,9 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
            {**MEMBER, "expires_at": "never"},
            {**MEMBER, "expires_at": 0},
            {**MEMBER, "id": 1},
+           {**MEMBER, "id": 7.0},
+           {**MEMBER, "username": "alice-admin"},
+           {**MEMBER, "access_level": True},
            {**MEMBER, "access_level": "50"},
            {k: v for k, v in MEMBER.items() if k != "access_level"},
            [MEMBER],
@@ -244,6 +261,8 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
        [
            (httpx.Response(401), MEMBER, "HTTP 401"),
            ([ALICE], httpx.Response(429), "HTTP 429"),
+           (httpx.ConnectError("down"), MEMBER, "ConnectError"),
+           ([ALICE], httpx.Response(200, text="<html>"), "JSONDecodeError"),
            ([ALICE], httpx.Response(404), ""),
        ],
    )
@@ -287,7 +306,7 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
 ## Tests
 
 `pytest tests/test_gitlab_check_permissions.py tests/test_provider_comments.py tests/test_provider_redirect_posture.py tests/test_provider_credential_repr.py tests/test_provider_protocol_split.py tests/test_bitbucket_provider.py`
-→ 154 passed (trial copy).
+→ 162 passed (trial copy).
 
 `tests/test_issue_reopen.py` needs `pytest-asyncio`; CI runs it with the rest
 of `tests/`.

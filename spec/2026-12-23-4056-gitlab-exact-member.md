@@ -19,7 +19,7 @@ All in `GitLabProvider.check_permissions`.
 3. `GET /api/v4/projects/{project}/members/all/{user_id}`. This route includes
    inherited and invited-group members.
 4. Accept only a 200 object with that `id`, `state` `active`,
-   `membership_state` absent or `active`, and `expires_at` absent, null or an
+   `membership_state` absent, null or `active`, the same `username`, and `expires_at` absent, null or an
    ISO date after today (UTC). Anything else in `expires_at` is `none`.
 5. An integer `access_level` maps as before: 40 and up `admin`, 30 `write`,
    10 `read`, else `none`.
