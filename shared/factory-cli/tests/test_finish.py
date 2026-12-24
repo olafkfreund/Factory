@@ -323,6 +323,14 @@ def test_a_heading_inside_steps_hides_no_step(change: tuple[Path, str, str], tit
     assert f"section heading under steps: ### Step 2: {title}" in blockers
 
 
+def test_a_title_is_never_a_section(change: tuple[Path, str, str]) -> None:
+    root, base, work = change
+    plan(root, closed(work), triage=TRIAGED)
+    rewrite(root, "## Steps", "# Plan: a summary built from evidence\n\n## Steps")
+    code, blockers, _ = check(root, SLUG, base)
+    assert (code, blockers) == (0, [])
+
+
 def test_a_heading_inside_triage_hides_no_finding(change: tuple[Path, str, str]) -> None:
     root, base, work = change
     plan(root, closed(work), triage=TRIAGED + "#### Post-merge\n- agy-diff r1 F2 open\n")

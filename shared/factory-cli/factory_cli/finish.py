@@ -60,6 +60,8 @@ def _sections(text: str) -> tuple[list[str], dict[str, list[str]], bool]:
                 open_headings.pop()
             parent = open_headings[-1][1] if open_headings else ""
             named = next((name for name in sections if title.endswith(name)), "")
+            if level == 1:  # the plan's title may end with a section's name
+                named = ""
             # a heading inside a section never moves its lines to another one
             current = parent or named
             open_headings.append((level, current))
