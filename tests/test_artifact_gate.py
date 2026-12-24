@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -409,6 +410,8 @@ def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     _write(repo, "check_artifact_approvals.py", evil)
     _write(repo, "scripts/artifact_scope.py", evil)
     _write(repo, "artifact_scope.py", evil)
+    _write(repo, "shared/factory-cli/factory_cli/__init__.py", evil)
+    _write(repo, "shared/factory-cli/factory_cli/finish.py", evil)
     _append(repo, _PLAN, "edited after approval\n")
     _commit(repo)
     summary = tmp_path / "summary.md"
@@ -573,6 +576,16 @@ def test_finish_is_report_only(repo: Path) -> None:
     _write(repo, "verify/ledger.tsv", "not a ledger\n")
     code, text = _verdict(repo)
     assert (code, "Finish (advisory): unavailable (VerificationError)" in text) == (0, True)
+
+
+def test_a_slow_finish_check_is_stopped(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#3985: PR text cannot make the job itself time out, which would change the verdict."""
+    _code(repo)
+    monkeypatch.syspath_prepend(str(_SCRIPTS.parent / "shared" / "factory-cli"))
+    monkeypatch.setattr("factory_cli.finish.finish", lambda *_: time.sleep(20))
+    monkeypatch.setattr(gate, "_FINISH_SECONDS", 1)
+    code, text = _verdict(repo)
+    assert (code, "Finish (advisory): unavailable (TimeoutError)" in text) == (0, True), text
 
 
 def test_finish_blockers_are_capped(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

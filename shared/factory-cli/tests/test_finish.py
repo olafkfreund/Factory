@@ -234,6 +234,25 @@ def test_refuses_an_html_comment(change: tuple[Path, str, str], part: str) -> No
     assert f"HTML comment under {part}" in check(root, SLUG, base)[1]
 
 
+@pytest.mark.parametrize("first", ["--- ", "\ufeff---"])
+def test_refuses_a_plan_whose_frontmatter_is_not_read(
+    change: tuple[Path, str, str], first: str
+) -> None:
+    root, base, work = change
+    plan(root, closed(work), triage="")
+    path = root / "plan" / f"{SLUG}.md"
+    path.write_text(first + path.read_text(encoding="utf-8")[3:], encoding="utf-8")
+    commit(root)
+    refused(root, base, "plan has no frontmatter")
+
+
+def test_refuses_a_round_without_a_reason(change: tuple[Path, str, str]) -> None:
+    root, base, work = change
+    line = "- agy-diff r1: not obtained (  )"
+    plan(root, closed(work), triage=line + "\n")
+    assert f"unrecognized triage line: {line}" in check(root, SLUG, base)[1]
+
+
 def test_refuses_a_round_recorded_twice(change: tuple[Path, str, str]) -> None:
     root, base, work = change
     plan(root, closed(work), triage=TRIAGED + "- agy-diff r1: 1 finding\n")
@@ -436,12 +455,23 @@ def test_refuses_a_plan_without_a_recognised_step(
 
 @pytest.mark.parametrize(
     "line",
-    ["3) Ship.", "- Ship.", "* Ship.", "+ Ship.", "3.Ship.", "### Step 3: Ship", "#### 3. Ship"],
+    [
+        "3) Ship.",
+        "- Ship.",
+        "* Ship.",
+        "+ Ship.",
+        "3.Ship.",
+        "3.\tShip.",
+        "3.",
+        "-\tShip.",
+        "### Step 3: Ship",
+        "#### 3. Ship",
+    ],
 )
 def test_refuses_a_step_in_another_form(change: tuple[Path, str, str], line: str) -> None:
     root, base, work = change
     plan(root, closed(work), steps=f"1. Code.\n   - a detail\n2. Check.\n{line}\n")
-    refused(root, base, f"unrecognized step line: {line}")
+    refused(root, base, "unrecognized step line: " + line.replace("\t", "?"))
 
 
 @pytest.mark.parametrize("outcome", ["fixed ()", "fixed (  )", "rejected:", "rejected:   "])

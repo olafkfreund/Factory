@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -285,6 +286,11 @@ def _scope(env: Mapping[str, str], head: Path, slug: str, plan: str) -> tuple[st
 
 
 _FINISH_SHOWN = 20  # PR text decides the blocker count; the step summary is bounded
+_FINISH_SECONDS = 60
+
+
+def _too_slow(*_: object) -> None:
+    raise TimeoutError
 
 
 def _finish(env: Mapping[str, str], head: Path, slug: str) -> list[str]:
@@ -296,7 +302,14 @@ def _finish(env: Mapping[str, str], head: Path, slug: str) -> list[str]:
             sys.path.insert(0, shared)
         from factory_cli.finish import finish  # noqa: PLC0415 - a gate without it still judges
 
-        blockers, _ = finish(head, slug, env["BASE_SHA"], env["HEAD_SHA"])
+        # PR text decides how many Git calls this makes; the job itself must not time out.
+        previous = signal.signal(signal.SIGALRM, _too_slow)
+        signal.alarm(_FINISH_SECONDS)
+        try:
+            blockers, _ = finish(head, slug, env["BASE_SHA"], env["HEAD_SHA"])
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
     except Exception as exc:  # noqa: BLE001 - PR text must not turn an advisory red
         return [f"{title}: unavailable ({type(exc).__name__})"]
     if not blockers:

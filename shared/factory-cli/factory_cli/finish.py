@@ -21,7 +21,10 @@ _LEDGER = re.compile(r"`?ledger ([a-z0-9][a-z0-9-]*)`?")
 _SHA = re.compile(r"`?([0-9a-f]{7,40})`?")
 # Starts like a citation: refused unless _LEDGER or _SHA takes it whole.
 _CITATION = re.compile(r"`*(ledger(\s|`|$)|(?=\d*[a-f])[0-9a-f]{7,40}\b)", re.I)
-_ROUND = re.compile(r"- ([\w-]+) r(\d+): (?:(\d+) findings?|not obtained \(.+\))")
+_ROUND = re.compile(r"- ([\w-]+) r(\d+): (?:(\d+) findings?|not obtained \(\s*[^\s)].*\))")
+_STEP = re.compile(r"(\d{1,4})\. (.*)")
+# Looks like a step: refused unless _STEP takes it.
+_STEP_LIKE = re.compile(r"\d+[.)]|[-*+](\s|$)|#+\s+(step\s+)?\d", re.I)
 _FINDING = re.compile(r"- ([\w-]+) r(\d+) F(\d+) (.+)")
 _QUOTE = 160
 # shortcut: caps Git processes on PR-controlled text; raise if a real plan hits it
@@ -135,7 +138,7 @@ def _evidence(
     closed: set[str] = set()
     cited = 0
     for line in lines:
-        match = re.fullmatch(r"- (\d+|O\d+)( red)?: *(.+)", line)
+        match = re.fullmatch(r"- (\d{1,4}|O\d{1,4})( red)?: *(.+)", line)
         if not match:
             continue
         key, red, item = match[1], match[2], match[3]
@@ -207,7 +210,9 @@ def finish(root: Path, slug: str, base: str, head: str) -> tuple[list[str], str]
         return [f"plan/{slug}.md is not committed"], ""
     front, sections, unclosed = _sections(raw.decode("utf-8", "replace"))
     blockers = ["plan has a code fence that never closes"] if unclosed else []
-    steps = [m for line in sections["steps"] if (m := re.match(r"(\d+)\. (.*)", line))]
+    if not front:
+        blockers.append("plan has no frontmatter")
+    steps = [m for line in sections["steps"] if (m := _STEP.match(line))]
     numbers = [m[1] for m in steps]
     if not steps:
         blockers.append("plan has no recognised step under Steps")
@@ -216,7 +221,7 @@ def finish(root: Path, slug: str, base: str, head: str) -> tuple[list[str], str]
     blockers += [
         f"unrecognized step line: {_quote(line)}"
         for line in sections["steps"]
-        if re.match(r"(\d+\)|[-*+]) |\d+\.\S|#+ +(step )?\d", line, re.IGNORECASE)
+        if _STEP_LIKE.match(line) and not _STEP.match(line)
     ]
     blockers += [
         f"HTML comment under {name}"
@@ -228,7 +233,7 @@ def finish(root: Path, slug: str, base: str, head: str) -> tuple[list[str], str]
         if number not in closed:
             blockers.append(f"step {number} has no ledger row or commit as evidence")
     findings = _triage(sections["review triage"], _reviewers(front, blockers), blockers)
-    blockers += [f"ledger: {p}" for p in verification.check_pr(root, base, head)]
+    blockers += [f"ledger: {_quote(p)}" for p in verification.check_pr(root, base, head)]
     if blockers:
         return blockers, ""
     out = [
