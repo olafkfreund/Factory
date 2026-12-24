@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -397,6 +400,8 @@ def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     scripts.mkdir(parents=True)
     for name in ("artifact_gate", "artifact_scope", "check_artifact_approvals", "selftest_report"):
         shutil.copy(_SCRIPTS / f"{name}.py", scripts)
+    package = "shared/factory-cli/factory_cli"
+    shutil.copytree(_SCRIPTS.parent / package, tmp_path / "base" / package)
     # Head's checker would pass everything, and leave a marker if it were imported.
     marker = tmp_path / "imported"
     evil = (
@@ -409,6 +414,8 @@ def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     _write(repo, "check_artifact_approvals.py", evil)
     _write(repo, "scripts/artifact_scope.py", evil)
     _write(repo, "artifact_scope.py", evil)
+    _write(repo, "shared/factory-cli/factory_cli/__init__.py", evil)
+    _write(repo, "shared/factory-cli/factory_cli/finish.py", evil)
     _append(repo, _PLAN, "edited after approval\n")
     _commit(repo)
     summary = tmp_path / "summary.md"
@@ -423,6 +430,7 @@ def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     )
     assert done.returncode == 1, done.stdout + done.stderr
     assert f"{_PLAN}: changed" in done.stdout
+    assert re.search(r"Finish \(advisory\): \d+ blocker", done.stdout), done.stdout
     assert summary.read_text(encoding="utf-8") == done.stdout
     assert not marker.exists()
 
@@ -533,3 +541,73 @@ def test_undecodable_path_makes_scope_unavailable(
     code, text = _verdict(repo)
     assert code == expected, text
     assert "can't decode byte 0xff" in text
+
+
+def test_finish_is_report_only(repo: Path) -> None:
+    """#3985: blockers are shown and never change the verdict, nor does a broken ledger."""
+    _code(repo)
+    code, text = _verdict(repo)
+    assert code == 0, text
+    assert "Finish (advisory): 1 blocker(s)" in text
+    assert "finish: plan has no recognised step under Steps" in text
+
+    row = [
+        "pilot",
+        "invariant",
+        "p",
+        '["scripts"]',
+        "",
+        '["true"]',
+        "sampled",
+        "verify/red/pilot.txt",
+        "unchecked",
+        "",
+        "",
+    ]
+    header = "id kind property covers covers_hash command level red status checked_at commit"
+    _write(repo, "verify/ledger.tsv", "\t".join(header.split()) + "\n" + "\t".join(row) + "\n")
+    _write(repo, "scripts/tool.py", "x = 2\n")
+    code, text = _verdict(repo)
+    assert (code, "finish: ledger: pilot: unchecked" in text) == (0, True), text
+
+    # a parser error outside the usual exception types stays advisory too
+    row[5] = "[" * 100_000
+    _write(repo, "verify/ledger.tsv", "\t".join(header.split()) + "\n" + "\t".join(row) + "\n")
+    _write(repo, "scripts/tool.py", "x = 3\n")
+    code, text = _verdict(repo)
+    assert (code, "Finish (advisory): unavailable (RecursionError)" in text) == (0, True), text
+
+    _write(repo, "src/app.py", "a = 5\n")
+    _write(repo, "verify/ledger.tsv", "not a ledger\n")
+    code, text = _verdict(repo)
+    assert (code, "Finish (advisory): unavailable (VerificationError)" in text) == (0, True)
+
+
+def test_a_slow_finish_check_is_stopped(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#3985: PR text cannot make the job itself time out, which would change the verdict."""
+
+    def slow(*_: object) -> tuple[list[str], str]:
+        with contextlib.suppress(ValueError, OSError):  # as verification.check_pr does
+            time.sleep(20)
+        return [], ""
+
+    _code(repo)
+    monkeypatch.syspath_prepend(str(_SCRIPTS.parent / "shared" / "factory-cli"))
+    monkeypatch.setattr("factory_cli.finish.finish", slow)
+    monkeypatch.setattr(gate, "_FINISH_SECONDS", 1)
+    code, text = _verdict(repo)
+    assert (code, "Finish (advisory): unavailable (_TooSlowError)" in text) == (0, True), text
+
+
+def test_finish_blockers_are_capped(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#3985: PR text decides the blocker count, so the section shows a fixed number."""
+    _code(repo)
+    monkeypatch.syspath_prepend(str(_SCRIPTS.parent / "shared" / "factory-cli"))
+    blockers = [f"b{n}" for n in range(31)]
+    monkeypatch.setattr("factory_cli.finish.finish", lambda *_: (blockers, ""))
+    code, text = _verdict(repo)
+    assert code == 0, text
+    assert "Finish (advisory): 31 blocker(s)" in text
+    assert "finish: b19" in text
+    assert "finish: b20" not in text
+    assert "finish: 11 more blocker(s) not shown" in text
