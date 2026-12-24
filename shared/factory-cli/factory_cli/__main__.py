@@ -21,6 +21,7 @@ from factory_cli.config import (
     resolve_portal_key,
 )
 from factory_cli.doctor import run_doctor
+from factory_cli.finish import check as check_finish
 from factory_cli.mcp_config import AGENTS, AgentName, run_mcp_config
 from factory_cli.model_report import add_limit_options, selected_limits
 from factory_cli.runclock import MARKS, operate as run_clock_operate
@@ -73,6 +74,9 @@ def _add_verify_parser(sub: argparse._SubParsersAction[_RedactingArgumentParser]
 
 
 def _add_run_parser(sub: argparse._SubParsersAction[_RedactingArgumentParser]) -> None:
+    finish_p = sub.add_parser("finish", help="Check plan evidence and print the summary")
+    finish_p.add_argument("slug")
+    finish_p.add_argument("--base", default="origin/main", help="Ref the change forks from")
     run_p = sub.add_parser("run", help="Run clock, fill gate and watchdog tick for a bulk run")
     run_sub = run_p.add_subparsers(dest="operation", required=True)
     parsers = {
@@ -258,7 +262,7 @@ def _portals_for_command(args: argparse.Namespace) -> tuple[PortalName, ...]:
     return ("tfactory",) if target.startswith("tf:") else ()
 
 
-def _dispatch_command(  # noqa: PLR0912
+def _dispatch_command(  # noqa: PLR0911, PLR0912
     args: argparse.Namespace,
     rt: RuntimeContext,
 ) -> int:
@@ -279,6 +283,13 @@ def _dispatch_command(  # noqa: PLR0912
                 cwd, args.operation, getattr(args, "target", ""), getattr(args, "note", "")
             )
         _emit(json.dumps(result), err=code != 0)
+        return code
+
+    if cmd == "finish":
+        code, blockers, summary = check_finish(rt.cwd or Path.cwd(), args.slug, args.base)
+        # _emit strips newlines, so one call per line.
+        for line in blockers if code else summary.splitlines():
+            _emit(line, err=code != 0)
         return code
 
     if cmd == "mcp":

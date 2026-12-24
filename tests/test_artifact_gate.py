@@ -533,3 +533,57 @@ def test_undecodable_path_makes_scope_unavailable(
     code, text = _verdict(repo)
     assert code == expected, text
     assert "can't decode byte 0xff" in text
+
+
+def test_finish_is_report_only(repo: Path) -> None:
+    """#3985: blockers are shown and never change the verdict, nor does a broken ledger."""
+    _code(repo)
+    code, text = _verdict(repo)
+    assert code == 0, text
+    assert "Finish (advisory): 1 blocker(s)" in text
+    assert "finish: plan has no recognised step under Steps" in text
+
+    row = [
+        "pilot",
+        "invariant",
+        "p",
+        '["scripts"]',
+        "",
+        '["true"]',
+        "sampled",
+        "verify/red/pilot.txt",
+        "unchecked",
+        "",
+        "",
+    ]
+    header = "id kind property covers covers_hash command level red status checked_at commit"
+    _write(repo, "verify/ledger.tsv", "\t".join(header.split()) + "\n" + "\t".join(row) + "\n")
+    _write(repo, "scripts/tool.py", "x = 2\n")
+    code, text = _verdict(repo)
+    assert (code, "finish: ledger: pilot: unchecked" in text) == (0, True), text
+
+    # a parser error outside the usual exception types stays advisory too
+    row[5] = "[" * 100_000
+    _write(repo, "verify/ledger.tsv", "\t".join(header.split()) + "\n" + "\t".join(row) + "\n")
+    _write(repo, "scripts/tool.py", "x = 3\n")
+    code, text = _verdict(repo)
+    assert (code, "Finish (advisory): unavailable (RecursionError)" in text) == (0, True), text
+
+    _write(repo, "src/app.py", "a = 5\n")
+    _write(repo, "verify/ledger.tsv", "not a ledger\n")
+    code, text = _verdict(repo)
+    assert (code, "Finish (advisory): unavailable (VerificationError)" in text) == (0, True)
+
+
+def test_finish_blockers_are_capped(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#3985: PR text decides the blocker count, so the section shows a fixed number."""
+    _code(repo)
+    monkeypatch.syspath_prepend(str(_SCRIPTS.parent / "shared" / "factory-cli"))
+    blockers = [f"b{n}" for n in range(31)]
+    monkeypatch.setattr("factory_cli.finish.finish", lambda *_: (blockers, ""))
+    code, text = _verdict(repo)
+    assert code == 0, text
+    assert "Finish (advisory): 31 blocker(s)" in text
+    assert "finish: b19" in text
+    assert "finish: b20" not in text
+    assert "finish: 11 more blocker(s) not shown" in text

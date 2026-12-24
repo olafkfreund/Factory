@@ -2087,6 +2087,7 @@ def test_canary_redaction_everywhere_and_mcp_tools_registration(
         "factory_card_move",
         "factory_card_list",
         "factory_card_run",
+        "finish_check",
         "verify_status",
         "verify_cover",
         "verify_run",

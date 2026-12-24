@@ -155,6 +155,50 @@ factory status tf:<project-id>/<spec-id>
 factory status <correlation-key>
 ```
 
+## Finish check
+
+`factory finish <slug> [--base origin/main]`, and the read-only MCP tool
+`finish_check`, judge `plan/<slug>.md` as committed at `HEAD`. They write and
+run nothing.
+
+Each step under `## Steps` needs at least one `- <n>: <item>` line under an
+Evidence heading, where `<item>` is:
+
+- `ledger <id>`: a verification ledger row that holds, was run on a commit of
+  this change and covers a file the change touches; or
+- a commit SHA (7-40 hex) of this change that touches a file the change still
+  changes. Files under `intent/`, `spec/`, `plan/` and `verify/` do not count.
+
+Commands, numbers and paths are quoted as written and close nothing. A cited
+item that fails these rules is refused even when another line closes the step,
+and so is an item that starts like a citation (`ledger`, or a hex SHA) but has
+more text.
+
+Limits, also printed in the summary:
+
+- Only ledger rows go stale; a commit citation does not, so one commit may close
+  every step even if its files change later.
+- `- O<n>:` outcome lines are listed and not gated.
+
+A plan with no `<n>. ` line under Steps is refused, and so is a top-level
+`<n>)` or bullet line there. A `fixed (...)` or `rejected: ...` outcome needs
+text; the text of a fix is quoted and not checked.
+
+Also refused: untriaged review findings, any other non-blank line under Review
+triage, a round recorded twice, a listed reviewer with no round (`reviewers:`
+must be a block list), an unclosed code fence, and ledger rows touched by the
+change that do not hold. Steps end at the next heading of the same or a higher
+level. The command and the MCP tool (not the gate) also refuse uncommitted
+changes to tracked files, `graphify-out/` excepted.
+
+Exit 0 prints the summary, for the PR body or a verdict (the MCP tool returns it
+as a list of lines). Exit 1 lists the
+blockers and prints no summary. Exit 2 means no verdict. Run it before the
+merge: after a rebase, update the cited commits and rerun the ledger rows.
+The artifact gate shows the first 20 blockers as an advisory section, with a
+count of the rest, and does not change its verdict. A commit or a ledger row shows that something was done or
+checked, not that it is right; review stays the last check.
+
 ## Verification ledger
 
 Run these commands from a trusted Git checkout:

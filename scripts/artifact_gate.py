@@ -284,6 +284,29 @@ def _scope(env: Mapping[str, str], head: Path, slug: str, plan: str) -> tuple[st
     return f"{title}: {len(found)} finding(s)", [f"scope: {f}" for f in found]
 
 
+_FINISH_SHOWN = 20  # PR text decides the blocker count; the step summary is bounded
+
+
+def _finish(env: Mapping[str, str], head: Path, slug: str) -> list[str]:
+    """The finish section (#3985). Report only: whatever happens, the verdict stands."""
+    title = "Finish (advisory)"
+    try:
+        shared = str(Path(__file__).resolve().parents[1] / "shared" / "factory-cli")
+        if shared not in sys.path:
+            sys.path.insert(0, shared)
+        from factory_cli.finish import finish  # noqa: PLC0415 - a gate without it still judges
+
+        blockers, _ = finish(head, slug, env["BASE_SHA"], env["HEAD_SHA"])
+    except Exception as exc:  # noqa: BLE001 - PR text must not turn an advisory red
+        return [f"{title}: unavailable ({type(exc).__name__})"]
+    if not blockers:
+        return [f"{title}: ready"]
+    shown = [f"finish: {b}" for b in blockers[:_FINISH_SHOWN]]
+    if more := len(blockers) - len(shown):
+        shown.append(f"finish: {more} more blocker(s) not shown")
+    return [f"{title}: {len(blockers)} blocker(s)", *shown]
+
+
 def _implementation(env: Mapping[str, str], head: Path) -> tuple[str, list[str], list[str]]:
     """Slug, summary lines and findings of a PR that must implement an approved plan."""
     slug = resolve_slug(env["PR_BODY"], env["HEAD_REF"], head)
@@ -294,6 +317,7 @@ def _implementation(env: Mapping[str, str], head: Path) -> tuple[str, list[str],
     title, scope = _scope(env, head, slug, plan.text)
     lines = [f"plan: plan/{slug}.md", title]
     (findings if SCOPE_MODE == "block" else lines).extend(scope)
+    lines += _finish(env, head, slug)
     return slug, lines, findings
 
 

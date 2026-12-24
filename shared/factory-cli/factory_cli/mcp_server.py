@@ -20,6 +20,7 @@ from pydantic import StrictFloat, StrictInt
 from factory_cli.actions import run_action, run_card, run_project
 from factory_cli.config import RuntimeContext, collect_known_secrets
 from factory_cli.doctor import run_doctor
+from factory_cli.finish import check as check_finish
 from factory_cli.model_report import MAX_LIMITS, Limits
 from factory_cli.runclock import operate as run_clock_operate
 from factory_cli.status import run_status
@@ -277,6 +278,18 @@ def build_mcp_server() -> McpServerProtocol:
         description="Run the local mutation pilot in the server's trusted checkout.",
     )
     server.add_tool(verify_status, name="verify_status", description="Read verification status.")
+
+    def finish_check(slug: str) -> str:
+        code, blockers, summary = check_finish(verify_cwd, slug)
+        # A list of lines: redaction strips newlines from a string.
+        lines = summary.splitlines() or None
+        return dump_mcp_json({"exit_code": code, "blockers": blockers, "summary": lines})
+
+    server.add_tool(
+        finish_check,
+        name="finish_check",
+        description="Read-only: blockers, or the summary once every plan step has evidence.",
+    )
     server.add_tool(
         verify_cover, name="verify_cover", description="Find a property's covered path."
     )
