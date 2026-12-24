@@ -89,6 +89,12 @@ issue as unconfirmed until the issue itself shows it was picked up.
 > Publishing it as absent would be wrong in the other direction: a tenant that
 > *has* Duo would be told a working feature is missing.
 
+**`check_permissions` on GitLab counts the exact member only.** It looks the
+username up exactly (ignoring case) and reads that user's membership, inherited
+ones included. No exact match, an inactive account, a pending or expired
+membership, an empty name or a failed request is `none` (Factory#4056). A
+product has this behaviour once it has re-vendored `shared/factory-github`.
+
 **`assign_to_user` on Azure DevOps raises `NotImplementedError`.** A permanent
 gap, not a backlog item: Azure DevOps has no autonomous coding agent to delegate
 to, so there is nothing for the method to call.
