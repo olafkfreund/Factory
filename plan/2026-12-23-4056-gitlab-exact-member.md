@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: e225e42d1e4462eb
+spec_digest: 61b925a6a931f234
 issue: 4056
 spec: spec/2026-12-23-4056-gitlab-exact-member.md
 tiers:
