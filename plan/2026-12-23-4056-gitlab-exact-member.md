@@ -324,3 +324,8 @@ Revert the pull request. No data or configuration changes.
 ## Evidence
 
 ## Review triage
+
+- agy-plan r1: 3 findings
+- agy-plan r1 F1 [blocker] blocker plan/2026-12-23-4056-gitlab-exact-member.md:49,101: Step 1 instructs replacing only lines 791-813 (`check_permissions`), but the proposed method calls `date.fromi => fixed (6ff1ef1e41)
+- agy-plan r1 F2 medium plan/2026-12-23-4056-gitlab-exact-member.md:85: `str(user.get("username", "")).lower() != username.lower()` stringifies non-string JSON values, so a malformed resp => fixed (6ff1ef1e41)
+- agy-plan r1 F3 low plan/2026-12-23-4056-gitlab-exact-member.md:94,106,184-219: Minor guard and test-coverage gaps: => fixed (6ff1ef1e41)
