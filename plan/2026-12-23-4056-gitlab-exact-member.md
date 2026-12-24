@@ -46,7 +46,7 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
 ## Steps
 
 1. `shared/factory-github/providers/gitlab_provider.py`, replace
-   `check_permissions` (lines 791-813) with the method below, import `date` from
+   `check_permissions` (lines 791-809) with the method below, import `date` from
    `datetime` on line 13 too, and add
    `tests/test_gitlab_check_permissions.py` as below. Write the test first and
    see it fail (47 failed, 2 passed on 103bf0fb) → verify by
