@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 61b925a6a931f234
+intent_digest: eee767c961e791f2
 issue: 4056
 intent: intent/2026-12-23-4056-gitlab-exact-member.md
 ---
