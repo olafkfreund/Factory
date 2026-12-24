@@ -261,8 +261,11 @@ def test_refuses_a_round_recorded_twice(change: tuple[Path, str, str]) -> None:
 
 def test_refuses_a_huge_declared_count(change: tuple[Path, str, str]) -> None:
     root, base, work = change
-    plan(root, closed(work), triage="- agy-diff r1: 9999999999999999 findings\n")
+    plan(root, closed(work), triage="- agy-diff r1: 9999 findings\n")
     refused(root, base, "agy-diff r1: findings do not match the declared count")
+    line = f"- agy-diff r1: {'9' * 5000} findings"
+    plan(root, closed(work), triage=line + "\n")
+    assert check(root, SLUG, base)[0] == 1
 
 
 def test_refuses_an_unclosed_code_fence(change: tuple[Path, str, str]) -> None:
@@ -302,7 +305,50 @@ def test_a_step_after_a_nested_subsection_still_counts(change: tuple[Path, str, 
     steps = "1. Code.\n### Step evidence\n\n### More\n2. Check.\n"
     plan(root, closed(work), steps=steps)
     rewrite(root, f"- 2: ledger {KEY}\n", "")
-    refused(root, base, "step 2 has no ledger row or commit as evidence")
+    refused(
+        root,
+        base,
+        "section heading under steps: ### Step evidence",
+        "step 2 has no ledger row or commit as evidence",
+    )
+
+
+@pytest.mark.parametrize("title", ["Post-merge", "Evidence"])
+def test_a_heading_inside_steps_hides_no_step(change: tuple[Path, str, str], title: str) -> None:
+    root, base, work = change
+    plan(root, closed(work), steps=f"1. Code.\n### Step 2: {title}\n2. Check.\n")
+    rewrite(root, f"- 2: ledger {KEY}\n", "")
+    blockers = check(root, SLUG, base)[1]
+    assert "step 2 has no ledger row or commit as evidence" in blockers
+    assert f"section heading under steps: ### Step 2: {title}" in blockers
+
+
+def test_a_heading_inside_triage_hides_no_finding(change: tuple[Path, str, str]) -> None:
+    root, base, work = change
+    plan(root, closed(work), triage=TRIAGED + "#### Post-merge\n- agy-diff r1 F2 open\n")
+    blockers = check(root, SLUG, base)[1]
+    assert "untriaged finding: agy-diff r1 F2 open" in blockers
+
+
+def test_reads_a_reviewer_written_with_a_tab(change: tuple[Path, str, str]) -> None:
+    root, base, work = change
+    plan(root, closed(work), triage="")
+    rewrite(root, "  - agy (diff)", "  -\tagy (diff)")
+    refused(root, base, "no review round recorded for agy-diff")
+
+
+def test_refuses_a_reviewers_line_it_cannot_read(change: tuple[Path, str, str]) -> None:
+    root, base, work = change
+    plan(root, closed(work), triage="")
+    rewrite(root, "  - agy (diff)", "  -agy (diff)")
+    refused(root, base, "unrecognized reviewers line:   -agy (diff)  # one reason")
+
+
+def test_extra_spaces_do_not_hide_a_blocker(change: tuple[Path, str, str]) -> None:
+    root, base, work = change
+    line = "- agy-diff r1 F1  [blocker] x => deferred: #9"
+    plan(root, closed(work), triage=f"- agy-diff r1: 1 finding\n{line}\n")
+    refused(root, base, f"untriaged finding: {line[2:]}")
 
 
 @pytest.mark.parametrize(

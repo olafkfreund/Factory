@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -398,6 +400,8 @@ def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     scripts.mkdir(parents=True)
     for name in ("artifact_gate", "artifact_scope", "check_artifact_approvals", "selftest_report"):
         shutil.copy(_SCRIPTS / f"{name}.py", scripts)
+    package = "shared/factory-cli/factory_cli"
+    shutil.copytree(_SCRIPTS.parent / package, tmp_path / "base" / package)
     # Head's checker would pass everything, and leave a marker if it were imported.
     marker = tmp_path / "imported"
     evil = (
@@ -426,6 +430,7 @@ def test_entry_point_uses_the_base_checker(repo: Path, tmp_path: Path) -> None:
     )
     assert done.returncode == 1, done.stdout + done.stderr
     assert f"{_PLAN}: changed" in done.stdout
+    assert re.search(r"Finish \(advisory\): \d+ blocker", done.stdout), done.stdout
     assert summary.read_text(encoding="utf-8") == done.stdout
     assert not marker.exists()
 
@@ -580,12 +585,18 @@ def test_finish_is_report_only(repo: Path) -> None:
 
 def test_a_slow_finish_check_is_stopped(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#3985: PR text cannot make the job itself time out, which would change the verdict."""
+
+    def slow(*_: object) -> tuple[list[str], str]:
+        with contextlib.suppress(ValueError, OSError):  # as verification.check_pr does
+            time.sleep(20)
+        return [], ""
+
     _code(repo)
     monkeypatch.syspath_prepend(str(_SCRIPTS.parent / "shared" / "factory-cli"))
-    monkeypatch.setattr("factory_cli.finish.finish", lambda *_: time.sleep(20))
+    monkeypatch.setattr("factory_cli.finish.finish", slow)
     monkeypatch.setattr(gate, "_FINISH_SECONDS", 1)
     code, text = _verdict(repo)
-    assert (code, "Finish (advisory): unavailable (TimeoutError)" in text) == (0, True), text
+    assert (code, "Finish (advisory): unavailable (_TooSlowError)" in text) == (0, True), text
 
 
 def test_finish_blockers_are_capped(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

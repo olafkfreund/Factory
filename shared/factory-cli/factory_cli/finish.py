@@ -21,11 +21,11 @@ _LEDGER = re.compile(r"`?ledger ([a-z0-9][a-z0-9-]*)`?")
 _SHA = re.compile(r"`?([0-9a-f]{7,40})`?")
 # Starts like a citation: refused unless _LEDGER or _SHA takes it whole.
 _CITATION = re.compile(r"`*(ledger(\s|`|$)|(?=\d*[a-f])[0-9a-f]{7,40}\b)", re.I)
-_ROUND = re.compile(r"- ([\w-]+) r(\d+): (?:(\d+) findings?|not obtained \(\s*[^\s)].*\))")
+_ROUND = re.compile(r"- ([\w-]+) r(\d{1,4}): (?:(\d{1,4}) findings?|not obtained \(\s*[^\s)].*\))")
 _STEP = re.compile(r"(\d{1,4})\. (.*)")
 # Looks like a step: refused unless _STEP takes it.
 _STEP_LIKE = re.compile(r"\d+[.)]|[-*+](\s|$)|#+\s+(step\s+)?\d", re.I)
-_FINDING = re.compile(r"- ([\w-]+) r(\d+) F(\d+) (.+)")
+_FINDING = re.compile(r"- ([\w-]+) r(\d{1,4}) F(\d{1,4})\s+(\S.*)")
 _QUOTE = 160
 # shortcut: caps Git processes on PR-controlled text; raise if a real plan hits it
 _CITE_LIMIT = 64
@@ -59,10 +59,12 @@ def _sections(text: str) -> tuple[list[str], dict[str, list[str]], bool]:
             while open_headings and open_headings[-1][0] >= level:
                 open_headings.pop()
             parent = open_headings[-1][1] if open_headings else ""
-            current = next((name for name in sections if title.endswith(name)), parent)
+            named = next((name for name in sections if title.endswith(name)), "")
+            # a heading inside a section never moves its lines to another one
+            current = parent or named
             open_headings.append((level, current))
-            if current == parent == "steps":
-                sections["steps"].append(line.strip())  # "### Step 2" must not hide a step
+            if parent == "steps" or (parent and named not in ("", parent)):
+                sections[parent].append(line.strip())  # finish() refuses what it hides
         elif current:
             sections[current].append(line.rstrip())
     return front, sections, bool(fence)
@@ -72,16 +74,18 @@ def _reviewers(front: list[str], blockers: list[str]) -> Counter[str]:
     keys: Counter[str] = Counter()
     inside = False
     for line in front:
-        item = re.fullmatch(r"\s*- (.+)", line)
-        if line.startswith("reviewers:"):
+        item = re.fullmatch(r"\s*-\s+(.+)", line)
+        if re.match(r"reviewers\s*:", line):
             inside = True
-            if line[len("reviewers:") :].split("#", 1)[0].strip() not in ("", "[]"):
+            if line.partition(":")[2].split("#", 1)[0].strip() not in ("", "[]"):
                 blockers.append("reviewers must be a block list, one '- ' line each")
         elif inside and item:
             name = item[1].split(" #", 1)[0].strip()
             keys[re.sub(r" \((\w+)\)", r"-\1", name)] += 1
         elif line[:1].strip() and not line.startswith("#"):
             inside = False
+        elif inside and line.strip() and not line.lstrip().startswith("#"):
+            blockers.append(f"unrecognized reviewers line: {_quote(line)}")
     return keys
 
 
@@ -227,6 +231,12 @@ def finish(root: Path, slug: str, base: str, head: str) -> tuple[list[str], str]
         f"HTML comment under {name}"
         for name in ("steps", "evidence", "review triage")
         if any("<!--" in line for line in sections[name])
+    ]
+    blockers += [
+        f"section heading under {name}: {_quote(line)}"
+        for name in ("steps", "evidence", "post-merge")
+        for line in sections[name]
+        if re.match(r"#+ ", line) and line.rstrip(" #").lower().endswith(tuple(sections))
     ]
     evidence, closed = _evidence(change, sections["evidence"], blockers)
     for number in numbers:

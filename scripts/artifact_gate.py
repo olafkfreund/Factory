@@ -289,8 +289,12 @@ _FINISH_SHOWN = 20  # PR text decides the blocker count; the step summary is bou
 _FINISH_SECONDS = 60
 
 
+class _TooSlowError(Exception):
+    """Not an OSError: the code it interrupts catches those and would go on."""
+
+
 def _too_slow(*_: object) -> None:
-    raise TimeoutError
+    raise _TooSlowError
 
 
 def _finish(env: Mapping[str, str], head: Path, slug: str) -> list[str]:
@@ -303,13 +307,12 @@ def _finish(env: Mapping[str, str], head: Path, slug: str) -> list[str]:
         from factory_cli.finish import finish  # noqa: PLC0415 - a gate without it still judges
 
         # PR text decides how many Git calls this makes; the job itself must not time out.
-        previous = signal.signal(signal.SIGALRM, _too_slow)
+        signal.signal(signal.SIGALRM, _too_slow)
         signal.alarm(_FINISH_SECONDS)
         try:
             blockers, _ = finish(head, slug, env["BASE_SHA"], env["HEAD_SHA"])
         finally:
             signal.alarm(0)
-            signal.signal(signal.SIGALRM, previous)
     except Exception as exc:  # noqa: BLE001 - PR text must not turn an advisory red
         return [f"{title}: unavailable ({type(exc).__name__})"]
     if not blockers:
