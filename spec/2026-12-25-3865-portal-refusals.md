@@ -23,12 +23,14 @@ Decided by the manager on the owner's pre-approval of 2026-12-23:
    gives one. It also exits 3 when `reviewReason` is set and `newStatus` is not
    `queued` or `in_progress`: a queue drain already failed the parked restart.
 3. `card run` with `stage.ok` false exits 1. It exits 3 when the upstream may
-   have acted: the stage's HTTP status is 5xx, the reason is
+   have acted: the stage's HTTP status is 5xx, the reason
    starts with `dispatch failed: HTTP 0` (CFactory may add text), or the reason says the stage changed while it was
-   being dispatched (the upstream had accepted it). Other status-0 refusals send
-   nothing and exit 1.
+   being dispatched. CFactory sends that last reason both after the upstream
+   accepted the stage and before anything is sent (another write changed the
+   queued entry), so the upstream may or may not have it; the card tells.
+   Other status-0 refusals send nothing and exit 1.
 4. `card create` or `move` asked for `ready` that returns `blocked` exits 3,
-   not 1: the card is saved, and a repeat would create it again.
+   not 1: the card is saved, and a repeated `create` would make a second card.
 5. `approve` sends no `scan_digest`. A held task is refused with AIFactory's 409
    text, which tells the person to read the findings on the task page.
 6. `factory test` with `planner_scheduled: false` stays `ok` and names the
@@ -46,9 +48,14 @@ Decided by the manager on the owner's pre-approval of 2026-12-23:
 - AIFactory answers `autoRestarted: false` with only "Plan approved" for an
   unexpected start error. The CLI cannot give a better reason than that.
 - The reply shapes come from reading the portals' code, not from a live call.
+- A `move` to `ready` that CFactory refuses without blocking the card (a stop
+  still in flight, or another send of the same stage) comes back `ready` and
+  reads as `ok`, so O3 does not cover it. The reply does not tell it apart
+  from a card that was already dispatched, so it is left as it is.
 
 ## Verification
 
 - O1, O2, O3: `shared/factory-cli/tests/test_portal_refusals.py`, a local mock
-  serving each portal's reply shape; 15 of its cases fail on the old code.
+  serving each portal's reply shape, through both the command line and the MCP
+  tools; 28 of its 52 cases (14 of 26 on each) fail on the old code.
 - O4: review of the README section.
