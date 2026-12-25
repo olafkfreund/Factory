@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 1762bf944a4d3a85
+spec_digest: 0cb63a1b2999addd
 issue: 4062
 spec: spec/2026-12-25-4062-provider-list-states.md
 tiers:
