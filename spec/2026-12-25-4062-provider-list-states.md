@@ -15,7 +15,10 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
 filters go away. One helper, `_list_up_to`, asks for 100 rows a page and follows
 `x-next-page` until the list ends or it holds more than `limit` rows. It returns
 at most `limit` rows and logs a warning when it held more. Rows are keyed by
-`iid`, so a row that a new item shifts onto the next page is returned once. The bound is the caller's
+`iid`, so a row that a new item shifts onto the next page is returned once. A
+page that brings no new row ends the read, so a server that repeats
+`x-next-page` cannot loop it. `limit <= 0` returns no rows without a request.
+The bound is the caller's
 `limit`, as in `HttpGitHubProvider.fetch_issues`. The GitHub providers log
 nothing on a cut; the warning is what this change adds for GitLab.
 
@@ -32,7 +35,8 @@ items). The provider keeps `{type: {state: category}}` for `Completed` and
 - `close_issue`: reads the item. Already finished: `True`, nothing written.
   Otherwise it writes the type's `Completed` state (`Closed` if it is one, so
   Agile and CMMI behave as before, else the first). No `Completed` state, or the
-  read fails with an HTTP status: `False`.
+  read fails with an HTTP status: `False`. A closing comment is posted only when
+  the state is about to be written, so never in those cases.
 - `create_issue` reads the types before the POST, so a failed lookup cannot
   follow a successful create and invite a duplicate.
 - A failed lookup raises. `fetch_issues` reads the types before the query for
@@ -40,7 +44,7 @@ items). The provider keeps `{type: {state: category}}` for `Completed` and
   logged and the item dropped.
 - `apply_labels` and `remove_labels` read the raw work item for its tags and do
   not depend on the lookup.
-- A 200 body without `value` counts as no types. A lookup with no finished state
+- A 200 body without `value`, or with `value: null`, counts as no types. A lookup with no finished state
   logs a warning.
 - `reopen_issue` is unchanged: it raises, so nothing is wrong on Done states.
 
@@ -58,11 +62,14 @@ items). The provider keeps `{type: {state: category}}` for `Completed` and
 
 - Azure DevOps behaviour rests on Microsoft's REST reference, not on a live
   project. A process rule can still refuse a direct transition; `close_issue`
-  then returns `False`, as today.
+  then returns `False`, as today. The closing comment is already on the item in
+  that case, and a retry posts it again.
 - A GitLab `limit` above 100 now returns more rows, and `fetch_prs` reads details
   for each one.
 - After re-vendoring, label auto-fix may match a backlog of old issues and start
-  a run for each (up to 100 a poll). CFactory may import up to `import_max` cards
+  a run for each (up to 100 a poll). On Azure DevOps, AIFactory label intake may
+  likewise route older open `factory:*` items that finished ones used to push out
+  of its 100. CFactory may import up to `import_max` cards
   and move untouched cards to `done`. The plan's Post-merge says what to check;
   a cap in the services is outside this issue.
 - A label literally named `None` or `Any` means "no label" or "any label" to
@@ -73,5 +80,5 @@ items). The provider keeps `{type: {state: category}}` for `Completed` and
 
 ## Verification
 
-`tests/test_provider_list_states.py` with `httpx.MockTransport`: 30 cases, 23
+`tests/test_provider_list_states.py` with `httpx.MockTransport`: 39 cases, 29
 fail on 1e088147 and all pass with the change. The related hub suites pass.

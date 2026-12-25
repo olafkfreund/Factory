@@ -31,15 +31,21 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
 
 - GitLab: send `labels`, `target_branch`, `source_branch`; drop the local
   filters; 100 rows a page, follow `x-next-page`, stop past `limit`, drop
-  rows repeated across pages (by `iid`), return `limit` rows and log a warning on a cut.
+  rows repeated across pages (by `iid`), return `limit` rows and log a warning on
+  a cut. A page that brings no new row ends the read; `limit <= 0` returns no
+  rows without a request.
 - Azure DevOps: finished = category `Completed` or `Removed`, read once per
   instance from `_apis/wit/workitemtypes`, matched per work item type.
 - `close_issue`: finished item returns `True` without a write; else the type's
   `Completed` state (`Closed` preferred); none, or a failed read, returns `False`.
+  The closing comment is posted only once that state is known, just before the
+  write: not for a finished item, a failed read or a type without the state.
+  A refused write returns `False` with the comment already posted; a retry posts
+  it again.
 - `create_issue` reads the types before the POST. `reopen_issue` is unchanged.
 - A failed lookup raises, and `fetch_issues` reads it before the query for every
   state. `apply_labels` and `remove_labels` read only the tags, without it.
-- A 200 body without `value` counts as no types (the services' WIQL test
+- A 200 body without `value`, or with `value: null`, counts as no types (the services' WIQL test
   answers `{}` there and stays green); no finished state at all logs a warning.
 - Not changed: protocol, return types, other providers, vendored copies.
 
@@ -77,14 +83,18 @@ Decided by the manager on the owner's pre-approval of 2026-12-23.
    listed first is never written; `Closed` wins over an earlier `Completed` state;
    a failed lookup fails the list in all three states, creates nothing, returns
    `False` from close and does not stop a tag write; no finished state warns and
-   sends no closed query; the merge request list carries `labels`.
+   sends no closed query; the merge request list carries `labels`; an empty or
+   repeating page with a next page ends the read; `limit` 0 and -1 send nothing;
+   close with a comment writes nothing when the item is finished, the type has no
+   `Completed` state or the lookup fails, and comments before the state write
+   otherwise; `value: null` reads as no types.
 
    Also run `ruff check tests/test_provider_list_states.py` and
    `python scripts/check_artifact_approvals.py` (0 findings).
 
 ```diff
 diff --git a/shared/factory-github/providers/gitlab_provider.py b/shared/factory-github/providers/gitlab_provider.py
-index 46e5d79..6c9625a 100644
+index 46e5d79..d306714 100644
 --- a/shared/factory-github/providers/gitlab_provider.py
 +++ b/shared/factory-github/providers/gitlab_provider.py
 @@ -39,6 +39,9 @@ logger = logging.getLogger(__name__)
@@ -149,7 +159,7 @@ index 46e5d79..6c9625a 100644
                  # Fetch full MR details (including diffs) for conformance
                  try:
                      full_pr = await self.fetch_pr(mr["iid"])
-@@ -368,30 +359,50 @@ class GitLabProvider(FanoutCommentsMixin):
+@@ -368,30 +359,54 @@ class GitLabProvider(FanoutCommentsMixin):
      ) -> list[IssueData]:
          """Fetch issues with optional filters."""
          filters = filters or IssueFilters()
@@ -181,6 +191,8 @@ index 46e5d79..6c9625a 100644
 +        Reads one row past the limit where there is one, so a cut is logged.
 +        Rows are keyed by ``iid``: a new item shifts the pages and repeats a row.
 +        """
++        if limit <= 0:
++            return []
 +        rows: dict[int, dict[str, Any]] = {}
 +        page: str | None = "1"
 +        while page and len(rows) <= limit:
@@ -202,8 +214,10 @@ index 46e5d79..6c9625a 100644
 -
 -                results.append(self._parse_issue_data(issue))
 -            return results
++            seen = len(rows)
 +            rows.update((row["iid"], row) for row in resp.json())
-+            page = resp.headers.get("x-next-page")
++            # A page with nothing new ends the read: a repeating server must not loop.
++            page = resp.headers.get("x-next-page") if len(rows) > seen else None
 +        if len(rows) > limit:
 +            logger.warning(
 +                "GitLab %s list cut at limit=%d; more match the filters",
@@ -217,7 +231,7 @@ index 46e5d79..6c9625a 100644
 ```
 
 2. `shared/factory-github/providers/azure_devops_provider.py`, apply the diff
-   below → verify by `pytest tests/test_provider_list_states.py` → 30 passed,
+   below → verify by `pytest tests/test_provider_list_states.py` → 39 passed,
    and `pytest tests/test_provider_*.py tests/test_http_github_provider.py
    tests/test_jira_provider.py tests/test_bitbucket_provider.py
    tests/test_azure_devops_wiql.py tests/test_gitlab_check_permissions.py
@@ -229,7 +243,7 @@ index 46e5d79..6c9625a 100644
 
 ```diff
 diff --git a/shared/factory-github/providers/azure_devops_provider.py b/shared/factory-github/providers/azure_devops_provider.py
-index ab10f11..4506cdc 100644
+index ab10f11..399846e 100644
 --- a/shared/factory-github/providers/azure_devops_provider.py
 +++ b/shared/factory-github/providers/azure_devops_provider.py
 @@ -43,6 +43,11 @@ _COMMENT_MAX_PAGES = 10
@@ -280,7 +294,7 @@ index ab10f11..4506cdc 100644
 +            async with self._client() as client:
 +                resp = await client.get(url)
 +                resp.raise_for_status()
-+                types = resp.json().get("value", [])
++                types = resp.json().get("value") or []
 +            self._finished_cache = {
 +                t["name"]: {
 +                    s["name"]: s["category"]
@@ -353,10 +367,10 @@ index ab10f11..4506cdc 100644
  
      async def reopen_issue(self, number: IssueRef) -> bool:
          """Not supported: reopening needs a target state the caller cannot name."""
-@@ -458,8 +519,27 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
-         if comment:
-             await self.add_comment(number, comment)
- 
+@@ -455,11 +516,31 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
+     async def close_issue(self, number: IssueRef, comment: str | None = None) -> bool:
+         """Close an ADO work item."""
+         wi_id = as_issue_int(number, "Azure DevOps")
 +        try:
 +            item = await self.fetch_issue(number)
 +        except httpx.HTTPStatusError as e:
@@ -376,13 +390,17 @@ index ab10f11..4506cdc 100644
 +            return False
 +        target = "Closed" if "Closed" in completed else completed[0]
 +
++        # Only now: a closing comment must not land on an item that is not being closed.
+         if comment:
+             await self.add_comment(number, comment)
+ 
          url = f"{self._base_url}/{self._org}/{self._proj}/_apis/wit/workitems/{wi_id}?api-version=7.1"
 -        patch = [{"op": "add", "path": "/fields/System.State", "value": "Closed"}]
 +        patch = [{"op": "add", "path": "/fields/System.State", "value": target}]
          async with self._patch_client() as client:
              resp = await client.patch(url, json=patch)
              return resp.status_code == 200
-@@ -654,8 +734,8 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
+@@ -654,8 +735,8 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
          iid = as_issue_int(issue_or_pr_number, "Azure DevOps")
          # For simplicity, we implement tag updating on the work item
          try:
@@ -393,7 +411,7 @@ index ab10f11..4506cdc 100644
              all_tags = list(set(existing_tags + labels))
  
              url = f"{self._base_url}/{self._org}/{self._proj}/_apis/wit/workitems/{iid}?api-version=7.1"
-@@ -675,8 +755,8 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
+@@ -675,8 +756,8 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
          """Remove tags from work item."""
          iid = as_issue_int(issue_or_pr_number, "Azure DevOps")
          try:
@@ -404,7 +422,7 @@ index ab10f11..4506cdc 100644
              filtered_tags = [t for t in existing_tags if t not in labels]
  
              url = f"{self._base_url}/{self._org}/{self._proj}/_apis/wit/workitems/{iid}?api-version=7.1"
-@@ -739,7 +819,9 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
+@@ -739,7 +820,9 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
      # -------------------------------------------------------------------------
      # Formatting utilities
      # -------------------------------------------------------------------------
@@ -415,7 +433,7 @@ index ab10f11..4506cdc 100644
          fields = wi.get("fields", {})
          tags_str = fields.get("System.Tags") or ""
          labels = [t.strip() for t in tags_str.split(";")] if tags_str else []
-@@ -756,7 +838,10 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
+@@ -756,7 +839,10 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
              author=fields.get("System.CreatedBy", {}).get("uniqueName")
              or fields.get("System.CreatedBy", {}).get("displayName")
              or "",
@@ -437,10 +455,10 @@ index ab10f11..4506cdc 100644
 
 ```diff
 diff --git a/docs/dev/provider-capability-matrix.md b/docs/dev/provider-capability-matrix.md
-index bfe9ded..7a55b20 100644
+index bfe9ded..c6da8af 100644
 --- a/docs/dev/provider-capability-matrix.md
 +++ b/docs/dev/provider-capability-matrix.md
-@@ -95,6 +95,14 @@ ones included. No exact match, an inactive account, a pending or expired
+@@ -95,6 +95,15 @@ ones included. No exact match, an inactive account, a pending or expired
  membership, an empty name or a failed request is `none` (Factory#4056). A
  product has this behaviour once it has re-vendored `shared/factory-github`.
  
@@ -450,7 +468,8 @@ index bfe9ded..7a55b20 100644
 +project's work item types (state category `Completed` or `Removed`), so Basic,
 +Scrum and custom processes work. `close_issue` moves the item to a `Completed`
 +state of its own type, and returns `False` when the type has none. `reopen_issue`
-+is not supported on Azure DevOps.
++is not supported on Azure DevOps. A product has this behaviour once it has
++re-vendored `shared/factory-github`.
 +
  **`assign_to_user` on Azure DevOps raises `NotImplementedError`.** A permanent
  gap, not a backlog item: Azure DevOps has no autonomous coding agent to delegate
@@ -479,6 +498,12 @@ RFactory has no copy.
    label filter may now match old issues (up to 100 a poll), and Azure DevOps
    projects get older open items once finished ones are excluded. For each such
    project with auto-fix on, count the newly matching issues or pause auto-fix.
+   AIFactory also has label intake (`AIFACTORY_INTAKE_POLLER`, repos from
+   `AIFACTORY_INTAKE_REPOS`). It reads the 100 newest open items with no label
+   filter, then routes the `factory:*` ones. Finished Azure DevOps items no longer
+   fill that window, so older items can be routed. For each Azure DevOps intake
+   repo, count the open items with a factory tier label and no `factory:queued`,
+   or turn the poller off.
 5. Before deploying CFactory, tell its users: a GitLab import can now create up
    to `import_max` cards (default 1000; 100 before), closed issues in `done` on
    an incremental pass. Cards the factory never touched, for finished Azure
@@ -486,11 +511,12 @@ RFactory has no copy.
 
 ## Tests
 
-Trial on a copy of 1e088147: new file on old code 23 failed, 7 passed; with the
-change, the step 2 command gives 307 passed. With the two providers copied into
-`origin/dev` of each service, its tests naming these providers passed: AIFactory
-44, PFactory 20, TFactory 19, CFactory 305. That service run was made before the
-`iid` keying was added; Post-merge step 2 runs them again.
+Trial on a copy of the task branch (code as on 1e088147): new file on old code
+29 failed, 10 passed; with the change, 39 passed, and the step 2 command gives
+316 passed. With the two providers copied into `origin/dev` of each service, its
+tests naming these providers passed: AIFactory 44, PFactory 20, TFactory 19,
+CFactory 305. That service run was made before the `iid` keying, the paging
+guard and the comment move were added; Post-merge step 2 runs them again.
 
 ## Rollback
 
@@ -503,6 +529,16 @@ card moves.
 
 None yet.
 
+Records written after approval go in this section, as `###` subsections: the
+approval check leaves only `## Deviation...` sections out of its digest.
+
 ## Evidence
 
 ## Review triage
+
+- agy-plan r1: 5 findings
+- agy-plan r1 F1 [blocker] Azure close_issue posts the closing comment before it knows the item will be closed => fixed (shared/factory-github/providers/azure_devops_provider.py: comment moved to just before the PATCH; 4 new cases in tests/test_provider_list_states.py; plan and spec updated, and both now say that a refused PATCH leaves the comment posted and a retry posts it again)
+- agy-plan r1 F2 GitLab paging can loop for ever on an empty page or a repeating x-next-page => fixed (shared/factory-github/providers/gitlab_provider.py: a page with no new row ends the read; test_gitlab_stops_when_a_next_page_brings_nothing_new)
+- agy-plan r1 F3 writing Evidence or Review triage after approval makes the approval check report 'changed' => fixed (plan/2026-12-25-4062-provider-list-states.md, Deviations: later records go there as ### subsections, the only sections the digest skips; the two record sections stay empty)
+- agy-plan r1 F4 the guide paragraph lacks the re-vendor caveat => fixed (docs/dev/provider-capability-matrix.md)
+- agy-plan r1 F5 value: null raises TypeError; limit <= 0 still requests and a negative limit slices => fixed (both providers; limit 0 and null tests failed before the fix. A negative limit already sent no request but logged a false cut warning; it now returns early)
