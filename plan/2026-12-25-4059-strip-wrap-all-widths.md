@@ -133,13 +133,15 @@ labels also at 390 px). It is the same before and after. So the issue's
        capped = {"height", "max-height", "flex-flow", "overflow-x"}
        assert not capped & strip.keys()
        # No breakpoint may change where the strip wraps or how tall it may be.
-       banned = capped | {"flex-wrap", "min-height", "padding", "overflow"}
+       banned = capped | {"flex-wrap", "min-height", "padding", "padding-block", "overflow"}
+       sized = {"flex", "flex-basis", "flex-grow", "flex-shrink", "min-width", "max-width"}
        for block in media:
            assert not banned & _declarations(block, ".f-strip").keys()
-           assert not {"flex", "max-width"} & _declarations(block, ".f-strip__connector").keys()
+           assert not sized & _declarations(block, ".f-strip__connector").keys()
        # Basis 0 keeps a strip that fits on one row, as before the wrap.
        connector = _declarations(top, ".f-strip__connector")
        assert connector.get("flex") == "1 1 0"
+       assert connector.get("min-width") == "16px"
        assert connector.get("max-width") == "64px"
        narrow = "\n".join(_media_blocks(css, "(max-width: 639px)"))
        assert _declarations(narrow, ".f-strip__connector").get("display") == "none"
@@ -148,7 +150,7 @@ labels also at 390 px). It is the same before and after. So the issue's
 2. `shared/factory-ui/README.md`, the `PipelineStrip.tsx` row (line 21): add
    "The strip wraps to more rows when its stages do not fit; do not add a
    horizontal scroll override." The repo keeps no changelog.
-   → verify by `python3 scripts/check_factory_ui_drift.py --self-test`.
+   → verify by `grep -c "do not add a horizontal scroll override" shared/factory-ui/README.md`, which prints 1.
    Deps: 1
    Traps: none
    Skills: none
@@ -196,4 +198,12 @@ their pull requests if already bumped. No data or configuration changes.
 
 ## Evidence
 
+The approval digest of this repository covers this section and the review
+triage, so the manager re-approves the plan after filling them in.
+
 ## Review triage
+
+- agy-plan r1: 3 findings
+- agy-plan r1 F1 records after approval change the digest => rejected: the manager re-approves after recording, as on earlier hub tasks; now stated under Evidence
+- agy-plan r1 F2 test misses connector min-width, longhands and padding-block => fixed (tests/test_check_factory_ui_drift.py)
+- agy-plan r1 F3 step 2 check does not read the README => fixed (plan/2026-12-25-4059-strip-wrap-all-widths.md)
