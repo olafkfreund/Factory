@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 3107aa21267faf5e
+intent_digest: b21cacebe6f697cb
 issue: 4064
 intent: intent/2026-12-25-4064-hub-fetch-retry.md
 ---
