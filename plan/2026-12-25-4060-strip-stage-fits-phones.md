@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 5a95e012de4cfd38
+spec_digest: 0f889fc06fd0f0a6
 issue: 4060
 spec: spec/2026-12-25-4060-strip-stage-fits-phones.md
 tiers:
@@ -80,10 +82,14 @@ and one very long unbroken word; whole strips and single stages; idle and busy;
        assert item.get("flex") == "0 1 auto"
        assert item.get("flex-wrap") == "wrap"
        assert item.get("row-gap") == "var(--f-space-1)"
+       assert not {"flex-flow", "flex-shrink", "gap"} & item.keys()
        # Same specificity as the base `flex: none`, so source order decides.
        assert _declarations(css, ".f-strip__item").get("flex") == "0 1 auto"
        names = _declarations(narrow, ".f-strip__label, .f-strip__service")
        assert names.get("overflow-wrap") == "anywhere"
+       # The phone rules exist once, inside the block: nothing changes from 640px up.
+       for rule in ("flex-wrap: wrap; row-gap: var(--f-space-1)", "overflow-wrap: anywhere"):
+           assert css.count(rule) == narrow.count(rule) == 1
    ```
 
    See it fail (`assert None == '0 1 auto'`). Then in
@@ -165,21 +171,21 @@ their pull requests if already bumped. No data or configuration changes.
 
 ## Evidence
 
-Trial copy before implementation, on a5622779 (not proof of the branch):
+Measured on the branch, against main a5622779:
 
 - 1 red: the new test with the old shell.css fails, `assert None == '0 1 auto'`
-- 1: with the rules, the Tests files pass in a fresh clone (107 passed, 1 skipped); `--self-test`: OK
+- 1: `pytest` on the four Tests files → 107 passed, 1 skipped; `--self-test` → OK
+- 2: `grep -c "moves its failure pill" shared/factory-ui/README.md` → 1
 - O1, O2: 250 cases: old CSS 33 overflow, new 0; 35 change geometry against the old CSS, none at 640 px or wider; no button lower
 - Failure pill length at 320 px (AIFactory stages): 34 characters fit, 37 overflow
 
 ## Review triage
 
-No result of the agy plan review listed in `reviewers:` is recorded. Two
-read-only checks by Claude (the planner's provider) returned READY with minor
-points:
-
-- Pill does not wrap: confirmed; added to the spec Risks.
-- Pill spaced equally from both stages: confirmed; `row-gap` added.
-- Temporary script paths in this plan: confirmed; removed.
-- #4059 precondition out of date: confirmed; reworded.
-- Empty triage section: confirmed; this text.
+- agy-plan r1: 2 findings
+- agy-plan r1 F1 editing Evidence after approval breaks the digest => rejected: known in this repository; the plan is approved again after the records are filled in, as for #4059
+- agy-plan r1 F2 the test does not guard flex-flow or gap shorthands => fixed (tests/test_check_factory_ui_drift.py)
+- agy-diff r1: 4 findings
+- agy-diff r1 F1 [blocker] code was committed while the documents were still drafts => fixed (plan/2026-12-25-4060-strip-stage-fits-phones.md)
+- agy-diff r1 F2 no evidence for step 2, and the digest claim => fixed (plan/2026-12-25-4060-strip-stage-fits-phones.md)
+- agy-diff r1 F3 a flex-shrink, a later rule or a copy at top level would pass => fixed (tests/test_check_factory_ui_drift.py)
+- agy-diff r1 F4 the plan's test text is behind the test => fixed (plan/2026-12-25-4060-strip-stage-fits-phones.md)
