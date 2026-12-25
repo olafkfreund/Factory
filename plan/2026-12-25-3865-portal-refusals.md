@@ -1,6 +1,5 @@
 ---
-status: approved
-approved_digest: 694a85b3d838bade
+status: draft
 spec_digest: f1731546c9d75776
 issue: 3865
 spec: spec/2026-12-25-3865-portal-refusals.md
