@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: c89c9130da3c0d1b
+intent_digest: 6efbe8a351d2d2d9
 issue: 4070
 intent: intent/2026-12-25-4070-gitlab-mr-comment-update.md
 ---
