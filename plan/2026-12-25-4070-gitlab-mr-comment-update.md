@@ -123,7 +123,7 @@ index 2fe113f..d46e52e 100644
  
  # The canonical tree lives under a hyphenated directory, so it cannot be a
  # package path: it is imported via sys.path, exactly as the credential-repr
-@@ -587,3 +589,40 @@ def test_http_github_provider_leaves_pr_comments_to_the_gh_provider() -> None:
+@@ -587,3 +589,39 @@ def test_http_github_provider_leaves_pr_comments_to_the_gh_provider() -> None:
      provider = HttpGitHubProvider(_repo="owner/repo", _token="t")  # noqa: S106
      with pytest.raises(NotImplementedError, match="fetch_pr_comments"):
          asyncio.run(provider.fetch_pr_comments(1))
@@ -157,11 +157,11 @@ index 2fe113f..d46e52e 100644
 +            asyncio.run(update)
 +        assert not seen
 +        return
-+    if status != 200:
++    if status == 200:
++        asyncio.run(update)
++    else:
 +        with pytest.raises(httpx.HTTPStatusError):
 +            asyncio.run(update)
-+        return
-+    asyncio.run(update)
 +    path = b"/api/v4/projects/group%2Frepo/merge_requests/42/notes/7"
 +    assert seen == [("PUT", path, {"body": "new"})]
 ```
@@ -201,3 +201,6 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- agy-plan r1: 1 finding
+- agy-plan r1 F1 the refused case does not check that only the merge request was called => fixed (tests/test_provider_comments.py)
