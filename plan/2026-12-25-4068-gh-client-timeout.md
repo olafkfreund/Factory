@@ -348,3 +348,5 @@ None yet.
 - agy-plan r1 F1 the test sets sys.path although conftest.py does it => rejected: the neighbouring provider tests do the same, and the file also runs alone
 - agy-plan r1 F2 no test names the real limit of 5 s or the retry backoff => rejected: the limit is one visible constant and the backoff is not touched
 - agy-plan r1 F3 a service test that fakes a process with a real-looking pid would signal that group => rejected: searched the tests of the hub and all four services, no test fakes the process of this client
+- agy-diff r1: 1 finding
+- agy-diff r1 F1 the number of an ended gh could belong to another process when the timeout comes => rejected: numbers are handed out in turn from about four million, so reuse within one timeout does not happen in practice
