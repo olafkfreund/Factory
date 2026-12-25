@@ -74,7 +74,8 @@ FILES="ruff.toml mypy.ini .editorconfig coding-standards.md"
 # documented procedure never refreshed.
 FILES="$FILES tsconfig.base.json"
 for f in $FILES; do
-  curl -fsSL "https://raw.githubusercontent.com/olafkfreund/Factory/$HUB/standards/$f" -o "standards/$f"
+  curl -fsSL --retry 5 --retry-delay 5 \
+    "https://raw.githubusercontent.com/olafkfreund/Factory/$HUB/standards/$f" -o "standards/$f"
 done
 printf '%s\n' "$HUB" > standards/.hub-sha
 ```
@@ -89,6 +90,23 @@ Per standard rule 4.7, the drift gate must fail when it cannot reach the hub.
 A skipped diff is not a passed diff, and a job named "blocking" that green-lights
 on an unreachable baseline blocks nothing. Do not wrap the hub checkout in
 `continue-on-error: true`, and do not `continue` past a failed download.
+
+Failing closed is not failing on the first hiccup (Factory#4064). Every fetch of
+a hub file in a gate retries, a bounded number of times with a pause:
+
+```sh
+curl -fsSL --retry 5 --retry-delay 5 "${base}/${f}" -o "/tmp/hub-${f}"
+```
+
+`--retry` covers HTTP 408, 429, 500, 502, 503, 504 (522 and 524 on newer curl)
+and timeouts (a failed DNS lookup included), and waits longer when the server
+sends `Retry-After`. A 404 still fails at once, and a fetched file that differs
+from the vendored copy still fails the diff. Do not add `--retry-all-errors`: it
+retries the 404 too. Write to a file with `-o`, never into a pipe, where a retry
+would append to the partial output of the first attempt.
+A `curl: (22)` line in a step that passes is a retried attempt, not a failure.
+A script that fetches with `urllib` follows the same rule: retry 429 and 5xx a few
+times with a pause, and fail at once on a 404.
 
 **Target:** publish these as part of a versioned `factory-core` / `factory-standards`
 package consumed via pinned semver, so the baseline is a dependency, not a copy.
