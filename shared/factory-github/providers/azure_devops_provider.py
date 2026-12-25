@@ -384,7 +384,8 @@ class AzureDevOpsProvider(FanoutCommentsMixin):
         async with self._client() as client:
             resp = await client.get(url)
             resp.raise_for_status()
-            return resp.json()
+            item: dict[str, Any] = resp.json()
+            return item
 
     async def _finished_states(self) -> dict[str, dict[str, str]]:
         """Finished states per work item type, as ``{type: {state: category}}``.

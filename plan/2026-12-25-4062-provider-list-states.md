@@ -529,10 +529,20 @@ card moves.
 
 ## Deviations
 
-None yet.
+None.
 
 Records written after approval go in this section, as `###` subsections: the
 approval check leaves only `## Deviation...` sections out of its digest.
+
+### Evidence
+
+- 1 red: `pytest tests/test_provider_list_states.py` with main's providers → 29 failed, 10 passed (steps 1 and 2)
+- 1: `pytest tests/test_provider_list_states.py` → 39 passed
+- 2: `pytest tests/test_*provider*.py` → 218 passed
+- 2: `ratchet_lint.py --base origin/main` for ruff and mypy → passed
+- 3: docs/dev/provider-capability-matrix.md
+- O1 to O4: `pytest tests/test_provider_list_states.py` → 39 passed
+- O5: docs/dev/provider-capability-matrix.md
 
 ## Evidence
 

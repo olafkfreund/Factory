@@ -190,7 +190,10 @@ def _azure(
 
 
 def _wiql(seen: list[httpx.Request]) -> str:
-    return next(json.loads(r.content)["query"] for r in seen if r.url.path.endswith("wiql"))
+    query: str = next(
+        json.loads(r.content)["query"] for r in seen if r.url.path.endswith("wiql")
+    )
+    return query
 
 
 def _patched(seen: list[httpx.Request]) -> list[str]:
