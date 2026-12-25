@@ -1,5 +1,6 @@
 ---
-status: draft
+status: approved
+approved_digest: 2503e3d92a58fb5b
 spec_digest: c89c9130da3c0d1b
 issue: 4070
 spec: spec/2026-12-25-4070-gitlab-mr-comment-update.md
