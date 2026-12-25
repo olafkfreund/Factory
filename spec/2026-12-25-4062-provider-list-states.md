@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 0cb63a1b2999addd
+intent_digest: 39388192497399f2
 issue: 4062
 intent: intent/2026-12-25-4062-provider-list-states.md
 ---
