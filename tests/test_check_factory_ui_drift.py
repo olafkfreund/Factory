@@ -248,16 +248,33 @@ def _declarations(css: str, selector: str) -> dict[str, str]:
     return found
 
 
-def test_pipeline_strip_wraps_below_640px() -> None:
-    """At 390px an unwrapped strip made the page 758px wide (Factory#3876)."""
+def test_pipeline_strip_wraps_at_every_width() -> None:
+    """An unwrapped strip scrolled the page sideways (Factory#3876, Factory#4059)."""
     raw = (_REPO_ROOT / "shared/factory-ui/shell.css").read_text(encoding="utf-8")
     css = re.sub(r"/\*.*?\*/", "", raw, flags=re.DOTALL)
-    narrow = "\n".join(_media_blocks(css, "(max-width: 639px)"))
-    strip = _declarations(narrow, ".f-strip")
+    queries = set(re.findall(r"@media ([^{]+?)\s*\{", css))
+    media = [block for query in queries for block in _media_blocks(css, query)]
+    top = css
+    for block in media:
+        top = top.replace(block, "")
+    strip = _declarations(top, ".f-strip")
     assert strip.get("flex-wrap") == "wrap"
-    assert strip.get("height") == "auto"
-    assert strip.get("padding-block") == "var(--f-space-2)"
-    # A shorthand in the same rules could undo the longhands this test reads.
-    assert not {"flex-flow", "padding"} & strip.keys()
+    assert strip.get("min-height") == "64px"
+    assert strip.get("padding") == "var(--f-space-2) var(--f-space-4)"
+    assert strip.get("overflow") == "visible"
+    # A capped height, a shorthand or a scroll would undo the wrap this test reads.
+    capped = {"height", "max-height", "flex-flow", "overflow-x"}
+    assert not capped & strip.keys()
+    # No breakpoint may change where the strip wraps or how tall it may be.
+    banned = capped | {"flex-wrap", "min-height", "padding", "padding-block", "overflow"}
+    sized = {"flex", "flex-basis", "flex-grow", "flex-shrink", "min-width", "max-width"}
+    for block in media:
+        assert not banned & _declarations(block, ".f-strip").keys()
+        assert not sized & _declarations(block, ".f-strip__connector").keys()
+    # Basis 0 keeps a strip that fits on one row, as before the wrap.
+    connector = _declarations(top, ".f-strip__connector")
+    assert connector.get("flex") == "1 1 0"
+    assert connector.get("min-width") == "16px"
+    assert connector.get("max-width") == "64px"
+    narrow = "\n".join(_media_blocks(css, "(max-width: 639px)"))
     assert _declarations(narrow, ".f-strip__connector").get("display") == "none"
-    assert _declarations(css.split("@media", 1)[0], ".f-strip").get("height") == "64px"
