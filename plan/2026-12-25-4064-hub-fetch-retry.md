@@ -1,6 +1,5 @@
 ---
-status: approved
-approved_digest: 170bf0cd7bdf71d8
+status: draft
 spec_digest: 3107aa21267faf5e
 issue: 4064
 spec: spec/2026-12-25-4064-hub-fetch-retry.md
