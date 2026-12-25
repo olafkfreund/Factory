@@ -155,6 +155,41 @@ factory status tf:<project-id>/<spec-id>
 factory status <correlation-key>
 ```
 
+### `factory approve`, `reject`, `retry`, `archive` and `card`
+
+```bash
+factory approve pf:<session-id> | af:<task-id>
+factory reject pf:<session-id> | af:<task-id> --feedback TEXT
+factory retry af:<task-id> | tf:<project-id>/<spec-id>
+factory archive af:<project-id>:<spec-id> | tf:<project-id>/<spec-id>
+factory card create <title> [--card-key K] [--tier low|medium|hard] [--status S]
+factory card move <card-key> <status>
+factory card list [--status S] [--tier T]
+factory card run <card-key>
+```
+
+Exit codes are 0 done, 1 refused, 2 local precondition and 3 not done or not
+known; read `factory status` or the card before repeating a command that exits 3.
+The MCP tools report the same `outcome`. A portal that accepts a request can
+still start nothing, and that is not reported as `ok`:
+
+- `approve af:` exits 3 when the plan is approved but no build was started, or
+  the task was delegated but Copilot was not assigned. A queued build is `ok`.
+  The approval is recorded: do not approve again, start it from the task page.
+- `retry` exits 3 when the task was recovered but not restarted. A queued task
+  keeps its place and is `ok`.
+- `card run` exits 1 when the stage was refused, and 3 when the portal did not
+  answer or failed, or the card changed during the dispatch (the stage may or
+  may not have been accepted). After a failed dispatch CFactory leaves the card
+  blocked.
+- `card create` and `card move` to `ready` exit 3 when the card is saved but
+  comes back `blocked`. A `ready` card with no tier is saved but not dispatched,
+  and exits 0. So does a `move` that CFactory refuses without blocking the card
+  (a stop still running, or another send of the same stage): read the card.
+
+A task held by AIFactory's content scan is refused by `approve`: read the
+findings and approve on the task page.
+
 ## Finish check
 
 `factory finish <slug> [--base origin/main]`, and the read-only MCP tool

@@ -128,6 +128,54 @@ def run_project(  # noqa: PLR0913 - mirrors the project create request
     return _request(portal, "POST", "/api/mcp-stdio/projects", body, rt, secrets, "project add")
 
 
+def _not_started(action: str, prefix: str, result: Any) -> str | None:
+    """Why an accepted approve or retry started nothing, or None."""
+    if not isinstance(result, dict):
+        return None
+    if action == "approve" and prefix == "af":
+        # A queued build starts later; a delegated task goes to Copilot instead.
+        why: str | None = None
+        if result.get("delegated"):
+            if result.get("copilotAssigned") is False:
+                why = "Copilot was not assigned"
+        elif result.get("autoRestarted") is False and result.get("status") != "queued":
+            why = f"no build was started: {result.get('message')}"
+        advice = "Do not approve again; start it from the task page"
+        return why and f"plan approved, but {why}. {advice}"
+    data = result.get("data")
+    if action != "retry" or not isinstance(data, dict):
+        return None
+    # AIFactory: a queue drain may already have failed a parked restart (#2476).
+    drained = data.get("reviewReason") and data.get("newStatus") != "in_progress"
+    failed = data.get("autoRestarted") is False or drained
+    if data.get("newStatus") == "queued" or not failed:
+        return None
+    reason = data.get("autoRestartError") or data.get("reviewReason")
+    return f"task was not restarted: {reason}" if reason else "task was not restarted"
+
+
+def _card_failure(action: str, status: str | None, data: Any) -> tuple[str, int] | None:
+    """A card tool reply that is not an error, yet dispatched nothing."""
+    if not isinstance(data, dict):
+        return None
+    stage = data.get("stage")
+    if action == "run" and isinstance(stage, dict) and stage.get("ok") is False:
+        http_status = stage.get("status_code")
+        reason = str(stage.get("reason"))
+        if reason == "superseded: the stage changed while it was being dispatched":
+            # CFactory says this both before and after the upstream call; only the card tells.
+            return f"dispatch not confirmed, read the card: {reason}", EXIT_UNKNOWN
+        unsure = reason.startswith("dispatch failed: HTTP 0") or (
+            isinstance(http_status, int) and http_status >= HTTPStatus.INTERNAL_SERVER_ERROR
+        )
+        return f"not dispatched: {reason}", EXIT_UNKNOWN if unsure else EXIT_REJECTED
+    if action in ("create", "move") and status == "ready" and data.get("status") == "blocked":
+        # The card is written, so this is not "rejected": do not create it again.
+        key = data.get("card_key")
+        return f"card {key} was saved but not dispatched; it is blocked", EXIT_UNKNOWN
+    return None
+
+
 def run_action(  # noqa: PLR0912 - action routing validates each supported ID shape
     action: str,
     target: str,
@@ -193,18 +241,14 @@ def run_action(  # noqa: PLR0912 - action routing validates each supported ID sh
     except ValueError:
         return _outcome(action, "invalid task id", secrets, exit_code=EXIT_PRECONDITION)
     result = _request(portal, "POST", path, body, rt, secrets, action)
-    if action == "retry" and prefix == "af" and result.exit_code == EXIT_OK:
-        data = result.payload["result"]
-        if (
-            isinstance(data, dict)
-            and isinstance(data.get("data"), dict)
-            and data["data"].get("autoRestarted") is False
-        ):
-            return _outcome(action, "task was not restarted", secrets, exit_code=EXIT_UNKNOWN)
+    if result.exit_code == EXIT_OK:
+        problem = _not_started(action, prefix, result.payload["result"])
+        if problem:
+            return _outcome(action, problem, secrets, exit_code=EXIT_UNKNOWN)
     return result
 
 
-def run_card(  # noqa: PLR0911, PLR0913 - one handler for four card operations
+def run_card(  # noqa: PLR0911, PLR0912, PLR0913 - one handler for four card operations
     action: str,
     *,
     card_key: str | None = None,
@@ -306,4 +350,7 @@ def run_card(  # noqa: PLR0911, PLR0913 - one handler for four card operations
         )
     if tool_result.get("isError") or (isinstance(data, dict) and data.get("error")):
         return _outcome(f"card {action}", data, secrets, exit_code=EXIT_REJECTED)
+    failure = _card_failure(action, status, data)
+    if failure:
+        return _outcome(f"card {action}", failure[0], secrets, exit_code=failure[1])
     return _outcome(f"card {action}", data, secrets)
