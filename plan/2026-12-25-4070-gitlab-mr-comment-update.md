@@ -202,6 +202,16 @@ None yet.
 
 ## Evidence
 
+- 1 red: `pytest tests/test_provider_comments.py -k update_pr_comment` with main's code → 5 failed
+- 1: `pytest` over the provider tests → 283 passed
+- 1: `ruff format --check scripts tests` → clean
+- 1: `npx jscpd@4` → 30 clones, limit 31
+- 2: ef5fe84c
+- O1: `pytest tests/test_provider_comments.py` → 34 passed
+- O2: `pytest tests/test_provider_comments.py` → 34 passed
+- O3: `pytest tests/test_provider_comments.py` → 34 passed
+- O4: `pytest tests/test_provider_comments.py` → 34 passed
+
 ## Review triage
 
 - agy-plan r1: 1 finding
