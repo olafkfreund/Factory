@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 4f4882ac5c001c1f
+spec_digest: 34dc9eecb15acd85
 issue: 4059
 spec: spec/2026-12-25-4059-strip-wrap-all-widths.md
 tiers:
