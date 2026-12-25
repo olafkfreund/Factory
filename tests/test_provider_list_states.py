@@ -190,9 +190,7 @@ def _azure(
 
 
 def _wiql(seen: list[httpx.Request]) -> str:
-    query: str = next(
-        json.loads(r.content)["query"] for r in seen if r.url.path.endswith("wiql")
-    )
+    query: str = next(json.loads(r.content)["query"] for r in seen if r.url.path.endswith("wiql"))
     return query
 
 
