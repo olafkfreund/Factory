@@ -1,6 +1,5 @@
 ---
-status: approved
-approved_digest: 4f4882ac5c001c1f
+status: draft
 spec_digest: 34dc9eecb15acd85
 issue: 4059
 spec: spec/2026-12-25-4059-strip-wrap-all-widths.md
@@ -216,3 +215,5 @@ triage, so the manager re-approves the plan after filling them in.
 - agy-plan r1 F1 records after approval change the digest => rejected: the manager re-approves after recording, as on earlier hub tasks; now stated under Evidence
 - agy-plan r1 F2 test misses connector min-width, longhands and padding-block => fixed (tests/test_check_factory_ui_drift.py)
 - agy-plan r1 F3 step 2 check does not read the README => fixed (plan/2026-12-25-4059-strip-wrap-all-widths.md)
+- agy-diff r1: 1 finding
+- agy-diff r1 F1 the test would miss a later longhand in the same base rule or a compound selector => rejected: the stylesheet has only flat selectors, and removing or lowering the rule fails the test
