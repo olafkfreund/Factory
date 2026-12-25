@@ -1,6 +1,5 @@
 ---
-status: approved
-approved_digest: 5a95e012de4cfd38
+status: draft
 spec_digest: 0f889fc06fd0f0a6
 issue: 4060
 spec: spec/2026-12-25-4060-strip-stage-fits-phones.md
