@@ -30,6 +30,14 @@ Service-specific files that live alongside the layer in some repos (for example
 AIFactory's `bot_detection.py`, `cleanup.py`, `confidence.py`, `audit.py`) are
 **not** part of this canonical contract and are intentionally out of scope.
 
+## Timeouts
+
+`GHClient` starts `gh` in its own session. When a call times out, or is
+cancelled, it kills that whole process group. After a timeout it waits at most
+5 s for the kill to finish, so a child that left the group (`setsid`) cannot
+hold the call. Such a child is not killed. A signal sent to the caller's
+process group does not reach `gh`. Off POSIX only `gh` itself is killed.
+
 ## Provenance and the reconciliation that was done
 
 The canonical copy is the **superset** reconciled from the three live copies.
