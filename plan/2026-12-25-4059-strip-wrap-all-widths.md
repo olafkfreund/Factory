@@ -203,6 +203,13 @@ their pull requests if already bumped. No data or configuration changes.
 The approval digest of this repository covers this section and the review
 triage, so the manager re-approves the plan after filling them in.
 
+- 1 red: `pytest tests/test_check_factory_ui_drift.py` with the old shell.css → failed, `assert None == 'wrap'`
+- 1: `pytest tests/test_check_factory_ui_drift.py` → passed; removing the connector min-width, or adding a media override of padding-block or flex-basis, each makes it fail
+- 1: 47dfd352
+- 2: `grep -c "do not add a horizontal scroll override" shared/factory-ui/README.md` → 1
+- O1: `measure.py` in headless Chromium, 640 to 1440 px, light and dark, idle and busy → the old CSS makes the page wider than the window in 35 label, state and width cases, the new CSS in 0 (hand-copied markup and fallback fonts, no portal page)
+- All: `pytest tests` → one failure, `tests/e2e/unit/test_acceptance.py::test_sandboxed_pytest_reports_real_starter_and_reference`, which also fails on `main` on this machine
+
 ## Review triage
 
 - agy-plan r1: 3 findings
