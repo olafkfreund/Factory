@@ -95,6 +95,15 @@ ones included. No exact match, an inactive account, a pending or expired
 membership, an empty name or a failed request is `none` (Factory#4056). A
 product has this behaviour once it has re-vendored `shared/factory-github`.
 
+**Issue and merge request lists.** GitLab applies the label and branch filters
+itself and the list is paged up to the caller's `limit`; a warning is logged
+when more rows match. Azure DevOps reads which states are finished from the
+project's work item types (state category `Completed` or `Removed`), so Basic,
+Scrum and custom processes work. `close_issue` moves the item to a `Completed`
+state of its own type, and returns `False` when the type has none. `reopen_issue`
+is not supported on Azure DevOps. A product has this behaviour once it has
+re-vendored `shared/factory-github`.
+
 **`assign_to_user` on Azure DevOps raises `NotImplementedError`.** A permanent
 gap, not a backlog item: Azure DevOps has no autonomous coding agent to delegate
 to, so there is nothing for the method to call.
