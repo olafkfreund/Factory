@@ -269,6 +269,11 @@ None yet.
 
 ## Evidence
 
+- 1 red: `pytest tests/test_hub_fetch_retry.py` with the old README → 6 failed, 1 passed
+- 1: `pytest tests/test_hub_fetch_retry.py tests/test_standards_vendored_contract.py` → 9 passed
+- O1: `pytest tests/test_hub_fetch_retry.py` → passed within the 9 (429, 500, 503 and the gate line)
+- O2: `pytest tests/test_hub_fetch_retry.py` → passed within the 9 (404)
+
 ## Review triage
 
 - agy-plan r1: 4 findings
