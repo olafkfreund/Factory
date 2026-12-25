@@ -104,6 +104,11 @@ state of its own type, and returns `False` when the type has none. `reopen_issue
 is not supported on Azure DevOps. A product has this behaviour once it has
 re-vendored `shared/factory-github`.
 
+**Changing a merge request comment.** Only the GitLab provider has
+`update_pr_comment`. It rewrites one note of a merge request, never of an issue
+with the same number, and raises when GitLab refuses. A product has it once it
+has re-vendored `shared/factory-github`.
+
 **`assign_to_user` on Azure DevOps raises `NotImplementedError`.** A permanent
 gap, not a backlog item: Azure DevOps has no autonomous coding agent to delegate
 to, so there is nothing for the method to call.

@@ -32,6 +32,7 @@ runs on the same bare ``pytest + httpx`` install the contracts workflow uses.
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,6 +44,7 @@ import pytest
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 pytest.importorskip("httpx", reason="provider modules import httpx at module scope")
+import httpx  # noqa: E402
 
 # The canonical tree lives under a hyphenated directory, so it cannot be a
 # package path: it is imported via sys.path, exactly as the credential-repr
@@ -587,3 +589,39 @@ def test_http_github_provider_leaves_pr_comments_to_the_gh_provider() -> None:
     provider = HttpGitHubProvider(_repo="owner/repo", _token="t")  # noqa: S106
     with pytest.raises(NotImplementedError, match="fetch_pr_comments"):
         asyncio.run(provider.fetch_pr_comments(1))
+
+
+@pytest.mark.parametrize(
+    ("pr_number", "comment_id", "status"),
+    [(42, "7", 200), (42, "7", 403), (42, "", 200), (42, "7/../../8", 200), ("42/../1", "7", 200)],
+)
+def test_gitlab_update_pr_comment_rewrites_one_merge_request_note(
+    monkeypatch: pytest.MonkeyPatch, pr_number: int | str, comment_id: str, status: int
+) -> None:
+    seen: list[tuple[str, bytes, Any]] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent = json.loads(request.content)
+        seen.append((request.method, request.url.raw_path, sent))
+        return httpx.Response(status, json={})
+
+    provider = GitLabProvider(_repo="group/repo", _token="glpat-fake")  # noqa: S106
+    monkeypatch.setattr(
+        provider,
+        "_client",
+        lambda: httpx.AsyncClient(
+            base_url="https://gitlab.com", transport=httpx.MockTransport(handle)
+        ),
+    )
+    update = provider.update_pr_comment(pr_number, comment_id, "new")
+    if (pr_number, comment_id) != (42, "7"):
+        with pytest.raises(ValueError, match="not numeric"):
+            asyncio.run(update)
+        assert not seen
+        return
+    if status == 200:
+        asyncio.run(update)
+    else:
+        with pytest.raises(httpx.HTTPStatusError):
+            asyncio.run(update)
+    path = b"/api/v4/projects/group%2Frepo/merge_requests/42/notes/7"
