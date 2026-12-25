@@ -330,7 +330,8 @@ pull request, which restores the old file and `HUB_SHA`.
 
 ## Deviations
 
-None yet.
+- The test imports `gh_client` through `tests/conftest.py`. The `sys.path` block shown in
+  step 1 was one copied block more than the duplicate budget allows.
 
 ## Evidence
 
