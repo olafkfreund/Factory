@@ -334,6 +334,14 @@ None yet.
 
 ## Evidence
 
+- 1 red: `pytest tests/test_gh_client_timeout.py` with main's client → 7 failed
+- 1: `pytest` over the client, provider and drift tests → 274 passed
+- 1: `pytest tests` → 1890 passed, 2 skipped, 1 failed (test_sandboxed_pytest_reports_real_starter_and_reference, which fails on this computer without the change too)
+- 1: `ruff format --check scripts tests` → 192 files already formatted
+- 1: 83796524
+- O1: `pytest tests/test_gh_client_timeout.py` → passed
+- O2: `pytest tests/test_gh_client_timeout.py` → passed
+
 ## Review triage
 
 - agy-plan r1: 3 findings
