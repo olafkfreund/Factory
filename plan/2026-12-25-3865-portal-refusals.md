@@ -86,6 +86,15 @@ None yet.
 
 ## Evidence
 
+- 1 red: `pytest shared/factory-cli/tests/test_portal_refusals.py` with main's actions.py → 28 failed, 24 passed
+- 1: `pytest shared/factory-cli/tests/test_portal_refusals.py` → 52 passed
+- 1: `pytest shared/factory-cli/tests` → 328 passed
+- 2: shared/factory-cli/README.md
+- O1: `pytest shared/factory-cli/tests/test_portal_refusals.py` → passed within the 52
+- O2: `pytest shared/factory-cli/tests/test_portal_refusals.py` → passed within the 52
+- O3: `pytest shared/factory-cli/tests/test_portal_refusals.py` → passed within the 52
+- O4: shared/factory-cli/README.md
+
 ## Review triage
 
 - agy-plan r1: 5 findings
