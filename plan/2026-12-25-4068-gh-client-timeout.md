@@ -1,5 +1,6 @@
 ---
-status: draft
+status: approved
+approved_digest: a02a37fa647ea844
 spec_digest: a54254032740e9e7
 issue: 4068
 spec: spec/2026-12-25-4068-gh-client-timeout.md
