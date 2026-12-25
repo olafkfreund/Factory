@@ -13,20 +13,14 @@ import contextlib
 import os
 import shutil
 import signal
-import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import gh_client
 import pytest
-
-_REPO_ROOT = Path(__file__).resolve().parents[1]
-# The canonical tree lives under a hyphenated directory, so it is imported via
-# sys.path, as the other provider guards do.
-sys.path.insert(0, str(_REPO_ROOT / "shared" / "factory-github"))
-import gh_client  # noqa: E402
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="process groups are POSIX")
 
