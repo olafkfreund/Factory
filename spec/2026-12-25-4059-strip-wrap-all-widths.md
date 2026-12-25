@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 34dc9eecb15acd85
+intent_digest: 233f3f8616e9812f
 issue: 4059
 intent: intent/2026-12-25-4059-strip-wrap-all-widths.md
 ---
