@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: a54254032740e9e7
+intent_digest: 6fca8847ba34f33f
 issue: 4068
 intent: intent/2026-12-25-4068-gh-client-timeout.md
 ---
