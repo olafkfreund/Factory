@@ -86,7 +86,7 @@ None yet.
 
 ## Evidence
 
-- 1 red: `pytest shared/factory-cli/tests/test_portal_refusals.py` with main's actions.py → 28 failed, 24 passed
+- 1 red: `pytest shared/factory-cli/tests/test_portal_refusals.py` with main's actions.py → 32 failed, 20 passed
 - 1: `pytest shared/factory-cli/tests/test_portal_refusals.py` → 52 passed
 - 1: `pytest shared/factory-cli/tests` → 328 passed
 - 2: shared/factory-cli/README.md
@@ -103,3 +103,6 @@ None yet.
 - agy-plan r1 F3 CLI/MCP parity not asserted by any test => fixed (shared/factory-cli/tests/test_portal_refusals.py: every case runs through main and through the MCP handler)
 - agy-plan r1 F4 test import style could collide with root tests/ => fixed (shared/factory-cli/tests/test_portal_refusals.py now uses 'from test_factory_cli import', as test_finish.py does; plan step 1 says why. No actual collision was seen: the old import also collected in the full CI path set)
 - agy-plan r1 F5 typo 'the reason is starts with' => fixed (spec/2026-12-25-3865-portal-refusals.md)
+- agy-diff r1: 2 findings
+- agy-diff r1 F1 the reason test passes on the old code in 4 of 6 runs because it ignores the exit code => fixed (shared/factory-cli/tests/test_portal_refusals.py: it now checks the exit code too; all 6 fail on the old code)
+- agy-diff r1 F2 the card key and the "Do not approve again" advice are not tested => fixed (shared/factory-cli/tests/test_portal_refusals.py)

@@ -100,7 +100,10 @@ def test_task_actions_report_what_started(
 def test_task_action_names_the_portal_reason(
     run: Run, action: str, body: dict[str, Any], reason: str
 ) -> None:
-    assert reason in _act(run, body, action, "af:p1:t1")[1]
+    code, text = _act(run, body, action, "af:p1:t1")
+    assert code == EXIT_UNKNOWN
+    assert reason in text
+    assert ("Do not approve again" in text) == (action == "approve")
 
 
 _SUPERSEDED = "superseded: the stage changed while it was being dispatched"
@@ -156,7 +159,7 @@ def test_card_sent_to_ready_but_blocked_is_not_ok(
         if action == "create"
         else ["card", "move", "FCT-1", wanted]
     )
-    code, _ = run(
+    code, text = run(
         {"card_key": "FCT-1", "status": got},
         argv,
         lambda ctx: handle_factory_card(
@@ -164,3 +167,4 @@ def test_card_sent_to_ready_but_blocked_is_not_ok(
         ),
     )
     assert code == expected
+    assert "FCT-1" in text
