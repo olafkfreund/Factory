@@ -25,8 +25,8 @@ In the hub:
 - `tests/test_hub_fetch_retry.py`: run the documented loop against a local
   server that answers 429, 500, 503 or 404.
 
-In the services (listed in the plan): the same two flags on every hub `curl`,
-and in TFactory and PFactory a bounded retry on 429 and 5xx in
+In the services and factory-gitops (listed in the plan): the same two flags on
+every hub `curl`, and in TFactory and PFactory a bounded retry on 429 and 5xx in
 `scripts/check_schema_drift.py`, which today fails on one 503.
 
 ## Alternatives rejected
@@ -59,6 +59,7 @@ and in TFactory and PFactory a bounded retry on 429 and 5xx in
 
 - O1: `tests/test_hub_fetch_retry.py`, cases 429, 500 and 503.
 - O2: `tests/test_hub_fetch_retry.py::test_a_404_fails_at_once`.
-- O3: a `git grep` in each service's `dev` after its pull request merges, and in
+- O3: a `git grep` in each service's `dev` (factory-gitops: `main`) after its
+  pull request merges, and in
   TFactory and PFactory a schema-drift test that retries a 503 and fails on the
   first 404.

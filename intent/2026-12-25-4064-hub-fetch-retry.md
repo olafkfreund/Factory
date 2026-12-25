@@ -29,13 +29,15 @@ lives in the service repositories.
 - **O1.** The hub's documented fetch commands survive a 429 or 5xx that passes
   within a few tries.
 - **O2.** A 404 still fails at once, on the first request.
-- **O3.** Every hub-file fetch in the four service repositories' gates, by `curl`
-  or by `check_schema_drift.py`, retries the same way.
+- **O3.** Every hub-file fetch in the gates of the four service repositories and
+  of factory-gitops, by `curl` or by `check_schema_drift.py`, retries the same
+  way.
 
 ## Affected users and systems
 
-The hub's `standards/README.md`. CI workflows of AIFactory, TFactory, PFactory
-and CFactory.
+The hub's `standards/README.md`. CI workflows of AIFactory, TFactory, PFactory,
+CFactory and factory-gitops. factory-gitops is not a service, but two of its
+gates fetch hub files the same bare way.
 
 ## Constraints
 

@@ -35,7 +35,7 @@ and the README is not vendored into services.
 |---|---|---|
 | O1 The documented fetch commands survive a passing 429 or 5xx | `tests/test_hub_fetch_retry.py`, cases 429, 500, 503 and the gate line's 503 | pre-merge |
 | O2 A 404 still fails on the first request | `tests/test_hub_fetch_retry.py::test_a_404_fails_at_once` and the gate line's 404 | pre-merge |
-| O3 Every hub-file fetch in the four services (curl and `check_schema_drift.py`) retries the same way | the grep and the schema-drift tests under Post-merge, on each service's `dev` | post-merge |
+| O3 Every hub-file fetch in the four services and factory-gitops (curl and `check_schema_drift.py`) retries the same way | the grep and the schema-drift tests under Post-merge, on each service's `dev` and factory-gitops `main` | post-merge |
 
 ## Steps
 
@@ -197,8 +197,9 @@ and the README is not vendored into services.
 ## Post-merge
 
 1. One pull request in each service repository (its own artifacts, branch off
-   `dev`): insert `--retry 5 --retry-delay 5` after `curl -fsSL` on these lines
-   (read on 2026-12-25 from each `origin/dev`; re-grep before editing). Change
+   `dev`) and one in factory-gitops (branch off `main`, it has no `dev`): insert `--retry 5 --retry-delay 5` after `curl -fsSL` on these lines
+   (read on 2026-12-25 from each `origin/dev`, factory-gitops from `origin/main`;
+   re-grep before editing). Change
    nothing else.
 
    | Repository | Workflow (`.github/workflows/`) and line of the `curl` |
@@ -207,6 +208,7 @@ and the README is not vendored into services.
    | TFactory (f9754a4b) | `agent-sandbox-drift.yml` 73, 83, 90; `factory-common-drift.yml` 122; `factory-github-drift.yml` 73, 83, 90; `security-cleanup-gates.yml` 78; `security-lint.yml` 103; `test-collection.yml` 150; `workflow-duplication.yml` 72 |
    | PFactory (448d7127) | `agent-sandbox-drift.yml` 70, 80, 87; `cq-ratchet.yml` 236; `factory-github-drift.yml` 70, 80, 87; `security-cleanup-gates.yml` 78; `security-lint.yml` 102; `test-collection.yml` 125; `workflow-duplication.yml` 72 |
    | CFactory (38f6c3e) | `factory-common-drift.yml` 117; `factory-github-drift.yml` 69, 79, 86; `security-cleanup-gates.yml` 76; `security-lint.yml` 100; `test-collection.yml` 131; `workflow-duplication.yml` 72 |
+   | factory-gitops (aeb82d6e) | `model-gateway-tools.yml` 36; `workflow-duplication.yml` 105 |
 
    Already covered or not in scope:
    - `actions/checkout` of the hub retries by itself.
@@ -227,10 +229,21 @@ and the README is not vendored into services.
    each `tests/test_schema_drift.py`, with the pause patched out: one 503 then
    200 passes; a 404 fails after one request.
 
-3. Check O3 in each service. In TFactory and PFactory the two new tests pass. In
-   all four this expects no output (a `curl` split over lines has
-   its flags on the first line):
-   `git grep -nE 'curl -fsSL( "| \\$)' origin/dev -- .github/workflows ':!.github/workflows/ci.yml'`
+3. Check O3 in each repository. In TFactory and PFactory the two new tests pass.
+   In all five, run this in bash at the repository root (factory-gitops: replace
+   `origin/dev` with `origin/main`). It takes every file that
+   names the hub and lists each `curl` there that lacks the retry flags, whether a
+   flag, a quote, a variable or a URL follows it. Release downloads are left out.
+   It expects no output (a `curl` split over lines has its flags on the first
+   line):
+
+   ```sh
+   files=$(git grep -lE '(raw\.githubusercontent|codeload\.github)\.com/(olafkfreund/Factory|\$\{?HUB)' \
+     origin/dev -- .github scripts | sed 's|^origin/dev:||')
+   git grep -nE 'curl +([^a-z ]|http)' origin/dev -- $files \
+     | grep -vE -e '--retry 5 --retry-delay 5' -e '/releases/download/' -e ':[0-9]+: *#'
+   ```
+
    Then tick O3 on #4064 and close it.
 
 ## Tests
@@ -255,3 +268,9 @@ None yet.
 ## Evidence
 
 ## Review triage
+
+- agy-plan r1: 4 findings
+- agy-plan r1 F1 [blocker] verbatim test in Step 1a fails ruff, ruff format and E501 => rejected: the plan's test block matches tests/test_hub_fetch_retry.py as reported by the reviser, and ruff 0.15.17 with the repo config passes `ruff check` and `ruff format --check` on that file (re-run now). Ruff exempts `do_GET` on a BaseHTTPRequestHandler, and a trailing `# noqa` is not counted in line length.
+- agy-plan r1 F2 O3 verification grep has blind spots (flag order, quoting, ci.yml, scripts) => fixed (plan/2026-12-25-4064-hub-fetch-retry.md, Post-merge step 3: it checks every curl in every .github or scripts file that names the hub. The pattern is now `curl +([^a-z ]|http)`, so it also catches single-quoted and unquoted URLs. Before the edits it lists AIFactory 11, TFactory 11, PFactory 11, CFactory 8 and factory-gitops 2 lines, the same counts as the plan's table.)
+- agy-plan r1 F3 README curl line is 80, not 77 => rejected: `git show HEAD:standards/README.md | grep -n curl` gives line 77 (reviser's check, not repeated).
+- agy-plan r1 F4 curl --retry does not retry an immediate DNS failure (exit 6) => rejected: reviser's local trial with curl 8.20.0, `curl -fsS --retry 2 --retry-delay 1 http://nxdomain-trial.invalid/x`, printed `curl: (6)` three times over 2.0 s, and curl 8.5.0 src/tool_operate.c retries CURLE_COULDNT_RESOLVE_HOST in the same branch as a timeout.
