@@ -278,3 +278,22 @@ def test_pipeline_strip_wraps_at_every_width() -> None:
     assert connector.get("max-width") == "64px"
     narrow = "\n".join(_media_blocks(css, "(max-width: 639px)"))
     assert _declarations(narrow, ".f-strip__connector").get("display") == "none"
+
+
+def test_pipeline_strip_stage_fits_a_phone() -> None:
+    """One stage with its failure pill was wider than a 320px screen (Factory#4060)."""
+    raw = (_REPO_ROOT / "shared/factory-ui/shell.css").read_text(encoding="utf-8")
+    css = re.sub(r"/\*.*?\*/", "", raw, flags=re.DOTALL)
+    narrow = "\n".join(_media_blocks(css, "(max-width: 639px)"))
+    item = _declarations(narrow, ".f-strip__item")
+    assert item.get("flex") == "0 1 auto"
+    assert item.get("flex-wrap") == "wrap"
+    assert item.get("row-gap") == "var(--f-space-1)"
+    assert not {"flex-flow", "flex-shrink", "gap"} & item.keys()
+    # Same specificity as the base `flex: none`, so source order decides.
+    assert _declarations(css, ".f-strip__item").get("flex") == "0 1 auto"
+    names = _declarations(narrow, ".f-strip__label, .f-strip__service")
+    assert names.get("overflow-wrap") == "anywhere"
+    # The phone rules exist once, inside the block: nothing changes from 640px up.
+    for rule in ("flex-wrap: wrap; row-gap: var(--f-space-1)", "overflow-wrap: anywhere"):
+        assert css.count(rule) == narrow.count(rule) == 1
