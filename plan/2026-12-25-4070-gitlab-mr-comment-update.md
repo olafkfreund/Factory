@@ -125,7 +125,7 @@ index 2fe113f..d46e52e 100644
  
  # The canonical tree lives under a hyphenated directory, so it cannot be a
  # package path: it is imported via sys.path, exactly as the credential-repr
-@@ -587,3 +589,39 @@ def test_http_github_provider_leaves_pr_comments_to_the_gh_provider() -> None:
+@@ -587,3 +589,40 @@ def test_http_github_provider_leaves_pr_comments_to_the_gh_provider() -> None:
      provider = HttpGitHubProvider(_repo="owner/repo", _token="t")  # noqa: S106
      with pytest.raises(NotImplementedError, match="fetch_pr_comments"):
          asyncio.run(provider.fetch_pr_comments(1))
@@ -210,9 +210,12 @@ None yet.
 - O1: `pytest tests/test_provider_comments.py` → 34 passed
 - O2: `pytest tests/test_provider_comments.py` → 34 passed
 - O3: `pytest tests/test_provider_comments.py` → 34 passed
-- O4: `pytest tests/test_provider_comments.py` → 34 passed
+- O4: docs/dev/provider-capability-matrix.md
 
 ## Review triage
 
 - agy-plan r1: 1 finding
 - agy-plan r1 F1 the refused case does not check that only the merge request was called => fixed (tests/test_provider_comments.py)
+- agy-diff r1: 2 findings
+- agy-diff r1 F1 [blocker] the last assertion of the new test is missing => fixed (tests/test_provider_comments.py)
+- agy-diff r1 F2 the evidence of O4 names a test and not the guide => fixed (docs/dev/provider-capability-matrix.md)

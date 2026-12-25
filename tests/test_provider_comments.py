@@ -625,3 +625,4 @@ def test_gitlab_update_pr_comment_rewrites_one_merge_request_note(
         with pytest.raises(httpx.HTTPStatusError):
             asyncio.run(update)
     path = b"/api/v4/projects/group%2Frepo/merge_requests/42/notes/7"
+    assert seen == [("PUT", path, {"body": "new"})]
