@@ -1504,4 +1504,7 @@ button.f-card__title:hover,
 }
 .f-topbar__status:not([open]) > .f-topbar__status-content { display: none; }
 .f-strip__connector { display: none; }
+/* A stage wider than a phone wraps: the failure pill drops below, then long names break. */
+.f-strip__item { flex: 0 1 auto; flex-wrap: wrap; row-gap: var(--f-space-1); }
+.f-strip__label, .f-strip__service { overflow-wrap: anywhere; }
 }
