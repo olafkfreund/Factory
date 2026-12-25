@@ -529,7 +529,8 @@ card moves.
 
 ## Deviations
 
-None.
+`_fetch_work_item` keeps the reply in a typed variable before it returns it, for the
+type gate.
 
 Records written after approval go in this section, as `###` subsections: the
 approval check leaves only `## Deviation...` sections out of its digest.
@@ -540,9 +541,18 @@ approval check leaves only `## Deviation...` sections out of its digest.
 - 1: `pytest tests/test_provider_list_states.py` → 39 passed
 - 2: `pytest tests/test_*provider*.py` → 218 passed
 - 2: `ratchet_lint.py --base origin/main` for ruff and mypy → passed
+- 2: the five other test files named in step 2, with every provider test → 323 passed
+- 1: `python3 -I scripts/check_artifact_approvals.py --slug 2026-12-25-4062-provider-list-states` → 0 findings
 - 3: docs/dev/provider-capability-matrix.md
 - O1 to O4: `pytest tests/test_provider_list_states.py` → 39 passed
 - O5: docs/dev/provider-capability-matrix.md
+
+### Review of the diff
+
+- agy-diff r1: 3 findings
+- agy-diff r1 F1 five test files and the approval check have no evidence line => fixed (they were run: 323 passed, 0 findings)
+- agy-diff r1 F2 `_parse_work_item` takes a second argument, and mock hosts in the services see new requests => rejected: no other file in the four services calls it (searched); each service runs its own tests when it copies the new version, as the plan's Post-merge says
+- agy-diff r1 F3 the typed variable is not under Deviations => fixed (above)
 
 ## Evidence
 
