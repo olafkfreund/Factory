@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 0f889fc06fd0f0a6
+intent_digest: 3fde08069a15954c
 issue: 4060
 intent: intent/2026-12-25-4060-strip-stage-fits-phones.md
 ---
