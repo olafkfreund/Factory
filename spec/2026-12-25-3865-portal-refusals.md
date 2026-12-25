@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: f1731546c9d75776
+intent_digest: 8904009d87bbab8c
 issue: 3865
 intent: intent/2026-12-25-3865-portal-refusals.md
 ---
