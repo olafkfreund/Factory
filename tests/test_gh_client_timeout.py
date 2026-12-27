@@ -189,7 +189,7 @@ _WRITES = [
     ["api", "repos/o/r/x", "--field=k=v"],
     ["api", "repos/o/r/x", "--raw-field=k=v"],
     ["api", "repos/o/r/x", "--input=body.json"],
-    ["api", "--input", "body/payload.json", "repos/o/r/x"],  # a path, not the endpoint
+    ["api", "--input", "/data/payload.json", "repos/o/r/x"],  # a path, not the endpoint
     # Two operations in one document: operationName picks the mutation.
     ["api", "graphql", "-f", "query=query A { a } mutation B { b }", "-f", "operationName=B"],
     ["api", "graphql", "--input", "body.json", "-f", "query={ viewer { login } }"],
