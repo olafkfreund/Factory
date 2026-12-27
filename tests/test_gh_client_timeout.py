@@ -137,3 +137,140 @@ def test_kill_group_never_signals_a_mock_pid(monkeypatch: pytest.MonkeyPatch) ->
 
     assert not signalled
     proc.kill.assert_called_once_with()
+
+
+_READS = [
+    ["pr", "list"],
+    ["pr", "view", "1"],
+    ["pr", "diff", "1"],
+    ["pr", "checks", "1"],
+    ["issue", "list"],
+    ["issue", "view", "1"],
+    ["label", "list"],
+    ["repo", "view"],
+    ["api", "repos/o/r/pulls/1"],
+    ["api", "--method", "GET", "repos/o/r/pulls/1"],
+    ["api", "repos/o/r/pulls/1/comments", "--jq", "."],
+    ["api", "graphql", "-f", "query=\n    query($n: Int!) { viewer { login } }", "-F", "n=1"],
+    ["api", "graphql", "-f", "query={ viewer { login } }"],
+    ["api", "--method", "GET", "repos/o/r/pulls", "-f", "state=open"],
+    ["api", "-X=GET", "repos/o/r/pulls"],
+    ["api", "-X", "get", "repos/o/r/pulls"],
+]
+
+_WRITES = [
+    ["pr", "comment", "1", "--body", "hi"],
+    ["pr", "merge", "1", "--squash"],
+    ["pr", "create", "--title", "t"],
+    ["pr", "review", "1", "--approve"],
+    ["issue", "comment", "1", "--body", "hi"],
+    ["issue", "create", "--title", "t"],
+    ["issue", "edit", "1", "--add-label", "x"],
+    ["label", "create", "x", "--force"],
+    ["api", "-X", "POST", "-f", "assignees=a", "/repos/o/r/issues/1/assignees"],
+    ["api", "--method=PATCH", "repos/o/r/issues/1"],
+    ["api", "-XDELETE", "repos/o/r/issues/1/labels/x"],
+    ["api", "repos/o/r/issues/1/comments", "-f", "body=hi"],
+    ["api", "repos/o/r/issues", "--input", "body.json"],
+    ["api", "graphql", "-f", "query=\n    mutation($id: ID!) { x(id: $id) { id } }"],
+    ["api", "--method", "DELETE", "repos/o/r/x"],
+    ["api", "repos/o/r/x", "-F", "n=1"],
+    ["api", "repos/o/r/x", "--field", "a=b"],
+    ["api", "repos/o/r/x", "--raw-field", "a=b"],
+    ["api", "repos/o/r/x", "-if", "a=b"],  # --include bundled with a field
+    ["api", "repos/o/r/x", "-iXDELETE"],
+    ["workflow", "run", "ci.yml"],  # not listed as a read, so not repeated
+    ["status"],  # one word only: the message must not need a second
+    ["api", "-X", "POST", "user/repos"],  # endpoint the message does not know
+    ["api", "repos/o/r/x", "-XPOST"],
+    ["api", "repos/o/r/x", "-X=POST"],
+    ["api", "repos/o/r/x", "-fk=v"],
+    ["api", "repos/o/r/x", "-Fk=v"],
+    ["api", "repos/o/r/x", "--field=k=v"],
+    ["api", "repos/o/r/x", "--raw-field=k=v"],
+    ["api", "repos/o/r/x", "--input=body.json"],
+    ["api", "--input", "/data/payload.json", "repos/o/r/x"],  # a path, not the endpoint
+    # Two operations in one document: operationName picks the mutation.
+    ["api", "graphql", "-f", "query=query A { a } mutation B { b }", "-f", "operationName=B"],
+    ["api", "graphql", "--input", "body.json", "-f", "query={ viewer { login } }"],
+]
+
+
+def _timed_out_tries(
+    fake_gh: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> tuple[int, str]:
+    """Run *args* against a gh that records the call and never answers."""
+    calls = fake_gh.parent / "calls"
+    _install(fake_gh, f"echo x >> {calls}\nexec sleep 8")
+    real_sleep = asyncio.sleep
+
+    async def no_backoff(_delay: float) -> None:
+        await real_sleep(0)
+
+    monkeypatch.setattr(gh_client.asyncio, "sleep", no_backoff)
+    client = gh_client.GHClient(project_dir=tmp_path, max_retries=3, enable_rate_limiting=False)
+    with pytest.raises(gh_client.GHTimeoutError) as caught:
+        asyncio.run(client.run(args, timeout=0.3))
+    return len(calls.read_text().splitlines()), str(caught.value)
+
+
+@pytest.mark.parametrize("args", _WRITES, ids=" ".join)
+def test_a_write_that_timed_out_is_not_repeated(
+    fake_gh: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> None:
+    tries, message = _timed_out_tries(fake_gh, tmp_path, monkeypatch, args)
+
+    assert tries == 1
+    assert "may have been done" in message
+    if args[0] == "api":
+        known = ("/repos/", "repos/", "graphql")
+        endpoint = next((a for a in args if a.startswith(known)), "")
+        assert f"{f'gh api {endpoint}'.rstrip()} timed out" in message
+
+
+@pytest.mark.parametrize("args", _READS, ids=" ".join)
+def test_a_read_that_timed_out_is_tried_again(
+    fake_gh: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> None:
+    tries, message = _timed_out_tries(fake_gh, tmp_path, monkeypatch, args)
+
+    assert tries == 3
+    assert "after 3 attempts" in message
+
+
+_ONCE_OR_THRICE = [(["pr", "comment", "1"], 1), (["pr", "list"], 3)]
+
+
+async def _no_backoff(_delay: float) -> None:
+    return None
+
+
+@pytest.mark.parametrize(("args", "tries"), _ONCE_OR_THRICE)
+def test_a_write_is_not_repeated_after_an_unexpected_error(
+    fake_gh: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], tries: int
+) -> None:
+    """gh may have done the write before its answer could not be read."""
+    calls = fake_gh.parent / "calls"
+    _install(fake_gh, f"echo x >> {calls}\nprintf '\\377'")  # not UTF-8
+    monkeypatch.setattr(gh_client.asyncio, "sleep", _no_backoff)
+    client = gh_client.GHClient(project_dir=tmp_path, enable_rate_limiting=False)
+    with pytest.raises(gh_client.GHCommandError) as caught:
+        asyncio.run(client.run(args))
+
+    assert len(calls.read_text().splitlines()) == tries
+    assert ("may have been done" in str(caught.value)) == (tries == 1)
+
+
+@pytest.mark.parametrize(("args", "tries"), _ONCE_OR_THRICE)
+def test_a_gh_that_never_started_wrote_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], tries: int
+) -> None:
+    spawn = MagicMock(side_effect=OSError("boom"))
+    monkeypatch.setattr(gh_client.asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(gh_client.asyncio, "sleep", _no_backoff)
+    client = gh_client.GHClient(project_dir=tmp_path, enable_rate_limiting=False)
+    with pytest.raises(gh_client.GHCommandError) as caught:
+        asyncio.run(client.run(args))
+
+    assert spawn.call_count == tries
+    assert "may have been done" not in str(caught.value)

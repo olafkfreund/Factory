@@ -38,6 +38,17 @@ cancelled, it kills that whole process group. After a timeout it waits at most
 hold the call. Such a child is not killed. A signal sent to the caller's
 process group does not reach `gh`. Off POSIX only `gh` itself is killed.
 
+Only a read is tried again (`max_retries`, after a timeout or an unexpected
+error): `pr list|view|diff|checks`, `issue list|view`, `label list`,
+`repo view`, a `gh api` GET and a GraphQL `query` (not one that also holds a
+`mutation` or passes `--input`). Every other command may
+write, so it is run once. When it times out, `GHTimeoutError` says it may have
+been done: check GitHub before doing it again (an unexpected error on a write
+says so too, once `gh` has started). The provider's `merge_pr`, `close_pr`, `enable_auto_merge`,
+`close_issue` and `reopen_issue` still return `False`, so there the text is only
+in the log. A new read command must be added
+to `_READ_COMMANDS`, or it is not retried.
+
 ## Provenance and the reconciliation that was done
 
 The canonical copy is the **superset** reconciled from the three live copies.
