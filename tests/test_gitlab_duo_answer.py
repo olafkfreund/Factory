@@ -34,7 +34,7 @@ def test_duo_answer(monkeypatch: pytest.MonkeyPatch, status: int, expected: bool
         return {"id": 5}
 
     provider = GitLabProvider(_repo="acme/widgets", _token="t")  # noqa: S106
-    provider.get_repository_info = info  # type: ignore[method-assign]
+    monkeypatch.setattr(provider, "get_repository_info", info)
     monkeypatch.setattr(httpx.AsyncClient, "post", post)
 
     assert asyncio.run(provider.assign_to_user(7, ["Copilot"])) is expected
