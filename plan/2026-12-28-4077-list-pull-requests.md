@@ -65,3 +65,10 @@ None yet.
 ## Evidence
 
 ## Review triage
+- agy-plan r1: 6 findings
+- agy-plan r1 F1 Two questions were left open in the intent => fixed (intent/2026-12-28-4077-list-pull-requests.md)
+- agy-plan r1 F2 A since without a time zone is read in the host's zone => fixed (shared/factory-github/providers/http_github_provider.py)
+- agy-plan r1 F3 The risks contradict each other about closed and merged => fixed (spec/2026-12-28-4077-list-pull-requests.md)
+- agy-plan r1 F4 Draft flag and missing author differ between the two providers => fixed (shared/factory-github/providers/github_provider.py)
+- agy-plan r1 F5 A pull request that moves between pages comes twice => fixed (shared/factory-github/providers/http_github_provider.py)
+- agy-plan r1 F6 No tests for a later page, a since without zone, a draft => fixed (tests/test_list_pull_requests.py)
