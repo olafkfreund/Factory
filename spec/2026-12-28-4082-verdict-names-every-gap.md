@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: fb245142db064fa6
+intent_digest: 3fafd4bc0fb0b8b4
 issue: 4082
 intent: intent/2026-12-28-4082-verdict-names-every-gap.md
 ---
