@@ -80,3 +80,4 @@ None yet.
 - agy-plan r1 F4 Draft flag and missing author differ between the two providers => fixed (shared/factory-github/providers/github_provider.py)
 - agy-plan r1 F5 A pull request that moves between pages comes twice => fixed (shared/factory-github/providers/http_github_provider.py)
 - agy-plan r1 F6 No tests for a later page, a since without zone, a draft => fixed (tests/test_list_pull_requests.py)
+- agy-diff r1: 0 findings
