@@ -75,3 +75,8 @@ None yet.
 - agy-plan r1 F1 [blocker] New asserts in the script fail the lint ratchet here and in TFactory => fixed (tests/test_verification_gate.py)
 - agy-plan r1 F2 No test has a skipped level => fixed (tests/test_verification_gate.py)
 - agy-plan r1 F3 The Tests section names plain ruff, the gate is the ratchet => fixed (plan/2026-12-28-4082-verdict-names-every-gap.md)
+- agy-diff r1: 3 findings
+- agy-diff r1 F1 [blocker] The change to the script is missing from the reviewed copy => fixed (scripts/verification_gate.py)
+- agy-diff r1 F2 [blocker] The plan is still a draft next to code => fixed (plan/2026-12-28-4082-verdict-names-every-gap.md)
+- agy-diff r1 F3 A status word the script does not know stays unnamed => rejected: the format allows only the known words, and this was so before
+- agy-diff r2: 0 findings
