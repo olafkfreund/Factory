@@ -1,5 +1,6 @@
 ---
-status: draft
+status: approved
+approved_digest: a12c181946dccf3b
 spec_digest: f2ab1cb9d7b9bd0c
 issue: 4077
 spec: spec/2026-12-28-4077-list-pull-requests.md
