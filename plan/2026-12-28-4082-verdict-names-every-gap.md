@@ -1,5 +1,6 @@
 ---
-status: draft
+status: approved
+approved_digest: 2c724e1077619210
 spec_digest: fb245142db064fa6
 issue: 4082
 spec: spec/2026-12-28-4082-verdict-names-every-gap.md
