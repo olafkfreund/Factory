@@ -301,9 +301,7 @@ async def assign_actors(
         return True
     # GitHub accepts the call and assigns nobody when the agent is switched off.
     mutated = (answer.get("data") or {}).get("replaceActorsForAssignable") or {}
-    assignable = mutated.get("assignable")
-    if not assignable:
-        return None  # the answer does not say
+    assignable = mutated.get("assignable") or {}
     # ``assignees`` is a list of Users only by the schema; bots are in ``assignedActors``.
     logins = {
         str(node.get("login", "")).lower()
@@ -311,4 +309,5 @@ async def assign_actors(
         for node in (assignable.get(field) or {}).get("nodes") or []
         if node
     }
-    return bool(logins & {COPILOT_ALIAS, COPILOT_BOT_LOGIN})
+    # Without the issue in it, the answer does not say.
+    return bool(logins & {COPILOT_ALIAS, COPILOT_BOT_LOGIN}) if assignable else None
