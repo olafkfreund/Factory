@@ -40,7 +40,15 @@ def _actors(*nodes: dict[str, Any]) -> dict[str, Any]:
 
 
 _ISSUE = {"data": {"repository": {"issue": {"id": "ISSUE_ID"}}}}
-_MUTATION = {"data": {"replaceActorsForAssignable": {"assignable": {"number": 42}}}}
+
+
+def _mutated(*logins: str, field: str = "assignedActors") -> dict[str, Any]:
+    nodes = [{"login": login} for login in logins]
+    assignable = {"assignees": {"nodes": []}, field: {"nodes": nodes}}
+    return {"data": {"replaceActorsForAssignable": {"assignable": assignable}}}
+
+
+_MUTATION = _mutated("copilot-swe-agent", "alice")
 
 
 def _provider(kind: str, responses: list[dict[str, Any]]) -> tuple[Any, list[dict[str, Any]]]:
@@ -113,6 +121,55 @@ def test_empty_assignees_make_no_calls(kind: str) -> None:
 def test_missing_issue_node_skips_the_mutation(kind: str) -> None:
     provider, seen = _provider(kind, [_actors(_BOT), {"data": {"repository": {"issue": None}}}])
 
-    asyncio.run(provider.assign_to_user(42, ["Copilot"]))
+    assert asyncio.run(provider.assign_to_user(42, ["Copilot"])) is False
 
     assert len(seen) == 2
+
+
+@pytest.mark.parametrize("field", ["assignees", "assignedActors"])
+@pytest.mark.parametrize(("assigned", "expected"), [(("copilot-swe-agent",), True), ((), False)])
+def test_answer_says_whether_the_agent_was_assigned(
+    kind: str, field: str, assigned: tuple[str, ...], expected: bool
+) -> None:
+    provider, seen = _provider(kind, [_actors(_BOT), _ISSUE, _mutated(*assigned, field=field)])
+
+    assert asyncio.run(provider.assign_to_user(42, ["Copilot"])) is expected
+    assert field in seen[2]["query"], "the answer is only asked for what the query names"
+
+
+def test_disabled_copilot_is_reported(kind: str) -> None:
+    provider, _ = _provider(kind, [_actors(_ALICE)])
+
+    assert asyncio.run(provider.assign_to_user(42, ["Copilot"])) is False
+
+
+@pytest.mark.parametrize(
+    ("wanted", "actors", "mutation", "expected"),
+    [
+        (["alice"], (_ALICE,), _mutated("alice"), True),
+        (["Copilot", "alice"], (_BOT, _ALICE), _mutated("alice"), False),
+        (["Copilot"], (_BOT,), _mutated("Copilot"), True),
+        (["nobody"], (_ALICE,), None, False),
+        ([], (), None, False),
+        (["Copilot"], (_BOT,), {"data": {"replaceActorsForAssignable": None}}, None),
+    ],
+    ids=["people", "agent-missing", "other-spelling", "unknown-login", "empty", "no-answer"],
+)
+def test_every_answer(
+    kind: str,
+    wanted: list[str],
+    actors: tuple[dict[str, Any], ...],
+    mutation: dict[str, Any] | None,
+    expected: bool | None,
+) -> None:
+    provider, _ = _provider(kind, [_actors(*actors), _ISSUE, mutation or {}])
+
+    assert asyncio.run(provider.assign_to_user(42, wanted)) is expected
+
+
+def test_an_empty_entry_in_the_answer_is_skipped(kind: str) -> None:
+    mutation = _mutated("copilot-swe-agent")
+    mutation["data"]["replaceActorsForAssignable"]["assignable"]["assignees"]["nodes"] = [None]
+    provider, _ = _provider(kind, [_actors(_BOT), _ISSUE, mutation])
+
+    assert asyncio.run(provider.assign_to_user(42, ["Copilot"])) is True
