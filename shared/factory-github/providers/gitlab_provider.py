@@ -703,9 +703,9 @@ class GitLabProvider(FanoutCommentsMixin):
 
         if resp.is_success:
             logger.info(
-                "[gitlab_provider] Duo Workflow triggered for issue=%d (workflow id=%s)",
+                "[gitlab_provider] Duo Workflow triggered for issue=%d: %s",
                 issue_iid,
-                resp.json().get("id", "?") if resp.content else "?",
+                resp.text[:200],
             )
             return True
 

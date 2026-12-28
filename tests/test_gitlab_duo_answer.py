@@ -28,7 +28,7 @@ from providers.gitlab_provider import GitLabProvider  # noqa: E402
 )
 def test_duo_answer(monkeypatch: pytest.MonkeyPatch, status: int, expected: bool | None) -> None:
     async def post(*_args: Any, **_kwargs: Any) -> Any:
-        return httpx.Response(status, json={"id": 1})
+        return httpx.Response(status, text="queued")  # not JSON: only logged
 
     async def info() -> dict[str, Any]:
         return {"id": 5}
