@@ -66,6 +66,12 @@ None yet.
 
 ## Evidence
 
+- 1 red: `pytest tests/test_list_pull_requests.py` with the new tests on main's code → 22 failed
+- 1: `pytest tests/test_list_pull_requests.py` → 22 passed
+- 1: `pytest` on the tests/ files that name a provider or factory-github → 687 passed
+- O1: `pytest tests/test_list_pull_requests.py` → 22 passed
+- O2: `pytest tests/test_list_pull_requests.py` → 22 passed
+
 ## Review triage
 - agy-plan r1: 6 findings
 - agy-plan r1 F1 Two questions were left open in the intent => fixed (intent/2026-12-28-4077-list-pull-requests.md)
