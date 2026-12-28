@@ -79,8 +79,9 @@ It does not get Copilot-style delegation or auto-merge.**
 **`assign_to_user` on GitLab is PARTIAL, not absent.** It dispatches a GitLab Duo
 Workflow (`gitlab_provider.py`), which needs a Duo entitlement and an
 OAuth-scoped credential — the Duo endpoints reject `PRIVATE-TOKEN`. Without
-either, the call is accepted and the workflow never starts. Treat a delegated
-issue as unconfirmed until the issue itself shows it was picked up.
+either, the call answers `False` and no workflow starts. `None` means GitLab's
+answer does not say (5xx): treat that issue as unconfirmed until it shows it was
+picked up.
 
 > Factory#366's summary sentence says `assign_to_user` "raises
 > `NotImplementedError` on GitLab and Azure DevOps (GitLab Duo Workflow is
