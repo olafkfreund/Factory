@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: f2ab1cb9d7b9bd0c
+intent_digest: d65f160b1aa95572
 issue: 4077
 intent: intent/2026-12-28-4077-list-pull-requests.md
 ---
