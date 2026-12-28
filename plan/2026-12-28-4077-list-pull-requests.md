@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 5ae64d4c822798b7
+spec_digest: f2ab1cb9d7b9bd0c
 issue: 4077
 spec: spec/2026-12-28-4077-list-pull-requests.md
 tiers:
