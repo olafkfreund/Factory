@@ -1,6 +1,6 @@
 ---
-status: draft
-approved_digest: d53891d35e303de0
+status: approved
+approved_digest: 760dfcc5fbbdada3
 spec_digest: cd75eeb7d686a744
 issue: 3866
 spec: spec/2026-12-24-3866-context-pack-rest.md
