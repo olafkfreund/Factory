@@ -92,9 +92,16 @@ Revert the commit. No contract has the field before PFactory sends it.
 
 ## Deviations
 
-None yet.
+- The Python shell also has the C++ library and zlib on Linux. A real trial showed that numpy does not start without them.
+- A toolchain entry for a tool outside the table (`poetry`) is refused as well, and `manifest_digest` differs with the switch, so no cache mixes the two shells.
 
 ## Evidence
+
+- 1: `pytest tests/test_task_contract_provenance.py` → passed, `committed: true` refused with the three other methods
+- 2: `pytest tests/test_nix_provisioner_committed.py tests/test_nix_provisioner_attrs_eval.py tests/test_nix_provisioner_language.py tests/test_nix_provisioner_jest.py` on a computer with Nix → passed, 0 skipped
+- 2: `python3 scripts/nix_provisioner.py` → self-tests passed
+- 2 red: `uv sync --locked` and `import numpy` in the first version of the shell → ImportError: libstdc++.so.6: cannot open shared object file
+- O2: `nix eval` of the derivation of 6 shells for 4 systems, with the generated lock and `--no-update-lock-file` → all evaluate
 
 ## Review triage
 

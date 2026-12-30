@@ -48,6 +48,23 @@ def _valid_human_approval(**overrides: Any) -> dict[str, Any]:
     return approval
 
 
+@pytest.mark.parametrize(
+    "provisioning,valid",
+    [
+        ({"method": "nix", "committed": True}, True),
+        ({"method": "nix", "committed": False}, True),
+        ({"method": "image", "committed": False}, True),
+        ({"method": "nix", "committed": "yes"}, False),
+        ({"method": "devcontainer", "committed": True}, False),
+        ({"method": "image", "committed": True}, False),
+        ({"method": "setup_script", "committed": True}, False),
+    ],
+)
+def test_committed_environment_needs_nix(provisioning: dict[str, Any], valid: bool) -> None:
+    doc = {**_contract(), "environment": {"provisioning": provisioning}}
+    assert (error_messages(schema("task-contract.schema.json"), doc) == []) is valid
+
+
 def test_valid_without_new_provenance_fields() -> None:
     s = schema("task-contract.schema.json")
     assert error_messages(s, _contract()) == []
