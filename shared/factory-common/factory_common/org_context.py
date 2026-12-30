@@ -36,7 +36,7 @@ from factory_common.secrets import contains_secret, redact
 MAX_FILE_BYTES = 16_000  # per file, except ADRs
 MAX_ADR_BYTES = 4_000  # per ADR file
 MAX_TOTAL_BYTES = 64_000  # all file bodies together
-MAX_ISSUE_TEMPLATES = 10
+MAX_ISSUE_TEMPLATES = 10  # per template folder (issue and PR templates)
 MAX_ADRS = 50
 MAX_BRANCH_RULES_BYTES = 4_000
 REDACT_OVERLAP = 512  # extra bytes read past a cut so a secret crossing it is redacted whole
@@ -74,6 +74,7 @@ _SINGLE_KINDS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 _ISSUE_TEMPLATE_DIR = ".github/ISSUE_TEMPLATE"
 _ISSUE_TEMPLATE_SUFFIXES = (".md", ".yml", ".yaml")
+_PR_TEMPLATE_DIR = ".github/PULL_REQUEST_TEMPLATE"
 _ADR_DIRS = ("docs/adr", "docs/adrs", "docs/decisions", "adr")
 
 _SAFE_REL = re.compile(r"[A-Za-z0-9._/ -]+")
@@ -226,6 +227,8 @@ def _collect(repo_dir: Path) -> tuple[list[tuple[str, str, Path]], str]:
             if path is not None:
                 files.append((kind, rel, path))
                 break
+    pr_templates = _listed(root, _PR_TEMPLATE_DIR, (".md",), MAX_ISSUE_TEMPLATES)
+    files.extend(("pr-template", rel, path) for rel, path in pr_templates or [])
     templates = _listed(root, _ISSUE_TEMPLATE_DIR, _ISSUE_TEMPLATE_SUFFIXES, MAX_ISSUE_TEMPLATES)
     files.extend(("issue-template", rel, path) for rel, path in templates or [])
     for adr_dir in _ADR_DIRS:

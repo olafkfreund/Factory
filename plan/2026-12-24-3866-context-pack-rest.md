@@ -116,9 +116,19 @@ Revert the commit.
 
 None yet.
 
+## Evidence
+
+- 1: `t2.sh venv-aif <out> shared/factory-common/tests/test_org_context.py` → 33 passed (with step 2)
+- 1 red: `t2.sh venv-aif <out> shared/factory-common/tests/test_org_context.py` → with "cannot" changed to "can" in `_HEADER` (undone after): 1 failed (`test_header_says_the_pack_only_informs`), 31 passed
+- 2: `t2.sh venv-aif <out> shared/factory-common/tests/test_org_context.py` → 33 passed; `cmp` of the two `org_context.py` files → identical; `t2.sh venv-aif <out> shared/factory-cli/tests/test_factory_cli.py -k vendored` → 1 passed, 103 deselected; `ruff check` and `ruff format --check` on the 3 changed Python files → clean
+- 2 red: `t2.sh venv-aif <out> shared/factory-common/tests/test_org_context.py` → 2 failed (`test_pr_template_folder_is_read`, `test_count_limits`), 31 passed
+- O1: `tests/test_org_context.py::test_pr_template_folder_is_read` → passes in the 33-passed run; failed before the change
+- O2: `tests/test_org_context.py::test_header_says_the_pack_only_informs` → passes in the 33-passed run; failed with the weakened header
+
 ## Review triage
 
 - codex-plan r1: 3 findings
 - codex-plan r1 F1 The risk note names only ADR bodies; issue templates can be left out too => fixed (spec Risks, plan Approved decisions)
 - codex-plan r1 F2 Issue 3866 has two plans, so the PR body must link this one => fixed (plan branch and PR line)
 - codex-plan r1 F3 A repository with only a folder template is not tested => fixed (step 2, folder-only build first)
+- codex-diff r1: 0 findings
