@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 702e99d3595c3cb0
+spec_digest: e5f15c36b774c940
 issue: 4091
 spec: spec/2026-12-30-4091-reproducible-apps.md
 tiers:
