@@ -1,6 +1,5 @@
 ---
-status: approved
-approved_digest: 2263136d1788e641
+status: draft
 intent_digest: 37acc52b6af41530
 issue: 4091
 intent: intent/2026-12-30-4091-reproducible-apps.md
