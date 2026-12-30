@@ -43,11 +43,11 @@ def _committed(**env: Any) -> str:
     return flake_for(provisioning=COMMITTED, **env)
 
 
-def _nix_eval(*args: str) -> Any:
+def _nix(command: str, *args: str) -> str:
     done = subprocess.run(  # noqa: S603 - fixed argv
         [
             *("nix", "--extra-experimental-features", "nix-command flakes"),
-            *("eval", "--json", "--no-update-lock-file", *args),
+            *(command, "--no-update-lock-file", *args),
         ],
         capture_output=True,
         text=True,
@@ -55,7 +55,19 @@ def _nix_eval(*args: str) -> Any:
         check=False,
     )
     assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+    return done.stdout
+
+
+def _nix_eval(*args: str) -> Any:
+    return json.loads(_nix("eval", "--json", *args))
+
+
+def _write_flake(folder: Path, name: str) -> str:
+    lock = np.generate_lock()
+    assert lock
+    (folder / "flake.nix").write_text(_committed(**SHELLS[name]))
+    (folder / "flake.lock").write_text(lock)
+    return lock
 
 
 def test_without_the_switch_the_text_is_the_same_as_before() -> None:
@@ -155,10 +167,7 @@ def test_the_versions_are_those_of_nixpkgs() -> None:
 @needs_nix
 @pytest.mark.parametrize("name", SHELLS)
 def test_every_shell_evaluates_for_every_system(tmp_path: Path, name: str) -> None:
-    lock = np.generate_lock()
-    assert lock
-    (tmp_path / "flake.nix").write_text(_committed(**SHELLS[name]))
-    (tmp_path / "flake.lock").write_text(lock)
+    lock = _write_flake(tmp_path, name)
     # The derivation, not its name: the name is there for a shell that cannot build.
     apply = "builtins.mapAttrs (_: s: s.default.drvPath)"
     shells = _nix_eval(f"path:{tmp_path}#devShells", "--apply", apply)
@@ -188,26 +197,13 @@ LAUNCH = (
 def test_the_apps_own_packages_work_in_the_shell(
     tmp_path: Path, shell: str, package: str, code: str, output: str
 ) -> None:
-    lock = np.generate_lock()
-    assert lock
-    (tmp_path / "flake.nix").write_text(_committed(**SHELLS[shell]))
-    (tmp_path / "flake.lock").write_text(lock)
+    _write_flake(tmp_path, shell)
     (tmp_path / "try.py").write_text(code)
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname = "t"\nversion = "0"\nrequires-python = ">=3.11"\n'
         f'dependencies = ["{package}"]\n'
     )
     script = f"cd {tmp_path} && uv lock -q && uv sync -q --locked && .venv/bin/python try.py"
-    done = subprocess.run(  # noqa: S603 - fixed argv
-        [
-            *("nix", "--extra-experimental-features", "nix-command flakes", "develop"),
-            *("--ignore-environment", "--keep", "HOME", "--no-update-lock-file"),
-            *(f"path:{tmp_path}", "-c", "bash", "-c", script),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=600,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr[-2000:]
-    assert done.stdout.strip() == output
+    env = ("--ignore-environment", "--keep", "HOME")
+    out = _nix("develop", *env, f"path:{tmp_path}", "-c", "bash", "-c", script)
+    assert out.strip() == output
