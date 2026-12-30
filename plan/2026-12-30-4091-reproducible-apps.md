@@ -94,11 +94,12 @@ Revert the commit. No contract has the field before PFactory sends it.
 
 - The Python shell also has the C++ library and zlib on Linux. A real trial showed that numpy does not start without them.
 - A toolchain entry for a tool outside the table (`poetry`) is refused as well, and `manifest_digest` differs with the switch, so no cache mixes the two shells.
+- After the review: `committed` works with `DEFAULT_NIXPKGS` only, because no other pin has a lock. The app's Playwright package must be exactly `COMMITTED_PLAYWRIGHT` (1.60.0), the version of the shell's browsers. AIFactory's plan has to put that version in the app's lock file.
 
 ## Evidence
 
 - 1: `pytest tests/test_task_contract_provenance.py` → passed, `committed: true` refused with the three other methods
-- 2: `pytest tests/test_nix_provisioner_committed.py tests/test_nix_provisioner_attrs_eval.py tests/test_nix_provisioner_language.py tests/test_nix_provisioner_jest.py` on a computer with Nix → passed, 0 skipped
+- 2: `pytest tests/test_nix_provisioner_committed.py tests/test_nix_provisioner_attrs_eval.py tests/test_nix_provisioner_language.py tests/test_nix_provisioner_jest.py` on a computer with Nix → passed, 0 skipped; numpy and a real browser start from the app's own lock file
 - 2: `python3 scripts/nix_provisioner.py` → self-tests passed
 - 2 red: `uv sync --locked` and `import numpy` in the first version of the shell → ImportError: libstdc++.so.6: cannot open shared object file
 - O2: `nix eval` of the derivation of 6 shells for 4 systems, with the generated lock and `--no-update-lock-file` → all evaluate
@@ -115,3 +116,10 @@ Revert the commit. No contract has the field before PFactory sends it.
 - codex-plan r1 F7 the field is accepted with other methods => fixed (plan/2026-12-30-4091-reproducible-apps.md)
 - codex-plan r1 F8 the consumers' unlocked paths are not named => fixed (plan/2026-12-30-4091-reproducible-apps.md)
 - codex-plan r1 F9 the table drops checks of the spec => fixed (plan/2026-12-30-4091-reproducible-apps.md)
+- codex-diff r1: 6 findings
+- codex-diff r1 F1 [blocker] another nixpkgs is accepted, without a lock => fixed (scripts/nix_provisioner.py)
+- codex-diff r1 F2 [blocker] the app's Playwright can need other browsers than the shell has => fixed (scripts/nix_provisioner.py)
+- codex-diff r1 F3 [blocker] a jest lane has no node => fixed (scripts/nix_provisioner.py)
+- codex-diff r1 F4 [blocker] capitals in a nixpkgs name are lost => fixed (scripts/nix_provisioner.py)
+- codex-diff r1 F5 [blocker] go as a system package may download another Go => fixed (scripts/nix_provisioner.py)
+- codex-diff r1 F6 [blocker] 1.95 and 1.95.0 count as two versions => fixed (scripts/nix_provisioner.py)

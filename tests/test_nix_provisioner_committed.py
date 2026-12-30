@@ -104,7 +104,7 @@ def test_no_tool_downloads_another_version_of_itself() -> None:
         ({"language": "node", "toolchain": {"node": "20"}}, "22.22.3, 24.15.0"),
         ({"language": "go", "toolchain": {"go": "1.24"}}, "1.26.3, 1.25.11"),
         ({"language": "rust", "toolchain": {"rust": "1.90"}}, "1.95.0"),
-        ({"language": "rust", "toolchain": {"rust": "1.95", "cargo": "1.90"}}, "two versions"),
+        ({"toolchain": {"node": "22", "nodejs": "24"}}, "two versions"),
         ({"toolchain": {"poetry": "2"}}, "toolchain.poetry"),
         ({"language": "java"}, "Possible languages: python, node, go, rust"),
         ({"language": "swift"}, "cannot be locked"),
@@ -114,6 +114,26 @@ def test_no_tool_downloads_another_version_of_itself() -> None:
 def test_what_cannot_be_locked_is_refused(env: dict[str, Any], message: str) -> None:
     with pytest.raises(np.ProvisionError, match="(?s)" + message.replace(".", r"\.")):
         _committed(**env)
+
+
+def test_the_same_version_in_two_spellings_is_one_version() -> None:
+    assert has_attr(_committed(toolchain={"rust": "1.95", "cargo": "1.95.0"}), "cargo")
+
+
+def test_a_jest_lane_has_node_and_an_attr_keeps_its_capitals() -> None:
+    flake = _committed(system_packages=["jest", "llvmPackages.clang"])
+    assert has_attr(flake, "nodejs_22") and has_attr(flake, "llvmPackages.clang")
+    assert not has_attr(flake, "jest")
+
+
+def test_go_as_a_system_package_is_the_go_of_the_table() -> None:
+    flake = _committed(system_packages=["go"])
+    assert has_attr(flake, "go_1_26") and 'GOTOOLCHAIN = "local"' in flake
+
+
+def test_only_with_the_pinned_nixpkgs() -> None:
+    with pytest.raises(np.ProvisionError, match="DEFAULT_NIXPKGS"):
+        np.generate_flake({"provisioning": COMMITTED}, nixpkgs="github:NixOS/nixpkgs/master")
 
 
 def test_only_with_nix() -> None:
@@ -128,6 +148,8 @@ def test_the_versions_are_those_of_nixpkgs() -> None:
     apply = f"p: p.lib.genAttrs [ {names} ] (n: p.${{n}}.version)"
     found = _nix_eval(f"{np.DEFAULT_NIXPKGS}#legacyPackages.x86_64-linux", "--apply", apply)
     assert found == table
+    driver = _nix_eval(f"{np.DEFAULT_NIXPKGS}#playwright-driver.version")
+    assert driver == np.COMMITTED_PLAYWRIGHT
 
 
 @needs_nix
@@ -145,20 +167,37 @@ def test_every_shell_evaluates_for_every_system(tmp_path: Path, name: str) -> No
     assert (tmp_path / "flake.lock").read_text() == lock
 
 
+COMPILED = "import sys, numpy; print(sys.version.split()[0])"
+LAUNCH = (
+    "from playwright.sync_api import sync_playwright as p\n"
+    "with p() as x:\n"
+    "    page = x.chromium.launch().new_page()\n"
+    "    page.set_content('<h1>up</h1>')\n"
+    "    print(page.inner_text('h1'))\n"
+)
+
+
 @needs_nix
-def test_a_package_with_compiled_code_runs(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "shell,package,code,output",
+    [
+        ("python", "numpy>=2,<3", COMPILED, np._COMMITTED_TOOLS["python"]["python312"]),
+        ("python-browser", f"playwright=={np.COMMITTED_PLAYWRIGHT}", LAUNCH, "up"),
+    ],
+)
+def test_the_apps_own_packages_work_in_the_shell(
+    tmp_path: Path, shell: str, package: str, code: str, output: str
+) -> None:
     lock = np.generate_lock()
     assert lock
-    (tmp_path / "flake.nix").write_text(_committed(**SHELLS["python"]))
+    (tmp_path / "flake.nix").write_text(_committed(**SHELLS[shell]))
     (tmp_path / "flake.lock").write_text(lock)
+    (tmp_path / "try.py").write_text(code)
     (tmp_path / "pyproject.toml").write_text(
-        '[project]\nname = "t"\nversion = "0"\nrequires-python = ">=3.12"\n'
-        'dependencies = ["numpy>=2,<3"]\n'
+        '[project]\nname = "t"\nversion = "0"\nrequires-python = ">=3.11"\n'
+        f'dependencies = ["{package}"]\n'
     )
-    script = (
-        f"cd {tmp_path} && uv lock -q && uv sync -q --locked && "
-        ".venv/bin/python -c 'import sys, numpy; print(sys.version.split()[0])'"
-    )
+    script = f"cd {tmp_path} && uv lock -q && uv sync -q --locked && .venv/bin/python try.py"
     done = subprocess.run(  # noqa: S603 - fixed argv
         [
             *("nix", "--extra-experimental-features", "nix-command flakes", "develop"),
@@ -171,4 +210,4 @@ def test_a_package_with_compiled_code_runs(tmp_path: Path) -> None:
         check=False,
     )
     assert done.returncode == 0, done.stderr[-2000:]
-    assert done.stdout.strip() == np._COMMITTED_TOOLS["python"]["python312"]
+    assert done.stdout.strip() == output

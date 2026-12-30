@@ -618,10 +618,20 @@ _COMMITTED_TOOLS = {
     "go": {"go_1_26": "1.26.3", "go_1_25": "1.25.11"},
     "rust": {"rustc": "1.95.0"},
 }
+# The browsers of the shell work with this version of the app's Playwright package
+# only, so the app's lock file has to name exactly this one.
+COMMITTED_PLAYWRIGHT = "1.60.0"
 _COMMITTED_ALIASES = {
     **dict.fromkeys(("nodejs", "javascript", "typescript", "js", "ts"), "node"),
     **dict.fromkeys(("rustc", "cargo"), "rust"),
     "golang": "go",
+}
+# System packages that stand for a tool of the table, so the shell has one of each.
+_COMMITTED_SYSTEM_TOOLS = {
+    **dict.fromkeys(("python", "pip"), "python"),
+    **dict.fromkeys(("node", "nodejs", "npm", "jest", "vitest"), "node"),
+    **dict.fromkeys(("rust", "rustc", "cargo"), "rust"),
+    **dict.fromkeys(("go", "golang"), "go"),
 }
 _NIX_ATTR_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*")
 
@@ -640,10 +650,47 @@ def _committed_attr(tool: str, wanted: str | None) -> str:
     )
 
 
+def _committed_toolchain(m: Manifest) -> dict[str, str]:
+    """tool -> attr for the versions that the plan names."""
+    chosen: dict[str, str] = {}
+    for name, version in m.toolchain.items():
+        tool = _COMMITTED_ALIASES.get(name.lower(), name.lower())
+        if tool not in _COMMITTED_TOOLS:
+            raise ProvisionError(
+                f"toolchain.{name} cannot be locked. Possible: {', '.join(_COMMITTED_TOOLS)}"
+            )
+        attr = _committed_attr(tool, version)
+        if chosen.setdefault(tool, attr) != attr:
+            raise ProvisionError(f"toolchain names two versions of {tool}")
+    return chosen
+
+
+def _committed_system(m: Manifest) -> tuple[list[str], list[str]]:
+    """(tools of the table, other nixpkgs attrs) that the plan's packages and commands need."""
+    needed = [*(["node"] if _needs_browser(m) or _needs_jest(m) else [])]
+    system: list[str] = []
+    for raw in m.system_packages:
+        name = raw.lower()
+        if name in _COMMITTED_SYSTEM_TOOLS:
+            needed.append(_COMMITTED_SYSTEM_TOOLS[name])
+        elif name in _SYSTEM_PKG_ALIASES:
+            system.append(_SYSTEM_PKG_ALIASES[name])
+        elif name in _LANG_ATTRS:
+            system += _LANG_ATTRS[name]
+        elif name not in _DROP_SYSTEM_PKGS:
+            system.append(raw)  # nixpkgs names have capitals: llvmPackages.clang
+    for attr in system:
+        if not _NIX_ATTR_RE.fullmatch(attr):
+            raise ProvisionError(f"system package {attr!r} is not a nixpkgs name")
+    return needed, system
+
+
 def _committed_flake(m: Manifest, nixpkgs: str) -> str:
     """``flake.nix`` with the tools of a plan, for COMMITTED_SYSTEMS."""
     if m.provisioning_method != "nix":
         raise ProvisionError("provisioning.committed needs provisioning.method nix")
+    if nixpkgs != DEFAULT_NIXPKGS:
+        raise ProvisionError("provisioning.committed needs DEFAULT_NIXPKGS: no other has a lock")
     declared = (m.language or "python").lower()
     lang = _COMMITTED_ALIASES.get(declared, declared)
     if lang not in _COMMITTED_TOOLS:
@@ -651,51 +698,35 @@ def _committed_flake(m: Manifest, nixpkgs: str) -> str:
             f"the packages of {m.language!r} cannot be locked. "
             f"Possible languages: {', '.join(_COMMITTED_TOOLS)}"
         )
-    wanted: dict[str, str | None] = {lang: None}
-    for name, version in m.toolchain.items():
-        tool = _COMMITTED_ALIASES.get(name.lower(), name.lower())
-        if tool not in _COMMITTED_TOOLS:
-            raise ProvisionError(
-                f"toolchain.{name} cannot be locked. Possible: {', '.join(_COMMITTED_TOOLS)}"
-            )
-        if wanted.get(tool) not in (None, version):
-            raise ProvisionError(f"toolchain names two versions of {tool}")
-        wanted[tool] = version
-    tools = {tool: _committed_attr(tool, version) for tool, version in wanted.items()}
+    chosen = _committed_toolchain(m)
+    needed, system = _committed_system(m)
+    for tool in (lang, *needed):
+        chosen.setdefault(tool, _committed_attr(tool, None))
 
-    attrs = list(tools.values())
-    system = _system_pkg_attrs(m, lang)
-    browser = _needs_browser(m)
-    if browser:
-        system += ["nodejs_22", "playwright-test", "dejavu_fonts"]
-    for attr in system:
-        if not _NIX_ATTR_RE.fullmatch(attr):
-            raise ProvisionError(f"system package {attr!r} is not a nixpkgs name")
-        # One node and one Python in the shell: the version the plan asks for.
-        tool = {"nodejs": "node", "nodejs_22": "node", "python313": "python"}.get(attr)
-        attrs.append(tools.get(tool, attr) if tool else attr)
-    if "rust" in tools:
+    attrs = [*chosen.values(), *system]
+    if "rust" in chosen:
         attrs.append("cargo")
-    env = ""
-    if "python" in tools:
+    env = """
+            # Never another version than the one of this shell.
+            UV_PYTHON_DOWNLOADS = "never";
+            GOTOOLCHAIN = "local";"""
+    if "python" in chosen:
         attrs.append("uv")
         env += f"""
-            # uv uses this Python and never downloads another one.
-            UV_PYTHON = "${{pkgs.{tools["python"]}}}/bin/python3";
-            UV_PYTHON_DOWNLOADS = "never";
+            UV_PYTHON = "${{pkgs.{chosen["python"]}}}/bin/python3";
             # Packages with compiled code (numpy, greenlet) expect these two on Linux.
             LD_LIBRARY_PATH = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux (
               pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.zlib ]
             );"""
-    if "go" in tools:
-        env += """
-            GOTOOLCHAIN = "local"; # never downloads another Go"""
-    if browser:
-        env += """
-            PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
+    if _needs_browser(m):
+        attrs += ["playwright-test", "dejavu_fonts"]
+        env += f"""
+            # These browsers need Playwright {COMMITTED_PLAYWRIGHT} in the app's lock file.
+            PLAYWRIGHT_BROWSERS_PATH = "${{pkgs.playwright-driver.browsers}}";
+            PLAYWRIGHT_NODEJS_PATH = "${{pkgs.{chosen["node"]}}}/bin/node";
             PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
             PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
-            FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };"""
+            FONTCONFIG_FILE = pkgs.makeFontsConf {{ fontDirectories = [ pkgs.dejavu_fonts ]; }};"""
     packages = "\n".join(f"              pkgs.{a}" for a in dict.fromkeys(attrs))
     systems = "\n".join(f'        "{s}"' for s in COMMITTED_SYSTEMS)
     return f"""{{
