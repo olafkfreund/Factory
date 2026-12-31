@@ -13,7 +13,7 @@
     "run": "olafkfreund/e2e-20261230-pulseboard",
     "run_date": "2026-12-30",
     "taken": "2026-12-31",
-    "how": "scripts/showcase/shots.py"
+    "how": "scripts/showcase/shots.py, cropped"
   },
   "cfactory-backlog.webp": {
     "shows": "cfactory",
@@ -21,7 +21,7 @@
     "run": "olafkfreund/e2e-20261230-pulseboard",
     "run_date": "2026-12-30",
     "taken": "2026-12-31",
-    "how": "scripts/showcase/shots.py"
+    "how": "scripts/showcase/shots.py, cropped"
   },
   "cfactory-board.webp": {
     "shows": "cfactory",
@@ -44,8 +44,8 @@
     "version": "c3c16e3",
     "run": "olafkfreund/e2e-20261230-pulseboard",
     "run_date": "2026-12-30",
-    "taken": "2026-12-30",
-    "how": "browser check after the run"
+    "taken": "2026-12-31",
+    "how": "the app at commit c3c16e3 with three sample monitors"
   },
   "tfactory-acceptance.webp": {
     "shows": "tfactory",

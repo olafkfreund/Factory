@@ -25,12 +25,13 @@ tool. Each service has its own repository.
 Between 28 and 31 December 2026 the pipeline was given five cards, each asking for a small,
 complete app in an empty repository.
 
-- **Works:** a card starts planning, an approved plan starts the build, the build ends in a pull
+- **Works:** a card starts planning, an approved plan starts the build, a clean build opens a pull
   request and hands over to testing. Three of the built apps passed an acceptance test the
   pipeline never saw (18 of 18, 14 of 14, 22 of 22).
 - **Needs a person:** approving the plan of a planned card (a low or medium tier card moved
-  straight to Ready is coded without a plan), answering a coder's question that asks for
-  permission or has no suggestion, deciding about a blocked card, merging the pull request.
+  straight to Ready is coded without a plan), answering a coder's question, deciding about a blocked
+  card, merging the pull request. From AIFactory 3.30.3 on, a question that has a suggested answer
+  and asks for no permission goes on with that answer after the time limit.
 - **Not proven yet:** a card that finishes by itself after the plan is approved. None of the five
   runs did. The fifth is paused at a question from the coder. No run deployed anything.
 
@@ -62,14 +63,16 @@ for example [e2e-20261230-pulseboard](https://github.com/olafkfreund/e2e-2026123
 
 ## Quick start
 
-The `factory` command line tool talks to the services you have running.
+The `factory` command line tool talks to the services.
 
 ```bash
 git clone https://github.com/olafkfreund/Factory && cd Factory
 nix run .#factory -- --help                # with Nix
-uv tool install ./shared/factory-cli       # without Nix
-factory doctor                             # which services answer, and with which version
+uv tool install ./shared/factory-cli       # without Nix, installs `factory`
 ```
+
+Give it the [addresses of your services](https://factory.freundcloud.com/run-locally/#factory-cli)
+first. Then `factory doctor` (with Nix: `nix run .#factory -- doctor`) shows which of them answer.
 
 To start the services themselves, follow
 [Get started](https://factory.freundcloud.com/run-locally/).
@@ -97,8 +100,8 @@ To start the services themselves, follow
 - Work that touches more than one service is an [issue here](https://github.com/olafkfreund/Factory/issues).
   Work on one service is an issue in its repository. One
   [project board](https://github.com/users/olafkfreund/projects/1) shows them all.
-- A task that touches more than one file gets a plan in `plan/` (larger ones also `intent/` and
-  `spec/`), and a person approves it before any code changes.
+- In this repository, a task that has an issue or touches more than one file goes through `intent/`,
+  `spec/` and `plan/`. Each is approved before the next is written, and all before any code changes.
 - A design that was turned down is kept, with the reason, under `## Alternatives rejected` in its
   spec or RFC. Search before proposing one again:
   `git grep -n -A40 '^## .*Alternatives' spec docs/rfc`.

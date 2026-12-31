@@ -43,7 +43,7 @@ Taken from five recorded runs between 28 and 31 December 2026.
     <h3>Works</h3>
     <ul>
       <li>A card starts planning, and an approved plan starts the build.</li>
-      <li>The build ends in a pull request and hands over to testing.</li>
+      <li>A clean build opens a pull request and hands over to testing.</li>
       <li>Three built apps passed an acceptance test the pipeline never saw: 18 of 18, 14 of 14 and 22 of 22.</li>
       <li>Testing stopped a build that was not finished.</li>
     </ul>
@@ -52,7 +52,7 @@ Taken from five recorded runs between 28 and 31 December 2026.
     <h3>Needs a person</h3>
     <ul>
       <li>Approving the plan, when a card is planned.</li>
-      <li>Answering a coder's question that asks for permission or comes without a suggestion.</li>
+      <li>Answering a coder's question. From AIFactory 3.30.3 on, a question that has a suggested answer and asks for no permission goes on with that answer after the time limit.</li>
       <li>Deciding what happens to a blocked card.</li>
       <li>Merging the pull request.</li>
     </ul>
@@ -61,7 +61,7 @@ Taken from five recorded runs between 28 and 31 December 2026.
     <h3>Not proven yet</h3>
     <ul>
       <li>A card that finishes by itself after the plan is approved: none of five runs did.</li>
-      <li>Deployment: every run stopped at a pull request.</li>
+      <li>Deployment: no run deployed anything.</li>
       <li>RFactory took no part in these runs.</li>
     </ul>
   </div>
@@ -96,16 +96,16 @@ Each one has its own repository.
 
 ## Start {#start}
 
-The `factory` command line tool talks to the services you have running. From a clone of the
+The `factory` command line tool talks to the services. From a clone of the
 [Factory repository](https://github.com/olafkfreund/Factory):
 
 ```bash
 nix run .#factory -- --help                # with Nix
-uv tool install ./shared/factory-cli       # without Nix
-factory doctor
+uv tool install ./shared/factory-cli       # without Nix, installs `factory`
 ```
 
-`factory doctor` lists each service it can reach and the version it answers with.
+Give it the [addresses of your services]({{ '/run-locally/' | relative_url }}#factory-cli) first. Then
+`factory doctor` (with Nix: `nix run .#factory -- doctor`) shows which of them answer.
 [Get started]({{ '/run-locally/' | relative_url }}) has the full steps, and
 [How it works]({{ '/architecture/' | relative_url }}) shows how the services talk to each other.
 

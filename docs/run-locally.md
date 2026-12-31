@@ -93,20 +93,27 @@ just bootstrap
 just ui-install
 ```
 
-Start the API in that shell. In a second development shell, run `just ui` and open `http://localhost:3110`.
+Start the API in that shell with the command in the next section. In a second development shell, run `just ui` and open `http://localhost:3110`.
 
 #### Wire CFactory to the three services
 
-Set the upstream URLs when starting the CFactory API. The PFactory override matches the port used by PFactory’s `just backend`.
+Set the addresses and keys of the three services when starting the CFactory API. The PFactory override matches the port used by PFactory’s `just backend`.
 
 ```bash
 CFACTORY_AIFACTORY_API_URL=http://127.0.0.1:3101 \
 CFACTORY_PFACTORY_API_URL=http://127.0.0.1:3114 \
 CFACTORY_TFACTORY_API_URL=http://127.0.0.1:3103 \
-just run
+CFACTORY_AIFACTORY_TOKEN=<AIFactory key> \
+CFACTORY_PFACTORY_TOKEN=<PFactory key> \
+CFACTORY_TFACTORY_TOKEN=<TFactory key> \
+PYTHONPATH=apps/backend apps/backend/.venv/bin/python -m uvicorn cfactory.app:app --host 127.0.0.1 --port 3111
 ```
 
-CFactory serves `/health`. Use the cockpit to check upstream connectivity. A board run also needs a repository connected to the board and a workspace available to the build and test services. For the planned route, configure matching task-contract signing settings in PFactory and AIFactory. See the [task contract configuration]({{ '/rfc/task-contract/' | relative_url }}) and [board setup]({{ '/guides/boards/' | relative_url }}).
+The development shell opens the CFactory API without a sign-in. The command above therefore listens on this machine only. `just run` listens on every network interface: use it only on a network you trust.
+
+The three services ask for a key by default. Create an API key in the settings of each portal and pass it as shown. Without keys the health checks answer, but a card cannot start a stage.
+
+CFactory serves `/health`. Use the cockpit to check upstream connectivity. A board run also needs a repository that is connected to the board and linked there to its AIFactory project, and a workspace available to the build and test services. For the planned route, configure matching task-contract signing settings in PFactory and AIFactory. See the [task contract configuration]({{ '/rfc/task-contract/' | relative_url }}) and [board setup]({{ '/guides/boards/' | relative_url }}).
 
 For stage completion webhooks, use `http://127.0.0.1:3111/api/events/completion` for
 `PFACTORY_COMPLETION_WEBHOOK`, `AIFACTORY_COMPLETION_WEBHOOK` and

@@ -16,7 +16,8 @@ Use CFactory to manage the Factory card and its stages. Connect the repository i
 | GitLab | Link and sync issues. |
 | Azure DevOps | Link and sync work items. |
 | Bitbucket Cloud | Code provider for pull requests, disabled by default. See the [Bitbucket guide]({{ '/guides/bitbucket-code-provider/' | relative_url }}). |
-| Gitea and Jira | CFactory board connections are unavailable. RFactory has a separate Jira standup option. |
+| Jira | Off by default (`CFACTORY_JIRA_ENABLED`) and not offered in the cockpit's provider list. RFactory has a separate Jira standup option. |
+| Gitea | No CFactory board connection. |
 
 ## The model: one board, one thread
 

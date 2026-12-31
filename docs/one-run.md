@@ -111,8 +111,8 @@ add a monitor, refused input shown with its reason, pause, resume, delete, state
 an update within 5 seconds, and HTML in a name shown as text. All worked.
 
 <figure class="shot" markdown="0">
-  <img src="{{ '/assets/showcase/pulseboard-page.webp' | relative_url }}" alt="The Pulseboard web page with three monitors, one up, one down and one paused, and an open incident" loading="lazy">
-  <figcaption>The app the run built, in a browser. The first monitor has HTML as its name, to check that it is shown as text.</figcaption>
+  <img src="{{ '/assets/showcase/pulseboard-page.webp' | relative_url }}" alt="The Pulseboard web page with three monitors, two up and one down, and one open incident" loading="lazy">
+  <figcaption>The app the run built, started on 31 December 2026 with three sample monitors. One address does not answer, and the app has opened an incident for it.</figcaption>
 </figure>
 
 ## Why the card was blocked
@@ -128,7 +128,7 @@ an update within 5 seconds, and HTML in a name shown as text. All worked.
   running anything ([TFactory #2041](https://github.com/olafkfreund/TFactory/issues/2041)).
 
 Either of the first two is enough to block the card. All three issues were fixed and released the
-same evening, as AIFactory 3.30.1 and TFactory 0.15.6, before the next run.
+same evening, as AIFactory 3.30.1 and TFactory 0.15.6, before the next run was built.
 
 ## Cost
 
@@ -137,13 +137,13 @@ included.
 
 ## Every human step
 
-Step 4 was the owner. The other steps were done by the operator, the AI assistant that runs these
+The decision in step 4 was the owner's. Everything else was done by the operator, the AI assistant that runs these
 test runs for the owner; they count as help from outside the pipeline all the same.
 
 1. Wrote the brief and the hidden acceptance test, before the run.
 2. Ran the card.
 3. Turned down the first plan, fixed PFactory and had the card planned again.
-4. Approved the second plan.
+4. Approved the second plan: the owner decided, the operator entered the approval.
 5. After the card stopped: ran the hidden test, tried the page, and looked for the causes.
 
 Between step 4 and step 5 nobody touched the run.

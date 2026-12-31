@@ -10,7 +10,7 @@ Take one small change through planning, building and testing. For this walkthrou
 
 ## Before you start
 
-Use [Get started]({{ '/run-locally/' | relative_url }}) for the local services, or ask your team for access to its portals. Connect the repository in CFactory. Use **Add Project** in AIFactory and TFactory to register the repository for building and testing. The [boards guide]({{ '/guides/boards/' | relative_url }}) covers repository connections.
+Use [Get started]({{ '/run-locally/' | relative_url }}) for the local services, or ask your team for access to its portals. Connect the repository in CFactory. Use **Add Project** in AIFactory and TFactory to register the repository for building and testing. Then edit the repository in CFactory and select its **AIFactory project**: without that link, CFactory cannot send cards from this repository to the build. The [boards guide]({{ '/guides/boards/' | relative_url }}) covers repository connections.
 
 ## Step 1: confirm all four services answer
 
