@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 APPS = ("aifactory", "pfactory", "tfactory")
 NEUTRAL = (
@@ -49,7 +50,7 @@ def neutral(folder: Path) -> None:
             path.write_bytes(new)
 
 
-def insert(db: sqlite3.Connection, table: str, row: dict) -> None:
+def insert(db: sqlite3.Connection, table: str, row: dict[str, Any]) -> None:
     """Insert the fields of *row* that *table* has; table names come from this file only."""
     known = {column[1] for column in db.execute(f"pragma table_info({table})")}
     names = [name for name in row if name in known]
@@ -60,7 +61,7 @@ def insert(db: sqlite3.Connection, table: str, row: dict) -> None:
     )
 
 
-def times(rows: dict) -> dict:
+def times(rows: dict[str, Any]) -> dict[str, str]:
     """When the first card was made and changed; a fixed day before there is one."""
     card = (rows["cards"] or [{}])[0]
     return {k: card.get(k, "2026-01-01 00:00:00") for k in ("created_at", "updated_at")}
