@@ -1,0 +1,191 @@
+---
+layout: default
+title: One run
+permalink: /one-run/
+---
+
+# One run: Pulseboard
+
+One card on the board asked for Pulseboard, a small service that watches web addresses and records
+every outage. This page follows that card through the pipeline on 30 December 2026: what the
+services did, where a person stepped in, and why the card stopped.
+
+<p class="verdict" markdown="1">**Result: not passed.** The app works, but the card stopped as
+blocked and needed a person. So far no run has finished by itself after the plan was approved.
+[All runs](#all-runs) are listed below.</p>
+
+## What counts as passed
+
+A run passes only when all three are true:
+
+1. the hidden acceptance test passes,
+2. TFactory runs all the tests it wrote,
+3. the card finishes by itself after a person has approved the plan.
+
+The hidden acceptance test was written and locked with a checksum before the build started. The
+pipeline never sees it. A small reference version of the app passes it 22 of 22, and six
+deliberately broken versions each fail the matching test. Its content is not published, so that it
+stays hidden for later runs.
+
+## The card
+
+The brief is one page: an uptime monitor in Python with FastAPI and SQLite, a web page without a
+build step, and 14 acceptance criteria. Among them: check every monitor in the background, mark it
+down after two failed checks in a row, open exactly one incident per outage, and keep everything
+after a restart.
+
+The repository was empty at the start. It is public:
+[olafkfreund/e2e-20261230-pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard).
+
+<figure class="shot" markdown="0">
+  <img src="{{ '/assets/showcase/cfactory-backlog.webp' | relative_url }}" alt="The Pulseboard card in the CFactory backlog with 14 acceptance criteria and the state of its three stages" loading="lazy">
+  <figcaption>The card in the CFactory backlog, after the run.</figcaption>
+</figure>
+
+## Timeline
+
+30 December 2026, times in UTC. Two kinds of people appear. The **owner** of the project approved
+the plan personally. The **operator** is an AI assistant that runs these test runs for the owner:
+it ran the card, fixed PFactory and ran the hidden test. It is not part of the pipeline.
+
+<div class="table-wrap table-wrap--wide" markdown="1">
+
+| Time | Who | What happened |
+|---|---|---|
+| 16:38 | Operator | Runs the card on the CFactory board. Planning only. |
+| 16:38 | PFactory | Has a plan ready within seconds: 16 tasks, review score 0.98. |
+| 16:38 | Operator | Does not pass it on for approval. Its test task asks for JavaScript test files in a Python service. |
+| 17:15 | Operator | PFactory 0.11.2, with the fix, is live ([PFactory #1345](https://github.com/olafkfreund/PFactory/issues/1345)). |
+| 17:25 | Operator | Has the same card planned again. The brief is unchanged. |
+| 17:36 | Owner | Approves the plan. From here on nobody helps. |
+| 17:36 | Pipeline | The code stage starts. |
+| 18:11 | AIFactory | Code done after 35 minutes: 13 of 13 tasks, 95 tests of its own, its own review passed. Opens [pull request 1](https://github.com/olafkfreund/e2e-20261230-pulseboard/pull/1) and starts TFactory. |
+| 19:01 | TFactory | Reports that 2 of its 21 tests did not run. |
+| 19:01 | CFactory | Sets the card to blocked, 1 hour 25 minutes after the approval. |
+| After | Operator | Runs the hidden acceptance test and tries the page in a browser. |
+
+</div>
+
+## The plan and its approval
+
+PFactory wrote the plan and reviewed it itself. The first plan was turned down: the brief
+says the web page is "plain HTML, CSS and JavaScript", and PFactory took that for the language of
+the whole project. That was fixed in PFactory, not in the brief. The second plan had 16 tasks and
+was approved by the owner at 17:36:30. In these runs the approval is the one step a person is meant
+to take. (A card of the low or medium tier can skip planning and go straight to code; these cards
+were planned.)
+
+<figure class="shot" markdown="0">
+  <img src="{{ '/assets/showcase/pfactory-plan.webp' | relative_url }}" alt="The approved Pulseboard plan in PFactory with a review score of 0.9786 and seven review lenses" loading="lazy">
+  <figcaption>The approved plan in PFactory with its own review.</figcaption>
+</figure>
+
+## The code
+
+AIFactory built the plan in 35 minutes and opened a pull request with 14 commits, 38 files and
+4,232 added lines. It holds the service, the web page, a CI workflow and 95 tests. You can read all
+of it in the [pull request](https://github.com/olafkfreund/e2e-20261230-pulseboard/pull/1), which
+is still open: merging is left to a person.
+
+## The tests
+
+TFactory writes its own tests instead of relying on the coder's. Here it wrote 21 and ran them
+against the build: 13 accepted, 6 flagged for timing, 2 not run. Two tests that did not run are
+enough to stop a card.
+
+<figure class="shot" markdown="0">
+  <img src="{{ '/assets/showcase/tfactory-verdicts.webp' | relative_url }}" alt="TFactory verdicts for Pulseboard: 6 flagged, 13 accepted, 0 rejected" loading="lazy">
+  <figcaption>TFactory's verdict per test: 13 accepted, 6 flagged, none rejected. The two that did not run have no verdict.</figcaption>
+</figure>
+
+<figure class="shot" markdown="0">
+  <img src="{{ '/assets/showcase/tfactory-acceptance.webp' | relative_url }}" alt="The Acceptance tab: 9 of 14 acceptance criteria verified, 3 flagged only, 2 unverified" loading="lazy">
+  <figcaption>Each requirement next to its tests. 9 of 14 are verified, and the page says that this is not a full pass.</figcaption>
+</figure>
+
+## The app
+
+After the card stopped, the hidden acceptance test ran against a fresh install of the last commit
+of the build (`c3c16e3`): 22 of 22 passed, in 69 seconds. The web page was tried in a browser:
+add a monitor, refused input shown with its reason, pause, resume, delete, state and open incident,
+an update within 5 seconds, and HTML in a name shown as text. All worked.
+
+<figure class="shot" markdown="0">
+  <img src="{{ '/assets/showcase/pulseboard-page.webp' | relative_url }}" alt="The Pulseboard web page with three monitors, two up and one down, and one open incident" loading="lazy">
+  <figcaption>The app the run built, started on 31 December 2026 with three sample monitors. One address does not answer, and the app has opened an incident for it.</figcaption>
+</figure>
+
+## Why the card was blocked
+
+- **Two tests never ran.** Another build on the same machine stopped the build of their test
+  environment ([TFactory #2039](https://github.com/olafkfreund/TFactory/issues/2039)).
+- **Packages had no version limit.** The pipeline's rules ask for one, and AIFactory's final
+  checks, which should have caught it, did not run for this plan
+  ([AIFactory #2618](https://github.com/olafkfreund/AIFactory/issues/2618)).
+- **One of the two tests was wrong as well.** It expected an incident after one failed check; the
+  brief says two. The app was right.
+- **TFactory's tests broke the app's own test run.** With them added, `pytest` stopped before
+  running anything ([TFactory #2041](https://github.com/olafkfreund/TFactory/issues/2041)).
+
+Either of the first two is enough to block the card. All three issues were fixed and released the
+same evening, as AIFactory 3.30.1 and TFactory 0.15.6, before the next run was built.
+
+## Cost
+
+Model cost as the services reported it: coding at least $6.10, testing $3.86. Planning is not
+included.
+
+## Every human step
+
+The decision in step 4 was the owner's. Everything else was done by the operator, the AI assistant that runs these
+test runs for the owner; they count as help from outside the pipeline all the same.
+
+1. Wrote the brief and the hidden acceptance test, before the run.
+2. Ran the card.
+3. Turned down the first plan, fixed PFactory and had the card planned again.
+4. Approved the second plan: the owner decided, the operator entered the approval.
+5. After the card stopped: ran the hidden test, tried the page, and looked for the causes.
+
+Between step 4 and step 5 nobody touched the run.
+
+## All runs {#all-runs}
+
+Five runs so far, three different apps, each in its own public repository. None has passed.
+
+<div class="table-wrap table-wrap--wide" markdown="1">
+
+| Run | Date | App | Hidden test | TFactory's tests | Finished by itself | Where it stopped |
+|---|---|---|---|---|---|---|
+| 1 | 28 Dec 2026 | [Roombook](https://github.com/olafkfreund/e2e-20261228-roombook), room booking | 18 of 18 | 2 of 17 rejected | No | Sent to a person: three packages without a version limit. A person also had to start the planning, reword the brief twice for the plan review and pass the plan on by hand. |
+| 2 | 29 to 30 Dec 2026 | [Stockroom](https://github.com/olafkfreund/e2e-20261229-stockroom), stock keeping | 14 of 14 | 26 of 26 ran | No | Blocked for one reason: four packages without a version limit. No help after the approval. |
+| 3 | 30 Dec 2026 | [Pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard), uptime monitor | 22 of 22 | 19 of 21 ran | No | Blocked: two tests did not run. The story above. |
+| 4 | 30 Dec 2026 | [Pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard-2), same brief | Not run | 16 of 18 ran | No | AIFactory stopped after 2 of 9 steps and still reported the code as done. TFactory refused the unfinished app and blocked the card. |
+| 5 | 30 to 31 Dec 2026 | [Pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard-3), same brief | Not run yet | Not reached | No, still open | Paused after 9 of 11 steps: the coder found a bug in the app's scheduler and asked a person how to go on. By 31 December nobody had answered. |
+
+</div>
+
+What each run changed:
+
+- **Run 1** needed a person to start the planning and to pass the approved plan on, and the card
+  never showed where the work was.
+- **Run 2** needed one piece of hand work before the approval: a sentence was taken out of the plan
+  after a false privacy alarm in the plan review
+  ([PFactory #1337](https://github.com/olafkfreund/PFactory/issues/1337)). After it, a check for
+  version limits was added to the build ([AIFactory #2614](https://github.com/olafkfreund/AIFactory/issues/2614)).
+- **Run 4** used the fixes from run 3. One of them let the build run steps in parallel for the first
+  time, and that path failed ([AIFactory #2622](https://github.com/olafkfreund/AIFactory/issues/2622)).
+  It cost $1.87 for coding and $3.03 for testing.
+- **Run 5** built parallel steps for the first time. The coder's question expired after 30 minutes;
+  as built at the time, the build then waited for a person and did not use the coder's suggested answer. The
+  card did not show that it was waiting ([CFactory #771](https://github.com/olafkfreund/CFactory/issues/771)).
+  AIFactory 3.30.3 changes that rule: a question nobody answers in time goes on with the coder's
+  own suggestion, unless it asks for permission or has no suggestion.
+
+<!-- next run: add one row to the table above and one bullet here -->
+
+## What comes next
+
+A sixth run with the same brief is planned once run five has ended and the fixes are released.
+Its row will be added to the table, whatever the result.
+
+Want to try it? [Get started]({{ '/run-locally/' | relative_url }}).

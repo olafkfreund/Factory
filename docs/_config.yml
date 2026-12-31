@@ -1,5 +1,5 @@
 title: Factory
-description: A governed, verified, observable autonomous software factory — PFactory plans it, AIFactory builds it, TFactory verifies it, and CFactory watches over all three. Four composable products, one PARR pipeline.
+description: "An open, self-hosted pipeline that takes a card on a board through a reviewed plan, code and independently run tests, with a person approving at the gates."
 
 # Keep the remote theme reference so the legacy Pages auto-builder is happy,
 # but override its layout via _layouts/default.html (local layouts always win).
@@ -38,7 +38,3 @@ exclude:
 
 repo_url: https://github.com/olafkfreund/Factory
 
-# Proof / comparison page (Factory#249). The live topnav is hardcoded in
-# _layouts/default.html; to surface this in the nav, add one entry there:
-#   <li><a href="{{ '/proof/' | relative_url }}">Proof</a></li>
-proof_url: /proof/
