@@ -20,6 +20,13 @@ AIFactory turns approved work into a code change on its own Git branch.
   <figcaption>A finished build: 13 steps, each with what it had to do, and an open pull request.</figcaption>
 </figure>
 
+<figure class="shot" markdown="0">
+  <video controls muted playsinline preload="none" poster="{{ '/assets/showcase/clip-code.webp' | relative_url }}" aria-label="The Pulseboard build: brief, thirteen steps and token use">
+    <source src="{{ '/assets/showcase/clip-code.mp4' | relative_url }}" type="video/mp4">
+  </video>
+  <figcaption>15 seconds, no sound: the brief, a scroll through the 13 finished steps, and the tokens and $6.10 they used. Recorded on a local copy with the data of run 3.</figcaption>
+</figure>
+
 <div class="tour-sec" markdown="1">
 
 ## Inputs and outputs

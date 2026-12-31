@@ -31,6 +31,78 @@
     "taken": "2026-12-31",
     "how": "scripts/showcase/shots.py"
   },
+  "clip-board.mp4": {
+    "shows": "cfactory",
+    "version": "caf0120",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/clips.py"
+  },
+  "clip-board.webp": {
+    "shows": "cfactory",
+    "version": "caf0120",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/clips.py"
+  },
+  "clip-code.mp4": {
+    "shows": "aifactory",
+    "version": "3.30.2",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/clips.py"
+  },
+  "clip-code.webp": {
+    "shows": "aifactory",
+    "version": "3.30.2",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/clips.py"
+  },
+  "clip-plan.mp4": {
+    "shows": "pfactory",
+    "version": "0.11.2",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/clips.py"
+  },
+  "clip-plan.webp": {
+    "shows": "pfactory",
+    "version": "0.11.2",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/clips.py"
+  },
+  "clip-test.mp4": {
+    "shows": "tfactory",
+    "version": "0.15.6",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/clips.py"
+  },
+  "clip-test.webp": {
+    "shows": "tfactory",
+    "version": "0.15.6",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/clips.py"
+  },
+  "clip-tour.mp4": {
+    "shows": "the four portals",
+    "version": "as in the four clips it joins",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "the four clips joined with ffmpeg"
+  },
   "pfactory-plan.webp": {
     "shows": "pfactory",
     "version": "0.11.2",
@@ -46,6 +118,14 @@
     "run_date": "2026-12-30",
     "taken": "2026-12-31",
     "how": "the app at commit c3c16e3 with three sample monitors"
+  },
+  "rfactory-standup.webp": {
+    "shows": "rfactory",
+    "version": "main on 2026-12-31",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "web/server.js with a local-git scope on a clone of the run's repository"
   },
   "tfactory-acceptance.webp": {
     "shows": "tfactory",
@@ -63,14 +143,6 @@
     "taken": "2026-12-31",
     "how": "scripts/showcase/shots.py"
   },
-  "tfactory-status.webp": {
-    "shows": "tfactory",
-    "version": "0.15.6",
-    "run": "olafkfreund/e2e-20261230-pulseboard",
-    "run_date": "2026-12-30",
-    "taken": "2026-12-31",
-    "how": "scripts/showcase/shots.py"
-  },
   "tfactory-verdicts.webp": {
     "shows": "tfactory",
     "version": "0.15.6",
@@ -78,5 +150,13 @@
     "run_date": "2026-12-30",
     "taken": "2026-12-31",
     "how": "scripts/showcase/shots.py"
+  },
+  "tour.gif": {
+    "shows": "the four portals",
+    "version": "as in the four clips it joins",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "the four clips joined with ffmpeg"
   }
 }

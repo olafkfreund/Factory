@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="RFactory">
+  <!-- RFactory logo: a voice in the call, in Gruvbox orange on bg0 -->
+  <rect width="256" height="256" rx="56" fill="#282828"/>
+  <path d="M 72 60 L 184 60 a 20 20 0 0 1 20 20 L 204 152 a 20 20 0 0 1 -20 20 L 124 172 L 88 204 L 88 172 L 72 172 a 20 20 0 0 1 -20 -20 L 52 80 a 20 20 0 0 1 20 -20 Z" stroke="#fe8019" stroke-width="14" stroke-linejoin="round"/>
+  <g stroke="#ebdbb2" stroke-width="14" stroke-linecap="round">
+    <path d="M 92 106 L 92 126"/>
+    <path d="M 128 90 L 128 142" stroke="#fabd2f"/>
+    <path d="M 164 106 L 164 126"/>
+  </g>
+</svg>

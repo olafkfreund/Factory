@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import ast
 import datetime
+import json
 import re
 import shutil
 import subprocess
@@ -63,6 +64,7 @@ import check_orphaned_pr_commits as orphan_gate
 import check_pin_freshness as pin_gate
 import check_planning_card_conformance as card_gate
 import check_security_fork_drift as fork_gate
+import check_showcase as showcase_gate
 import check_sink_coverage as sink_gate
 import check_test_collection as collection_gate
 import check_test_home_isolation as home_gate
@@ -106,6 +108,8 @@ _COVERED: dict[str, str] = {
     "check_test_collection.py": "test_test_collection_gate_is_honest",
     # Factory#3948.
     "check_artifact_approvals.py": "test_artifact_approvals_gate_is_honest",
+    # Factory#4096.
+    "check_showcase.py": "test_showcase_gate_is_honest",
 }
 
 # Gates deliberately out of scope, each with the reason stated. Named, not
@@ -1042,6 +1046,26 @@ def test_test_home_isolation_gate_is_honest(
         "the pass path must state how many files it watched, or 'untouched' is a "
         "claim with no scope attached"
     )
+
+
+def test_showcase_gate_is_honest(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The pass path names every file it checked, and an empty folder is not a pass."""
+    folder = tmp_path / "docs/assets/showcase"
+    folder.mkdir(parents=True)
+    (tmp_path / "README.md").write_text('<img src="docs/assets/showcase/a.webp" alt="A board">')
+    (folder / "sources.json").write_text("{}")
+    assert showcase_gate.main(tmp_path) == 1
+
+    (folder / "a.webp").write_bytes(b"x")
+    source = {"a.webp": dict.fromkeys(showcase_gate.FIELDS, "x")}
+    (folder / "sources.json").write_text(json.dumps(source))
+    capsys.readouterr()
+    assert showcase_gate.main(tmp_path) == 0
+    assert "1 file(s)" in (out := capsys.readouterr().out)
+    assert "a.webp" in out
+
+    (folder / "a.webp").unlink()
+    assert showcase_gate.main(tmp_path) == 1
 
 
 def _liveness_api(

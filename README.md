@@ -12,6 +12,10 @@ code and independently run tests, with a person approving at the gates.
 [Get started](https://factory.freundcloud.com/run-locally/) ·
 [Blog](https://factory.freundcloud.com/blog/)
 
+<img src="docs/assets/showcase/tour.gif" width="880" alt="A walk through the four portals: a card on the board, its reviewed plan, the build steps and the test verdicts">
+
+<sub>One real card, recorded on a local copy with the data of the run of 30 December 2026.</sub>
+
 </div>
 
 ---

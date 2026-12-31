@@ -12,7 +12,10 @@ permalink: /rfactory/
 
 RFactory brings an AI participant named Factory into Google Meet and Microsoft Teams calls.
 
-<!-- picture: rfactory-standup -->
+<figure class="tour-hero" markdown="0">
+  <img src="{{ '/assets/showcase/rfactory-standup.webp' | relative_url }}" alt="The RFactory standup page with one branch in progress for the Pulseboard repository" loading="lazy">
+  <figcaption>The standup page in read-only mode, on a local clone of the public Pulseboard repository. No call was made.</figcaption>
+</figure>
 
 <div class="tour-sec" markdown="1">
 
