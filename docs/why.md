@@ -180,7 +180,7 @@ We **complement** the coding agents you already use — we don't ask you to repl
 the agentic SDLC — so you can move at AI speed and still trust, prove and audit what
 ships.*
 
-[Meet the products →](/#products) &nbsp;·&nbsp; [See the roadmap →](/roadmap/) &nbsp;·&nbsp; [Read the blog →](/blog/)
+[Meet the services →](/#services) &nbsp;·&nbsp; [See the roadmap →](/roadmap/) &nbsp;·&nbsp; [Read the blog →](/blog/)
 
 ---
 

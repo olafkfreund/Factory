@@ -1,63 +1,76 @@
 ---
 layout: default
-title: TFactory — a guided tour
+title: TFactory
+permalink: /tfactory/
 ---
 
 <style>
 .tour-hero{margin:1.6rem 0 0.4rem}
 .tour-hero img{width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 50px rgba(0,0,0,.45)}
 .tour-hero figcaption{font-size:.82rem;opacity:.7;margin-top:.5rem;font-family:'JetBrains Mono',monospace;text-align:center}
-.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin:1.4rem 0 2rem}
-.gallery figure{margin:0;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.10);border-radius:12px;overflow:hidden;transition:transform .18s ease,box-shadow .18s ease}
-.gallery figure:hover{transform:translateY(-3px);box-shadow:0 12px 34px rgba(0,0,0,.4)}
-.gallery img{display:block;width:100%;height:auto}
-.gallery figcaption{padding:.7rem .9rem;font-size:.85rem;line-height:1.4;opacity:.85}
-.gallery figcaption b{display:block;font-family:'JetBrains Mono',monospace;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;opacity:.65;margin-bottom:.2rem}
 .tour-sec{padding-top:1.2rem;border-top:1px solid rgba(255,255,255,.08);margin-top:1.6rem}
 </style>
 
-# TFactory — a guided tour
+# TFactory
 
-**TFactory** generates and runs tests across modality lanes (unit, browser, API, integration,
-mutation) and grades every generated test on a **5-signal verdict** — coverage delta, stability
-re-runs, mutation kills, lint, and semantic relevance — then posts a ranked triage report to
-your PR. Meaningful tests, not a green bar.
-
-[Visit TFactory →](https://tfactory.freundcloud.com/) · [Latest news](https://tfactory.freundcloud.com/blog/)
+TFactory runs its own tests against a built change and shows what the tests proved.
 
 <figure class="tour-hero" markdown="0">
-  <img src="{{ '/assets/screenshots/evidence/mfa-04-evidence-tab.png' | relative_url }}" alt="TFactory Evidence tab with a recording and screenshots of a browser test">
-  <figcaption>The Evidence tab — the recording and screenshots of one browser test</figcaption>
+  <img src="{{ '/assets/showcase/tfactory-verdicts.webp' | relative_url }}" alt="TFactory verdicts: 6 flagged, 13 accepted, 0 rejected tests with their signals">
+  <figcaption>The verdict for each generated test, with the reason for every flag.</figcaption>
 </figure>
 
 <div class="tour-sec" markdown="1">
 
-## Tests you can trust
+## Inputs and outputs
 
-Each modality lane produces real evidence — screenshots, video, HAR, mutants — and every
-generated test is scored, so what lands on your PR is a ranked, explained verdict rather than a
-coverage number.
+**In.** A branch or pull request and the acceptance criteria to verify.
 
-</div>
+**Out.** A verification verdict, a triage report and the available test evidence.
 
-<div class="gallery" markdown="0">
-  <figure><img src="{{ '/assets/screenshots/evidence/mfa-otp-challenge.png' | relative_url }}" alt="Browser test at a one-time-password step"><figcaption><b>Browser lane</b>A test signs in through a one-time-password step.</figcaption></figure>
 </div>
 
 <div class="tour-sec" markdown="1">
 
-## Feeds the live verify map, and proves the verdict
+## Where a person decides
 
-TFactory exposes per-subtask lane and `started_at` / `completed_at` timing on
-`/api/tasks/{id}`, which CFactory aggregates into the test-stage of its
-[live execution diagram](cfactory.md) — a lane pipeline
-(unit → browser → api → integration → mutation) you watch fill in live, with a
-subtask `stuck` driving the stalled state. The verify leg also honours the
-[RFC-0001a evidence gates](rfc/0001a-completion-evidence-gates.md): reaching a
-terminal phase is not a pass — a verify only claims success with a non-null
-verdict and tests actually executed, so a null-verdict run is reported as
-failed.
+Read the **Acceptance** and **Report** tabs before deciding whether the change is ready to merge. A failed stage leaves the card blocked.
 
 </div>
 
-[← Back to the products]({{ '/#products' | relative_url }})
+<div class="tour-sec" markdown="1">
+
+## What you can do
+
+- Follow the run in **Status** and see which test lanes ran in **Lanes**.
+- Open **Verdicts** to see which generated tests were accepted, flagged or rejected.
+- Read the test signals, including stability and coverage when measured.
+- Use **Acceptance** to see which criteria have evidence and which are still unverified.
+- Open **Report** for the triage summary and **Logs** for the run details.
+- See browser screenshots and recordings in **Evidence** when a run collected them.
+- Open **Regression** to see the regression run history.
+
+</div>
+
+<figure class="shot" markdown="0">
+  <img src="{{ '/assets/showcase/tfactory-evidence.webp' | relative_url }}" alt="The Evidence tab with browser recordings of the tested app" loading="lazy">
+  <figcaption>Recordings that the browser tests made of the app under test.</figcaption>
+</figure>
+
+<div class="tour-sec" markdown="1">
+
+## Run it
+
+Follow [Get started]({{ '/run-locally/' | relative_url }}#start-pfactory-aifactory-and-tfactory).
+
+</div>
+
+<div class="tour-sec" markdown="1">
+
+## Limits
+
+Sending a failed-verification handback to AIFactory is off by default. The evidence available depends on the test lanes and what actually ran.
+
+</div>
+
+[Repository](https://github.com/olafkfreund/TFactory) · [Product site](https://tfactory.freundcloud.com/)

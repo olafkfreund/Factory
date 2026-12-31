@@ -4,95 +4,106 @@
 
 # Factory
 
-**The governance, verification & observability layer for the agentic SDLC.**
-
-Move at AI speed — and still trust, prove and audit what ships.
+Factory is an open, self-hosted pipeline that takes a card on a board through a reviewed plan,
+code and independently run tests, with a person approving at the gates.
 
 [Website](https://factory.freundcloud.com/) ·
-[Why Factory](https://factory.freundcloud.com/why/) ·
-[Roadmap](https://factory.freundcloud.com/roadmap/) ·
+[One run](https://factory.freundcloud.com/one-run/) ·
+[Get started](https://factory.freundcloud.com/run-locally/) ·
 [Blog](https://factory.freundcloud.com/blog/)
 
 </div>
 
 ---
 
-This is the **program/meta repository** for the Factory family — cross-cutting plans,
-epics, and the shared **PARR pipeline** (Prepare · Act · Reflect · Review) that spans
-all the products. Work that touches a single product lives in that product's repo;
-work that spans the family lives here.
+This repository is the hub of the project. It holds what the services share: the website, the
+contracts between the services, the coding standards, the CI scripts and the `factory` command line
+tool. Each service has its own repository.
 
-## The family
+## Status on 31 December 2026
 
-| Stage | Product | What it does |
-|------|---------|--------------|
-| 🧭 **Prepare / Plan + Review** | [PFactory](https://github.com/olafkfreund/PFactory) | Governed planning grounded in live cloud/Backstage context, review gates with citations, human approval → governed GitHub issues |
-| 🛠️ **Act** | [AIFactory](https://github.com/olafkfreund/AIFactory) | Spec-first plan → code → QA in isolated worktrees; multi-provider; can delegate to other coding agents |
-| 🧪 **Reflect / Review** | [TFactory](https://github.com/olafkfreund/TFactory) | Autonomous test generation + execution, graded on a 5-signal verdict (coverage delta, stability, mutation, lint, semantic relevance) |
-| 🛰️ **Review / Observe** | [CFactory](https://github.com/olafkfreund/CFactory) | The control tower — one cockpit threading plan→code→test, with an advise-and-confirm copilot |
+Between 28 and 31 December 2026 the pipeline was given five cards, each asking for a small,
+complete app in an empty repository.
+
+- **Works:** a card starts planning, an approved plan starts the build, the build ends in a pull
+  request and hands over to testing. Three of the built apps passed an acceptance test the
+  pipeline never saw (18 of 18, 14 of 14, 22 of 22).
+- **Needs a person:** approving the plan of a planned card (a low or medium tier card moved
+  straight to Ready is coded without a plan), answering a coder's question that asks for
+  permission or has no suggestion, deciding about a blocked card, merging the pull request.
+- **Not proven yet:** a card that finishes by itself after the plan is approved. None of the five
+  runs did. The fifth is paused at a question from the coder. No run deployed anything.
+
+Released versions: PFactory 0.11.2, AIFactory 3.30.2 (3.30.3 is on its way), TFactory 0.15.6.
+
+## The five services
+
+| Service | Its job |
+|---|---|
+| [PFactory](https://github.com/olafkfreund/PFactory) | Plans. Turns a brief into a plan with tasks, reviews it and waits for a person to approve. |
+| [AIFactory](https://github.com/olafkfreund/AIFactory) | Codes. Builds the approved plan on its own branch and opens a pull request. |
+| [TFactory](https://github.com/olafkfreund/TFactory) | Tests. Writes and runs its own tests against the build, apart from the coder. |
+| [CFactory](https://github.com/olafkfreund/CFactory) | The cockpit. A board of cards; each card shows its plan, code and test stage. |
+| [RFactory](https://github.com/olafkfreund/RFactory) | The voice way in. A bot that joins team calls, runs standups from the board and proposes changes that need approval. |
 
 ```
-PFactory ──▶ AIFactory ──▶ TFactory          … all observed & steered by …  CFactory
- (Plan)        (Act)        (Verify)                                          (Cockpit)
+            card             plan            code             tests
+CFactory ──────▶ PFactory ──────▶ AIFactory ──────▶ TFactory
+   ▲                  a person approves the plan
+   └── RFactory: the same board, from a team call
 ```
 
-## Where we sit in the market
+## See one run
 
-AI code generation is commoditizing fast — and Factory deliberately does **not**
-compete there. We sit in the layer *around* the coding agents: **govern → build →
-verify → observe.**
+[One run](https://factory.freundcloud.com/one-run/) follows one card, an uptime monitor called
+Pulseboard, from the brief to the point where it stopped: the times, the plan, the code, the tests,
+the cost, every step a person took, and a table of all five runs. The code of each run is public,
+for example [e2e-20261230-pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard).
 
-The market is large and growing (AI code tools ≈ **$8–10B in 2025–26 → $30–91B by
-2033–35**), but the value is migrating from *writing* code to **trusting, governing
-and verifying** it. The 2026 signal is stark: **84% of developers use AI coding tools,
-but only 29% trust the output**; verification is the bottleneck; and the **EU AI Act**
-(high-risk rules from **Aug 2, 2026**) makes logging, human oversight and audit
-mandatory. That trust-and-governance gap is the layer Factory occupies.
+## Quick start
 
-> **Honest note:** Factory is an early, open project — no market-share or revenue claims.
-> We claim a *position*: the trust/governance/observability layer for the agentic SDLC.
+The `factory` command line tool talks to the services you have running.
 
-## Why choose us
+```bash
+git clone https://github.com/olafkfreund/Factory && cd Factory
+nix run .#factory -- --help                # with Nix
+uv tool install ./shared/factory-cli       # without Nix
+factory doctor                             # which services answer, and with which version
+```
 
-- **Complement, don't replace** — wrap the coding agents you already use (Copilot,
-  Cursor, Claude Code, Codex, Devin) rather than competing with them.
-- **Trust by construction** — review gates + human approval (PFactory), a 5-signal test
-  verdict (TFactory), and cross-pipeline observability (CFactory).
-- **Audit-ready** — human-approval gates, HMAC-anchored audit logs and completion-event
-  records: the evidence the EU AI Act asks for.
-- **Model-agnostic & future-proof** — a multi-provider factory (Claude, OpenAI, Gemini,
-  Ollama, vLLM, Codex, Copilot CLI), MCP interop, executor delegation, and BYO/air-gapped
-  models. A new model or agent is a small adapter, not a rewrite.
-
-→ Full positioning, real-life scenarios (solo dev → regulated enterprise), and the
-integration story: **[factory.freundcloud.com/why](https://factory.freundcloud.com/why/)**
+To start the services themselves, follow
+[Get started](https://factory.freundcloud.com/run-locally/).
 
 ## Repository layout
 
-- `docs/` — the Jekyll site published at [factory.freundcloud.com](https://factory.freundcloud.com/)
-- `standards/` — the shared code and CI baseline every service vendors:
-  [`coding-standards.md`](standards/coding-standards.md) (the rules CI comments
-  cite by number, e.g. "rule 4.7"), plus the canonical `ruff.toml`, `mypy.ini`
-  and `tsconfig.base.json`. Consume it per
-  [`standards/README.md`](standards/README.md); services may only tighten.
-- `scripts/` — hub canonicals (branch-protection-as-code, the lint ratchet, gate
-  preflights). Several are vendored into the service repos, so fix them here
-  rather than in a copy.
-- `intent/`, `spec/`, `plan/` — the why, what and how of each task, one
-  `YYYY-MM-DD-<issue>-<slug>.md` per task. A design that was considered and
-  rejected is recorded, with the reason, in the `## Alternatives rejected`
-  section of the spec (or RFC in `docs/rfc/`) that rejected it; there is no
-  separate `rejected/` index (#3591). Search them before proposing a design:
-  `git grep -n -A40 '^## .*Alternatives' spec docs/rfc`. Proposing a
-  rejected design again needs new evidence, cited in the new spec.
-- Program planning & cross-cutting epics — see [Issues](https://github.com/olafkfreund/Factory/issues)
-  and the [Factory Program board](https://github.com/users/olafkfreund/projects/1)
+- `docs/`: the website at [factory.freundcloud.com](https://factory.freundcloud.com/) (Jekyll).
+- `shared/`: code the services share, among it `factory-cli` (the `factory` tool),
+  `factory-contracts`, `factory-common` and `factory-ui`.
+- `apis/`, `contracts/`: the written interfaces between the services (OpenAPI, MCP, events) and the
+  language descriptors.
+- `standards/`: the code and CI baseline every service copies. Start with
+  [`standards/README.md`](standards/README.md); CI comments cite
+  [`coding-standards.md`](standards/coding-standards.md) by rule number.
+- `scripts/`: the CI scripts. Several are copied into the service repositories, so fix them here.
+- `intent/`, `spec/`, `plan/`: the why, what and how of each task, one
+  `YYYY-MM-DD-<issue>-<slug>.md` per task.
+- `tests/`, `verify/`: tests for the scripts, and the verification ledger.
+- `techdocs/`, `mkdocs.yml`, `catalog-info.yaml`, `product-catalogs/`: Backstage catalog and docs.
+- `review/`, `templates/`, `prototypes/`, `benchmarks/`: review checklists, a deploy template,
+  experiments and benchmark data.
 
-## Project management
+## How work is tracked
 
-The family is managed as one program across five repos on a single
-[GitHub Project](https://github.com/users/olafkfreund/projects/1). Cross-cutting epics
-live here in `Factory`; product-specific work lives in each product repo and is linked
-up via cross-repo sub-issues. The current focus is the **PARR spine** (a shared
-correlation key, a normalized completion-event schema, and a canonical port map) that
-lets the four products cooperate — and lets CFactory observe them.
+- Work that touches more than one service is an [issue here](https://github.com/olafkfreund/Factory/issues).
+  Work on one service is an issue in its repository. One
+  [project board](https://github.com/users/olafkfreund/projects/1) shows them all.
+- A task that touches more than one file gets a plan in `plan/` (larger ones also `intent/` and
+  `spec/`), and a person approves it before any code changes.
+- A design that was turned down is kept, with the reason, under `## Alternatives rejected` in its
+  spec or RFC. Search before proposing one again:
+  `git grep -n -A40 '^## .*Alternatives' spec docs/rfc`.
+
+## Licence
+
+This repository is under the [MIT licence](LICENSE). Each service carries its own licence file;
+RFactory is under AGPL-3.0.

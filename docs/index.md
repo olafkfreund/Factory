@@ -1,250 +1,115 @@
 ---
 layout: default
 title: Home
-mermaid: true
 ---
 
-<style>
-.hero{position:relative;padding:2.6rem 0 1.2rem;text-align:left}
-.hero .eyebrow{font-family:'JetBrains Mono',monospace;font-size:.72rem;letter-spacing:.22em;text-transform:uppercase;color:#fe8019;opacity:.95;margin-bottom:.7rem}
-.hero h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.05;font-weight:800;margin:.2rem 0 .6rem;
-  background:linear-gradient(100deg,#b8bb26 0%,#83a598 38%,#fabd2f 70%,#fe8019 100%);
-  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-  background-size:200% auto;animation:heroSheen 7s linear infinite}
-@keyframes heroSheen{to{background-position:200% center}}
-.hero .lede{font-size:1.12rem;max-width:46rem;opacity:.92}
-.hero .lede b{color:#ebdbb2}
-.hero .chips{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem}
-.hero .chips span{font-family:'JetBrains Mono',monospace;font-size:.72rem;letter-spacing:.06em;
-  border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:.28rem .7rem;background:rgba(255,255,255,.03)}
-.hero .chips span.p{color:#83a598}.hero .chips span.a{color:#fe8019}.hero .chips span.r{color:#b8bb26}.hero .chips span.v{color:#fabd2f}
-.hero-shot{margin:1.8rem 0 0}
-.hero-shot img{width:100%;height:auto;border-radius:12px;border:1px solid rgba(255,255,255,.10);box-shadow:0 10px 34px rgba(0,0,0,.45)}
-.hero-shot figcaption{font-size:.82rem;opacity:.72;margin-top:.5rem;font-family:'JetBrains Mono',monospace;line-height:1.5}
-.prod-shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:1.4rem 0}
-.prod-shots img{width:100%;height:auto;border-radius:10px;border:1px solid rgba(255,255,255,.10);box-shadow:0 8px 28px rgba(0,0,0,.35)}
-.prod-shots figure{margin:0}
-.prod-shots figcaption{font-size:.8rem;opacity:.7;margin-top:.35rem;font-family:'JetBrains Mono',monospace}
-.prod{padding:1.4rem 0;border-top:1px solid rgba(255,255,255,.08)}
-.prod-head{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
-.prod-head img{height:34px;width:auto}
-.prod-tag{font-family:'JetBrains Mono',monospace;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;opacity:.7;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:.18rem .6rem}
-.parr{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:14px;margin:1.6rem 0}
-.parr .step{position:relative;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:1.05rem 1rem 1.05rem 1.15rem;
-  background:rgba(255,255,255,.02);overflow:hidden;isolation:isolate;
-  animation:parrRise .55s cubic-bezier(.2,.7,.3,1) both;transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease}
-.parr .step::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c);box-shadow:0 0 12px var(--c)}
-.parr .step::after{content:"";position:absolute;inset:0;z-index:-1;opacity:0;
-  background:radial-gradient(130% 90% at 0% 0%,var(--c) 0%,transparent 58%);
-  animation:parrFlow 5.2s ease-in-out infinite}
-.parr .step .pill{display:inline-flex;align-items:center;justify-content:center;width:1.55rem;height:1.55rem;border-radius:7px;
-  font-family:'JetBrains Mono',monospace;font-weight:700;font-size:.84rem;color:#1b1b1b;background:var(--c);margin-bottom:.55rem;
-  box-shadow:0 0 14px color-mix(in srgb,var(--c) 55%,transparent)}
-.parr .step b{display:block;font-size:1.06rem;margin-bottom:.22rem;color:var(--c)}
-.parr .step span{font-size:.8rem;opacity:.72;line-height:1.35}
-.parr .step:hover{transform:translateY(-4px);border-color:var(--c);box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.parr .step:nth-child(1){--c:#83a598;animation-delay:.00s}
-.parr .step:nth-child(2){--c:#fe8019;animation-delay:.10s}
-.parr .step:nth-child(3){--c:#b8bb26;animation-delay:.20s}
-.parr .step:nth-child(4){--c:#fabd2f;animation-delay:.30s}
-.parr .step:nth-child(1)::after{animation-delay:0s}
-.parr .step:nth-child(2)::after{animation-delay:1.3s}
-.parr .step:nth-child(3)::after{animation-delay:2.6s}
-.parr .step:nth-child(4)::after{animation-delay:3.9s}
-@keyframes parrRise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-@keyframes parrFlow{0%{opacity:0}4%{opacity:.24}16%{opacity:.05}24%,100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.parr .step,.parr .step::after,.hero h1{animation:none}}
-</style>
-
-<div class="hero" markdown="0">
-  <div class="eyebrow">An idea in. Shipped, tested software out.</div>
-  <h1>One factory.<br>Four products.<br>A pipeline you can govern.</h1>
-  <p class="lede">The <b>Factory</b> family turns a plan into <b>merge-ready, verified</b> software
-  through a chain of autonomous services — each useful on its own, each built to hand off to the
-  next, all following the <b>PARR</b> loop.</p>
-  <div class="chips">
-    <span class="p">PFactory · Prepare</span>
-    <span class="a">AIFactory · Act</span>
-    <span class="r">TFactory · Reflect</span>
-    <span class="v">CFactory · Review</span>
+<div class="hero hero--left" markdown="0">
+  <h1 class="hero__title">A software pipeline you run yourself, with a person at the gates</h1>
+  <p class="hero__subtitle">Factory is an open, self-hosted pipeline that takes a card on a board
+  through a reviewed plan, code and independently run tests, with a person approving at the gates.</p>
+  <div class="btn-row">
+    <a class="hero__cta" href="{{ '/one-run/' | relative_url }}">See one run</a>
+    <a class="hero__cta hero__cta--ghost" href="{{ '/run-locally/' | relative_url }}">Run it yourself</a>
   </div>
 </div>
 
-<div class="parr">
-  <div class="step"><span class="pill">P</span><b>Prepare</b><span>PFactory plans &amp; governs — grounded in your real infrastructure.</span></div>
-  <div class="step"><span class="pill">A</span><b>Act</b><span>AIFactory turns governed issues into merge-ready code.</span></div>
-  <div class="step"><span class="pill">R</span><b>Reflect</b><span>TFactory generates &amp; grades tests on a 5-signal verdict.</span></div>
-  <div class="step"><span class="pill">R</span><b>Review</b><span>CFactory observes the whole pipeline and steers it — with you in the loop.</span></div>
-</div>
+## One run in five frames
 
-<figure class="hero-shot" markdown="0">
-  <img src="{{ '/assets/screenshots/cfactory/execution-dag.png' | relative_url }}"
-       alt="The CFactory cockpit's execution DAG for a finished run: five build subtasks, dependency edges fanning into a serial chain, every node green and stamped, stage complete">
-  <figcaption>One real run, watched from the cockpit. The execution DAG is the build's own
-  task graph — every box a unit of work, every edge a dependency — and it lights up as the
-  work lands. Here: plan signed off, build green end to end, verification returned. The stamp
-  on each node means a machine did it, not a person.</figcaption>
+On 30 December 2026 one card asked for Pulseboard, a small uptime monitor. This is what happened
+to it. Times are UTC.
+
+<figure class="shot" markdown="0">
+  <img src="{{ '/assets/showcase/cfactory-board.webp' | relative_url }}" alt="The CFactory planning board with one card, Pulseboard, in the Blocked column: plan done, code done, test failed" loading="lazy">
+  <figcaption>The card on the CFactory board at the end of the run: plan done, code done, test failed. Run 3, 30 December 2026.</figcaption>
 </figure>
 
-```mermaid
-flowchart LR
-    P["PFactory<br/>Prepare · Plan"] --> A["AIFactory<br/>Act · Code"]
-    A --> T["TFactory<br/>Reflect · Verify"]
-    T --> S(["Shipped"])
-    C["CFactory · Review<br/>observe &amp; steer"] -.-> P
-    C -.-> A
-    C -.-> T
-    classDef pf fill:#2b3a37,stroke:#83a598,stroke-width:2px,color:#cfe6de,font-weight:bold;
-    classDef af fill:#3a2b18,stroke:#fe8019,stroke-width:2px,color:#f6cfa6,font-weight:bold;
-    classDef tf fill:#33360f,stroke:#b8bb26,stroke-width:2px,color:#e2e4a0,font-weight:bold;
-    classDef cf fill:#3a3115,stroke:#fabd2f,stroke-width:2px,color:#f6dd98,font-weight:bold;
-    classDef sh fill:#26331a,stroke:#b8bb26,stroke-width:2px,color:#cfe6b0,font-weight:bold;
-    class P pf; class A af; class T tf; class C cf; class S sh;
+<ol class="frames" markdown="0">
+  <li><span class="when">16:38</span><b>1. A card</b>A brief with 14 acceptance criteria goes on a card, and the card is run on the CFactory board.</li>
+  <li><span class="when">17:36</span><b>2. A plan</b>PFactory writes a plan with 16 tasks. The first plan is turned down; the owner approves the second.</li>
+  <li><span class="when">18:11</span><b>3. Code</b>AIFactory builds the app in 35 minutes, with 95 tests of its own, and opens a pull request.</li>
+  <li><span class="when">18:11 to 19:01</span><b>4. Tests</b>TFactory writes 21 tests of its own. It accepts 13 and flags 6. Two never run.</li>
+  <li class="is-stop"><span class="when">19:01</span><b>5. Blocked</b>The card stops and waits for a person. The app itself passes a separate acceptance test, 22 of 22.</li>
+</ol>
+
+The run did not pass: the card has to finish without help after the plan is approved, and it did
+not. [The full story, with every human step]({{ '/one-run/' | relative_url }}).
+
+## Status on 31 December 2026 {#status}
+
+Taken from five recorded runs between 28 and 31 December 2026.
+
+<div class="status-strip" markdown="0">
+  <div>
+    <h3>Works</h3>
+    <ul>
+      <li>A card starts planning, and an approved plan starts the build.</li>
+      <li>The build ends in a pull request and hands over to testing.</li>
+      <li>Three built apps passed an acceptance test the pipeline never saw: 18 of 18, 14 of 14 and 22 of 22.</li>
+      <li>Testing stopped a build that was not finished.</li>
+    </ul>
+  </div>
+  <div class="is-person">
+    <h3>Needs a person</h3>
+    <ul>
+      <li>Approving the plan, when a card is planned.</li>
+      <li>Answering a coder's question that asks for permission or comes without a suggestion.</li>
+      <li>Deciding what happens to a blocked card.</li>
+      <li>Merging the pull request.</li>
+    </ul>
+  </div>
+  <div class="is-open">
+    <h3>Not proven yet</h3>
+    <ul>
+      <li>A card that finishes by itself after the plan is approved: none of five runs did.</li>
+      <li>Deployment: every run stopped at a pull request.</li>
+      <li>RFactory took no part in these runs.</li>
+    </ul>
+  </div>
+</div>
+
+## Five services {#services}
+
+Each one has its own repository.
+
+<div class="table-wrap" markdown="1">
+
+| Service | Its job |
+|---|---|
+| [PFactory]({{ '/pfactory/' | relative_url }}) | Plans. Turns a brief into a plan with tasks, reviews it and waits for a person to approve. |
+| [AIFactory]({{ '/aifactory/' | relative_url }}) | Codes. Builds the approved plan on its own branch and opens a pull request. |
+| [TFactory]({{ '/tfactory/' | relative_url }}) | Tests. Writes and runs its own tests against the build, apart from the coder. |
+| [CFactory]({{ '/cfactory/' | relative_url }}) | The cockpit. A board of cards; each card shows its plan, code and test stage. |
+| [RFactory]({{ '/rfactory/' | relative_url }}) | The voice way in. A bot that joins team calls, runs standups from the board and proposes changes that need approval. |
+
+</div>
+
+## Where a person decides {#gates}
+
+1. **The plan.** A card that is planned is not built before a person approves its plan. A card of
+   the low or medium tier can also be moved straight to Ready; then the code starts without a plan.
+2. **Questions.** When the coder asks, the build waits. From AIFactory 3.30.3 on, a question nobody
+   answers within the time limit goes on with the coder's own suggestion. A question that asks for
+   permission, or has no suggestion, keeps waiting for a person.
+3. **A blocked card.** When testing or a check stops a card, a person decides what comes next.
+4. **The merge.** The pipeline opens a pull request. In the recorded runs a person has to merge it.
+5. **Changes proposed in a call.** RFactory applies them only after an approver agrees.
+
+## Start {#start}
+
+The `factory` command line tool talks to the services you have running. From a clone of the
+[Factory repository](https://github.com/olafkfreund/Factory):
+
+```bash
+nix run .#factory -- --help                # with Nix
+uv tool install ./shared/factory-cli       # without Nix
+factory doctor
 ```
 
-This is the repository for the **whole program** — cross-cutting plans, the shared
-pipeline, and the place the four products come together.
+`factory doctor` lists each service it can reach and the version it answers with.
+[Get started]({{ '/run-locally/' | relative_url }}) has the full steps, and
+[How it works]({{ '/architecture/' | relative_url }}) shows how the services talk to each other.
 
- **New:** [**The Guarded PARR Pipeline**](/pipeline/) — every step and decision
-from handover to merge, the sixteen guards that protect task & execution, and
-real adoption scenarios from solo builders to regulated enterprises.
-
----
-
-## The products {#products}
-
-<div class="prod" markdown="1">
-<div class="prod-head"><img src="{{ '/assets/logos/pfactory.svg' | relative_url }}" alt="PFactory"><span class="prod-tag">Prepare / Plan + Review</span></div>
-
-### PFactory — governed planning, grounded in your infrastructure
-
-The planning layer that sits **in front of** coding agents. It ingests plans,
-enriches them with **live** organizational context (Kubernetes, AWS/Azure/GCP,
-Backstage, internal wikis), reviews them through seven lenses and a hard
-readiness gate, **with citations**, records human approval, and emits governed GitHub issues.
-
-- Context-grounded planning from real cloud + catalog state
-- Seven review lenses plus a hard readiness gate, every verdict cited
-- Human-approval gate before any work is emitted
-- Kanban board, feasibility &amp; cost estimates, living templates
-
-<div class="prod-shots">
-  <figure><img src="{{ '/assets/screenshots/pfactory/01-portal-list.png' | relative_url }}" alt="PFactory portal"><figcaption>portal — plans overview</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/tour/flow/01-pfactory-plan.png' | relative_url }}" alt="PFactory plan"><figcaption>a plan with its criteria and work items</figcaption></figure>
+<div class="btn-row" markdown="0">
+  <a class="hero__cta" href="{{ '/one-run/' | relative_url }}">See one run</a>
+  <a class="hero__cta hero__cta--ghost" href="{{ '/run-locally/' | relative_url }}">Run it yourself</a>
 </div>
-
-[See the full PFactory tour →]({{ '/pfactory/' | relative_url }}) · [Visit PFactory →](https://pfactory.freundcloud.com/) · [GitHub](https://github.com/olafkfreund/PFactory)
-</div>
-
-<div class="prod" markdown="1">
-<div class="prod-head"><img src="{{ '/assets/logos/aifactory.png' | relative_url }}" alt="AIFactory"><span class="prod-tag">Act</span></div>
-
-### AIFactory — spec-first execution that ships merge-ready code
-
-The **swappable execution core** — the Act stage of the pipeline. A planner writes a
-reviewable spec, a coder implements it in an isolated git worktree, and a QA agent
-validates against the spec — multi-provider, able to **delegate** to GitHub Copilot
-or GitLab Duo, and enterprise-grade. Because Prepare, Reflect and Review live in
-separate products, the engine that actually writes code can be replaced without
-touching the governance, verification or observability around it.
-
-- Spec-first: every run starts from a written, editable spec
-- Isolated worktrees — nothing touches main until you merge
-- Multi-provider, per-phase model selection; MCP control plane
-- Enterprise: SAML/SCIM, tenant isolation, audit, a LiteLLM gateway (in-house gateway image published, not deployed yet; the LiteLLM sub-chart is deprecated but still works)
-
-<div class="prod-shots">
-  <figure><img src="{{ '/assets/screenshots/aifactory/board-review.png' | relative_url }}" alt="AIFactory board"><figcaption>the board, one task waiting for review</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/aifactory/task-logs.png' | relative_url }}" alt="AIFactory PARR logs"><figcaption>the PARR loop, streamed live</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/aifactory/task-observability.png' | relative_url }}" alt="AIFactory observability"><figcaption>per-task token &amp; resource observability</figcaption></figure>
-</div>
-
-[See the full AIFactory tour →]({{ '/aifactory/' | relative_url }}) · [Visit AIFactory →](https://aifactory.freundcloud.com/) · [GitHub](https://github.com/olafkfreund/AIFactory)
-</div>
-
-<div class="prod" markdown="1">
-<div class="prod-head"><img src="{{ '/assets/logos/tfactory.svg' | relative_url }}" alt="TFactory"><span class="prod-tag">Reflect / Review</span></div>
-
-### TFactory — tests you can trust, not just a green bar
-
-Autonomous test generation + execution across modality lanes (unit, browser, API,
-integration, mutation). It grades every generated test on a **5-signal verdict** —
-coverage delta, stability re-runs, mutation kills, lint, semantic relevance — and
-posts a ranked triage report to your PR.
-
-- Five-signal verdict: meaningful tests, not coverage theatre
-- Modality lanes with real evidence (screenshots, video, HAR, mutants)
-- Bidirectional handback: failures can route back to AIFactory's QA fixer (sending is off by default, `TFACTORY_HANDBACK_SEND`)
-- Works from any AC source (markdown / Gherkin / EARS) or MCP
-
-<div class="prod-shots">
-  <figure><img src="{{ '/assets/screenshots/evidence/mfa-04-evidence-tab.png' | relative_url }}" alt="TFactory Evidence tab"><figcaption>evidence of a browser test</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/evidence/mfa-otp-challenge.png' | relative_url }}" alt="Browser test at a one-time-password step"><figcaption>a test signs in with a one-time password</figcaption></figure>
-</div>
-
-[See the full TFactory tour →]({{ '/tfactory/' | relative_url }}) · [Visit TFactory →](https://tfactory.freundcloud.com/) · [GitHub](https://github.com/olafkfreund/TFactory)
-</div>
-
-<div class="prod" markdown="1">
-<div class="prod-head"><img src="{{ '/assets/logos/cfactory.svg' | relative_url }}" alt="CFactory"><span class="prod-tag">Review / Observe &amp; Steer — new</span></div>
-
-### CFactory — the control tower over all three
-
-The newest member and the piece that turns the others into a **suite**. CFactory
-threads every unit of work across the three services into one `WorkItem` (keyed by a
-repo-scoped `<repo>#<n>` key), shows it on a single live cockpit, and adds an **agentic copilot**
-that explains pipeline state and proposes human-confirmed actions.
-
-- One pane of glass: where is every feature across plan → code → test
-- Agentic copilot: "why is #182 stuck?", answered from real cross-service state
-- Advise + confirm: the copilot prepares actions; a human always clicks
-- Built on the family skeleton; reuses AIFactory's enterprise security
-
-<div class="prod-shots">
-  <figure><img src="{{ '/assets/screenshots/cfactory/execution-dag.gif' | relative_url }}" alt="Time-lapse of the CFactory execution DAG for work item 451, from ten queued build subtasks to ten complete"><figcaption>the same graph, time-lapsed as a real build lands</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/cfactory/pipeline-board.png' | relative_url }}" alt="CFactory three-column pipeline board with running, in-review, queued and failed filters"><figcaption>every work item at its current stage, filterable</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/cfactory/mission-control.png' | relative_url }}" alt="CFactory mission control"><figcaption>mission control — Plan · Code · Test, live</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/cfactory/pipeline.png' | relative_url }}" alt="CFactory pipeline"><figcaption>one work item threaded by its correlation key</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/cfactory/copilot.png' | relative_url }}" alt="CFactory copilot"><figcaption>agentic copilot — advise &amp; confirm</figcaption></figure>
-</div>
-
-[See the full CFactory tour →]({{ '/cfactory/' | relative_url }}) · [Visit CFactory →](https://cfactory.freundcloud.com/) · [GitHub](https://github.com/olafkfreund/CFactory)
-</div>
-
----
-
-## How they cooperate {#cooperation}
-
-The products are independently useful, but their real power is the **handoff
-chain** — the cooperation we're building out:
-
-1. **PFactory → AIFactory.** PFactory emits governed GitHub issues; AIFactory picks
-   them up and builds, carrying the correlation key as provenance.
-2. **AIFactory → TFactory.** A finished feature on a branch is handed to TFactory,
-   which generates and grades a test suite against the acceptance criteria.
-3. **TFactory → AIFactory (handback).** When tests fail, TFactory routes a
-   correction request back to AIFactory's QA fixer — a bounded, closed loop. Handback sending is **off by default** (`TFACTORY_HANDBACK_SEND`, `PFACTORY_HANDBACK_SEND`).
-4. **CFactory over everything.** A shared **correlation key — repo-scoped,
-   `<repo>#<n>`, see [RFC-0001](/rfc/correlation-key/)** — threads `plan → code → branch/PR → tests`, so CFactory can show and
-   steer the whole pipeline from one place.
-
-<div class="mermaid">
-flowchart LR
-    PF["PFactory"] -- "key" --> AF["AIFactory"]
-    AF -- "branch / PR · key" --> TF["TFactory"]
-    TF -. "handback" .-> AF
-    C["CFactory<br/>observes every step ·<br/>threads by key"] -.-> PF
-    C -.-> AF
-    C -.-> TF
-    classDef pf fill:#2b3a37,stroke:#83a598,stroke-width:2px,color:#cfe6de,font-weight:bold;
-    classDef af fill:#3a2b18,stroke:#fe8019,stroke-width:2px,color:#f6cfa6,font-weight:bold;
-    classDef tf fill:#33360f,stroke:#b8bb26,stroke-width:2px,color:#e2e4a0,font-weight:bold;
-    classDef cf fill:#3a3115,stroke:#fabd2f,stroke-width:2px,color:#f6dd98,font-weight:bold;
-    class PF pf; class AF af; class TF tf; class C cf;
-</div>
-
-The connective tissue — a shared correlation key, a normalized completion-event
-schema, and a canonical local port map — is tracked as the **PARR-spine epic** in
-this repo.
-
-[See the full architecture →](/architecture/) · [Program roadmap →](/roadmap/) · [Follow the blog →](/blog/)

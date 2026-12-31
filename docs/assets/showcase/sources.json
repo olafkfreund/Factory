@@ -1,0 +1,82 @@
+{
+  "aifactory-steps.webp": {
+    "shows": "aifactory",
+    "version": "3.30.2",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/shots.py"
+  },
+  "aifactory-usage.webp": {
+    "shows": "aifactory",
+    "version": "3.30.2",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/shots.py"
+  },
+  "cfactory-backlog.webp": {
+    "shows": "cfactory",
+    "version": "caf0120",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/shots.py"
+  },
+  "cfactory-board.webp": {
+    "shows": "cfactory",
+    "version": "caf0120",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/shots.py"
+  },
+  "pfactory-plan.webp": {
+    "shows": "pfactory",
+    "version": "0.11.2",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/shots.py"
+  },
+  "pulseboard-page.webp": {
+    "shows": "the built app",
+    "version": "c3c16e3",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-30",
+    "how": "browser check after the run"
+  },
+  "tfactory-acceptance.webp": {
+    "shows": "tfactory",
+    "version": "0.15.6",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/shots.py"
+  },
+  "tfactory-evidence.webp": {
+    "shows": "tfactory",
+    "version": "0.15.6",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/shots.py"
+  },
+  "tfactory-status.webp": {
+    "shows": "tfactory",
+    "version": "0.15.6",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/shots.py"
+  },
+  "tfactory-verdicts.webp": {
+    "shows": "tfactory",
+    "version": "0.15.6",
+    "run": "olafkfreund/e2e-20261230-pulseboard",
+    "run_date": "2026-12-30",
+    "taken": "2026-12-31",
+    "how": "scripts/showcase/shots.py"
+  }
+}

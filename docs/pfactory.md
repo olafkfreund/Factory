@@ -1,71 +1,71 @@
 ---
 layout: default
-title: PFactory — a guided tour
+title: PFactory
+permalink: /pfactory/
 ---
 
 <style>
 .tour-hero{margin:1.6rem 0 0.4rem}
 .tour-hero img{width:100%;height:auto;border-radius:14px;border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 50px rgba(0,0,0,.45)}
 .tour-hero figcaption{font-size:.82rem;opacity:.7;margin-top:.5rem;font-family:'JetBrains Mono',monospace;text-align:center}
-.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;margin:1.4rem 0 2rem}
-.gallery figure{margin:0;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.10);border-radius:12px;overflow:hidden;transition:transform .18s ease,box-shadow .18s ease}
-.gallery figure:hover{transform:translateY(-3px);box-shadow:0 12px 34px rgba(0,0,0,.4)}
-.gallery img{display:block;width:100%;height:auto}
-.gallery figcaption{padding:.7rem .9rem;font-size:.85rem;line-height:1.4;opacity:.85}
-.gallery figcaption b{display:block;font-family:'JetBrains Mono',monospace;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;opacity:.65;margin-bottom:.2rem}
 .tour-sec{padding-top:1.2rem;border-top:1px solid rgba(255,255,255,.08);margin-top:1.6rem}
 </style>
 
-# PFactory — a guided tour
+# PFactory
 
-**PFactory** is the planning layer that sits **in front of** the coding agents. It ingests a
-plan, enriches it with **live** organizational context (Kubernetes, cloud, Backstage, wikis),
-reviews them through seven lenses and a hard readiness gate, **with citations**, records human
-approval, and only then emits governed GitHub issues for AIFactory to build.
-
-[Visit PFactory →](https://pfactory.freundcloud.com/) · [Latest news](https://pfactory.freundcloud.com/blog/)
+PFactory turns a brief into a plan a person can review before coding begins.
 
 <figure class="tour-hero" markdown="0">
-  <img src="{{ '/assets/screenshots/tour/flow/01-pfactory-plan.png' | relative_url }}" alt="PFactory plan with acceptance criteria and work items">
-  <figcaption>A plan broken into acceptance criteria and work items</figcaption>
+  <img src="{{ '/assets/showcase/pfactory-plan.webp' | relative_url }}" alt="An approved plan in PFactory with its review score and seven review lenses">
+  <figcaption>A plan with its review: one score, and a finding list for each lens.</figcaption>
 </figure>
 
 <div class="tour-sec" markdown="1">
 
-## Plan, ground, govern
+## Inputs and outputs
 
-Every plan is enriched from real cloud + catalog state, decomposed into governed work, run
-through review gates whose every verdict is cited, and gated on explicit human approval before
-anything is emitted downstream.
+**In.** A card or a brief with acceptance criteria, plus the target repository when available.
 
-When the plan targets an existing repository, PFactory also **reads the code** ([RFC-0010](/rfc/code-aware-planning/)).
-A read-only reconnaissance pass — static only, it never executes the repo — maps the languages,
-frameworks and infrastructure (e.g. the existing Terraform EKS resources and the files they live
-in), so the plan is *delta-aware*: it lists the real files each task will modify, takes its language
-from the repo rather than guessing, and surfaces the change footprint and blast radius for the human
-to approve. For a language rewrite ("port this from Python to Rust") it captures both the source and
-target language and a behavioral contract, so the build generates the new language against the
-original as a reference oracle and TFactory proves the two behave the same.
+**Out.** A reviewed plan and, after approval, a task contract for AIFactory or a set of GitHub issues.
 
-</div>
-
-<div class="gallery" markdown="0">
-  <figure><img src="{{ '/assets/screenshots/pfactory/01-portal-list.png' | relative_url }}" alt="PFactory portal"><figcaption><b>Portal</b>Every plan in one place, with status across the planning pipeline.</figcaption></figure>
 </div>
 
 <div class="tour-sec" markdown="1">
 
-## Feeds the live plan map, and proves the emit
+## Where a person decides
 
-The plan is already a dependency graph: the epic's `children` (each with `kind`
-and `depends_on`) are consumed by CFactory to render the plan-stage of its
-[live execution diagram](cfactory.md), the fallback view shown before any code
-task exists. PFactory also honours the
-[RFC-0001a evidence gates](rfc/0001a-completion-evidence-gates.md): a plan only
-claims success when the emit actually created issues — an epic issue plus at
-least one child — so a plan that governs but emits nothing is reported as
-failed, not green.
+Review the plan and its findings in PFactory. Approve it or return it with feedback.
 
 </div>
 
-[← Back to the products]({{ '/#products' | relative_url }})
+<div class="tour-sec" markdown="1">
+
+## What you can do
+
+- Paste a brief or upload a Markdown, PDF or Word document.
+- Open the plan session to edit its text before approval.
+- Read the context collected from configured sources in **AI Context**.
+- Inspect findings from the different review lenses in **Review**.
+- Open **Readiness** to see which checks passed, which are blocked and which have a waiver.
+- Review the proposed issue list in **Emit** before creating issues.
+- Follow the epic and child items in the session’s **Pipeline** tab when an epic has been created.
+
+</div>
+
+<div class="tour-sec" markdown="1">
+
+## Run it
+
+Follow [Get started]({{ '/run-locally/' | relative_url }}#start-pfactory-aifactory-and-tfactory).
+
+</div>
+
+<div class="tour-sec" markdown="1">
+
+## Limits
+
+A brief needs acceptance criteria. External context depends on the sources you configure. Sending correction requests is off by default.
+
+</div>
+
+[Repository](https://github.com/olafkfreund/PFactory) · [Product site](https://pfactory.freundcloud.com/)

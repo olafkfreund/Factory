@@ -1,164 +1,79 @@
 ---
 layout: default
-title: Architecture
+title: How it works
 permalink: /architecture/
 mermaid: true
 ---
 
-# Cross-repo architecture
+# How it works
 
-Factory is a **program / meta repository** — it ships documentation, RFCs and
-cross-cutting plans, not running software. Its architecture *is* the **PARR
-pipeline**: four independently useful products that hand one unit of work off to
-one another, with a fifth concern — **observability** — watching over all of them
-from CFactory, the control tower.
-
-**P**repare · **A**ct · **R**eflect · **R**eview — one stage per product.
+Factory takes a board card through planning, coding and independent testing. CFactory runs the sequence and keeps a record of each stage attempt.
 
 ## The PARR flow
 
-<div class="mermaid">
-flowchart LR
-    subgraph P[" Prepare"]
-        PF["PFactory<br/>:3114 · :3115"]
-    end
-    subgraph A[" Act"]
-        AF["AIFactory<br/>:3101"]
-    end
-    subgraph R[" Reflect / Verify"]
-        TF["TFactory<br/>:3103"]
-    end
+1. Create a card with acceptance criteria or import an issue into CFactory. Choose **Run all** on the card.
+2. PFactory prepares a plan and runs its review checks. Open the plan, read the findings and approve it once it is ready.
+3. CFactory sends the approved plan to AIFactory. AIFactory builds in a separate Git worktree on a branch and can open a pull request. Set up pull-request creation for the repository before running this path.
+4. CFactory sends the build’s branch to TFactory. TFactory runs tests against the acceptance criteria and records a verdict and evidence.
+5. A failed stage blocks the card. Open the attempt to see what happened. Once you address the problem, **Run all** resumes at the first unfinished stage and skips completed stages.
 
-    PF -- "governed GitHub issue" --> AF
-    AF -- "merge-ready branch / PR" --> TF
-    TF -. "handback · failing verdict" .-> AF
+```mermaid
+flowchart TD
+    Card["Create a card or import an issue"] --> Run["CFactory records stage attempts"]
+    Run --> Plan["PFactory prepares a plan"]
+    Plan --> Approval{"A person approves the plan"}
+    Approval --> Build["AIFactory builds a branch and can open a pull request"]
+    Build --> Test["TFactory tests the build branch"]
+    Test -->|Pass| Review["Review the evidence and pull request"]
+    Plan -->|Failed| Blocked["CFactory blocks the card"]
+    Build -->|Failed| Blocked
+    Test -->|Failed| Blocked
+    Blocked -->|Run all skips completed stages| Run
+```
 
-    CF[" CFactory — control tower<br/>:3110 UI · :3111 API"]
-    PF -. "completion event" .-> CF
-    AF -. "completion event" .-> CF
-    TF -. "completion event" .-> CF
+## The gates
 
-    classDef tower fill:#1d2b3a,stroke:#5aa9e6,stroke-width:2px,color:#cde4ff;
-    class CF tower;
-    classDef pf fill:#2b3a37,stroke:#83a598,stroke-width:2px,color:#cfe6de,font-weight:bold;
-    classDef af fill:#3a2b18,stroke:#fe8019,stroke-width:2px,color:#f6cfa6,font-weight:bold;
-    classDef tf fill:#33360f,stroke:#b8bb26,stroke-width:2px,color:#e2e4a0,font-weight:bold;
-    classDef cf fill:#3a3115,stroke:#fabd2f,stroke-width:2px,color:#f6dd98,font-weight:bold;
-        class PF pf;
-        class AF af;
-        class TF tf;
-</div>
+| Gate | What happens |
+|---|---|
+| Acceptance criteria | PFactory requires a checkable description of what the change should do. |
+| Plan review | PFactory shows findings and readiness checks. A person approves the plan before CFactory dispatches the build on the planned path. |
+| Build handoff | CFactory gets the signed task contract from PFactory. AIFactory checks it before using the approved-plan path. The builder works in a separate Git worktree. |
+| Verification | TFactory records the tests it ran and links evidence to the criteria. A completion needs evidence before it counts as a pass. |
+| Pull request | Review the diff and test results under your repository’s merge rules. AIFactory’s automatic merge setting is off by default. |
 
-Prepare → Act → Reflect run left to right. The dotted return arrow is the
-**handback**: when TFactory's verdict fails, it routes a bounded correction
-request back to AIFactory's QA fixer. Every stage emits a **completion event** to
-CFactory, which observes and steers the whole pipeline from the side.
-
-| Stage | Product | Inputs → Outputs |
-|---|---|---|
-| Prepare | **PFactory** | plan (docx/pdf/md, MCP, issue) → enrich (live cloud/Backstage) → **reconnoiter the target repo statically** (RFC-0010, code-aware) → review gates (cited) → human approval → **governed GitHub issues** |
-| Act | **AIFactory** | governed issue → spec → code in isolated worktree → QA → **merge-ready branch / PR** |
-| Reflect | **TFactory** | finished feature on a branch → generate + run tests across modality lanes → **5-signal verdict + triage report** |
-| Review | **CFactory** | reads completion events + state from all three → **one cockpit `WorkItem` view + advise-and-confirm copilot** |
+The board also exposes separate **Plan**, **Code** and **Test** actions. Moving a low- or medium-tier card to **Ready** starts with code. **Run all** includes planning on every tier. TFactory and PFactory can send correction requests when their handback switches are enabled. Sending is off by default.
 
 ## CFactory: the control tower
 
-CFactory never sits *in* the critical path — it watches it. Each product fires
-**one** terminal completion event when its stage finishes, best-effort over a
-webhook (with a same-host `COMPLETED.json` sentinel as fallback). CFactory dedups
-them idempotently and threads them into a single `WorkItem` view.
-
-<div class="mermaid">
-flowchart TB
-    PF["PFactory"] -- "POST /api/events/completion" --> COL
-    AF["AIFactory"] -- "POST /api/events/completion" --> COL
-    TF["TFactory"] -- "POST /api/events/completion" --> COL
-    TF -. "COMPLETED.json sentinel<br/>(same-host fallback)" .-> COL
-
-    subgraph CF["CFactory control tower · UI :3110 / API :3111"]
-        direction TB
-        COL["Completion-event collector"]
-        IDEM["Idempotent dedup<br/>(CloudEvents id)"]
-        STORE["WorkItem store<br/>keyed by correlation key"]
-        COCKPIT["Cockpit + advise-and-confirm copilot"]
-        COL --> IDEM --> STORE --> COCKPIT
-    end
-
-    classDef tower fill:#1d2b3a,stroke:#5aa9e6,stroke-width:2px,color:#cde4ff;
-    class CF tower;
-    classDef pf fill:#2b3a37,stroke:#83a598,stroke-width:2px,color:#cfe6de,font-weight:bold;
-    classDef af fill:#3a2b18,stroke:#fe8019,stroke-width:2px,color:#f6cfa6,font-weight:bold;
-    classDef tf fill:#33360f,stroke:#b8bb26,stroke-width:2px,color:#e2e4a0,font-weight:bold;
-    classDef cf fill:#3a3115,stroke:#fabd2f,stroke-width:2px,color:#f6dd98,font-weight:bold;
-        class PF pf;
-        class AF af;
-        class TF tf;
-</div>
-
-Events are **idempotent** by the per-event CloudEvents `id` (a retried delivery
-carries the same `id`; a re-run after handback carries a new one) and consumers
-must ignore unknown fields, so adding a new product — or a new field — never forces
-a breaking change. See [RFC-0001](/rfc/correlation-key/).
-
-A successful terminal event must also carry **evidence** that the stage really ran —
-issues created (plan), non-zero tokens and completed phases (build), a non-null
-verdict and executed tests (verify). Consumers treat a "passed" without satisfying
-evidence as **unproven**, never green. This rule is implemented across all three
-producers; see
-[RFC-0001a — completion-event evidence gates](rfc/0001a-completion-evidence-gates.md).
+CFactory both dispatches and observes work. It stores the current attempt and its history on the card, reads upstream state, and also accepts completion events. The cockpit shows the state the services report, including a plan waiting for a person and a test that could not verify a criterion.
 
 ## The correlation key — the thread through everything
 
-The connective tissue is a single **correlation key**, repo-scoped as `<repo>#<n>`
-(the issue's repository and its number), threaded end to end, so issue 12 in two
-repos is two work items. Before an issue exists, services emit a stable synthetic
-key (`pf-…`, `af-…`, `tf-…`) and reconcile to the real one once assigned
-([RFC-0001](/rfc/correlation-key/)).
+The correlation key lets the services join their records to the same work item. For an issue it includes the repository and issue number, so the same issue number in two repositories does not join the two. The stage attempt identifies a particular run. CFactory uses the event ID to recognize a retried delivery.
 
-<div class="mermaid">
-flowchart LR
-    A["pfactory<br/>session_id"] --> B["GitHub issue<br/>repo#n"]
-    B --> C["aifactory<br/>task_id"]
-    C --> D["branch /<br/>PR #"]
-    D --> E["tfactory<br/>spec_id"]
+## The services
 
-    classDef key fill:#2a2a1a,stroke:#fabd2f,color:#fdf3c5;
-    class B key;
-    classDef pf fill:#2b3a37,stroke:#83a598,stroke-width:2px,color:#cfe6de,font-weight:bold;
-    classDef af fill:#3a2b18,stroke:#fe8019,stroke-width:2px,color:#f6cfa6,font-weight:bold;
-    classDef tf fill:#33360f,stroke:#b8bb26,stroke-width:2px,color:#e2e4a0,font-weight:bold;
-    classDef cf fill:#3a3115,stroke:#fabd2f,stroke-width:2px,color:#f6dd98,font-weight:bold;
-    class A pf;
-    class C af;
-    class E tf;
-</div>
-
-That one key is what lets CFactory show — and steer — `plan → code → branch/PR →
-tests` from a single place. It is also what lets the cockpit draw a **live
-execution diagram** per unit of work: each producer exposes its subtask graph and
-timing on a shared `graph` field of `/api/workitems/{key}/process`, and the
-task-detail view animates whichever stage is furthest along (test → code → plan).
-See the [live execution diagrams design](plans/2026-06-14-live-execution-diagrams.md).
+| Service | Part in the workflow |
+|---|---|
+| [PFactory]({{ '/pfactory/' | relative_url }}) | Prepares and reviews the plan. |
+| [AIFactory]({{ '/aifactory/' | relative_url }}) | Implements the change on a branch. |
+| [TFactory]({{ '/tfactory/' | relative_url }}) | Runs tests and records the verdict. |
+| [CFactory]({{ '/cfactory/' | relative_url }}) | Holds the board, coordinates attempts and shows their results. |
+| [RFactory]({{ '/rfactory/' | relative_url }}) | Joins the team call. It reads the board and relays approved changes through CFactory over MCP. |
 
 ## Canonical local port map
 
-Fixed, non-overlapping ports let all four products run side by side and let
-CFactory reach them all.
-
-| Product | Backend port(s) | Stage |
-|---|---|---|
-| AIFactory | `3101` | Act |
-| TFactory | `3103` | Verify |
-| CFactory | `3111` (API) / `3110` (UI) | Cockpit |
-| PFactory | `3114` (API) / `3115` (frontend) | Plan |
+[Get started]({{ '/run-locally/' | relative_url }}#canonical-port-map) gives each service’s portal and API ports.
 
 ## Going deeper
 
-- [RFC-0001 — correlation key & completion event](rfc/0001-correlation-key-and-completion-event.md)
-- [RFC-0002 — Factory Task Contract v2](rfc/0002-task-contract.md)
-- [RFC-0005 — environment manifest & toolchain provisioning](rfc/0005-environment-manifest-and-toolchain-provisioning.md)
-- [RFC-0006 — verification assurance levels & honest reporting](rfc/0006-verification-assurance-levels.md)
-- [RFC-0007 — access discovery & authenticated-test provisioning](rfc/0007-access-and-credential-provisioning.md)
-- [RFC-0010 — code-aware planning over existing repositories](rfc/0010-code-aware-planning-and-behavioral-equivalence.md)
-- [All RFCs](/rfc/), each with its own status
-- [How they cooperate](/#cooperation) · [Run locally](run-locally.md) · [Roadmap](roadmap.md)
+- [RFC-0001 · Correlation keys and completion events]({{ '/rfc/correlation-key/' | relative_url }})
+- [RFC-0001a · Completion evidence]({{ '/rfc/evidence-gates/' | relative_url }})
+- [RFC-0002 · Task contract]({{ '/rfc/task-contract/' | relative_url }})
+- [RFC-0005 · Build and test environments]({{ '/rfc/environment-provisioning/' | relative_url }})
+- [RFC-0006 · Verification assurance]({{ '/rfc/verification-assurance/' | relative_url }})
+- [RFC-0007 · Access for authenticated tests]({{ '/rfc/access-provisioning/' | relative_url }})
+- [RFC-0009 · CI-gated merge design]({{ '/rfc/ci-gated-auto-merge/' | relative_url }})
+- [RFC-0010 · Planning over an existing repository]({{ '/rfc/code-aware-planning/' | relative_url }})
+- [RFC-0020 · Board sync and pipeline actions]({{ '/rfc/multi-provider-git-integration/' | relative_url }})
+- [All RFCs]({{ '/rfc/' | relative_url }})

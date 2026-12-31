@@ -796,3 +796,69 @@ img, svg { max-width: 100%; height: auto; }
   line-height: 1.5;
 }
 .post-foot { margin-top: 28px; font-family: var(--font-mono); font-size: 14px; }
+
+/* ─── Showcase pages (home, one run) ───────────────────────────────── */
+/* Services dropdown in the top nav */
+.nav-dd { position: relative; }
+.nav-dd > a::after { content: "▾"; margin-left: 0.3em; opacity: 0.55; font-size: 0.8em; }
+.nav-dd-menu {
+  position: absolute; left: 0; top: 100%; min-width: 168px;
+  margin: 0; padding: 6px; list-style: none; display: none; z-index: 60;
+  background: var(--bg-code); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+.nav-dd:hover .nav-dd-menu, .nav-dd:focus-within .nav-dd-menu { display: block; }
+.nav-dd-menu a { display: block; padding: 8px 10px; border-radius: var(--radius); white-space: nowrap; }
+.nav-dd-menu a:hover { background: rgba(255, 255, 255, 0.08); }
+.nav-links a:focus-visible, .hero__cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .topnav-inner { flex-wrap: wrap; gap: 8px 16px; }
+  .nav-links { margin-left: 0; gap: 6px 14px; }
+}
+
+.hero--left { text-align: left; padding: 24px 0 8px; }
+.hero--left .hero__title { font-size: clamp(30px, 5vw, 50px); max-width: 16em; }
+.hero--left .hero__subtitle { margin-left: 0; color: var(--text); }
+.btn-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 8px; }
+.dated { font-family: var(--font-mono); font-size: 13px; color: var(--text-muted); }
+
+/* Numbered frames of one run */
+.frames {
+  list-style: none; margin: 20px 0; padding: 0 !important;
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;
+}
+.frames li {
+  margin: 0; padding: 14px; background: var(--bg-card);
+  border: 1px solid var(--border); border-top: 3px solid var(--accent); border-radius: var(--radius-lg);
+  font-size: 14.5px; line-height: 1.45;
+}
+.frames li.is-stop { border-top-color: var(--accent-yellow); }
+.frames b { display: block; color: var(--text); font-size: 16px; }
+.frames .when { display: block; font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+@media (max-width: 900px) { .frames { grid-template-columns: 1fr; } }
+
+/* Status strip: works / needs a person / not proven yet */
+.status-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; }
+.status-strip > div {
+  padding: 14px 16px; background: var(--bg-elevated);
+  border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius-lg);
+}
+.status-strip > div.is-person { border-left-color: var(--accent-yellow); }
+.status-strip > div.is-open { border-left-color: var(--text-dim); }
+.status-strip h3 { margin: 0 0 6px; font-size: 16px; }
+.status-strip ul { margin: 0; padding-left: 1.2em; font-size: 14.5px; }
+@media (max-width: 900px) { .status-strip { grid-template-columns: 1fr; } }
+
+/* Wide tables scroll inside their own box on small screens */
+.table-wrap { overflow-x: auto; margin: 1.5em 0; }
+.table-wrap table { margin: 0; }
+.table-wrap--wide table { min-width: 560px; }
+.prose td.t, .prose .t { font-family: var(--font-mono); font-size: 13px; white-space: nowrap; color: var(--text-muted); }
+.verdict { border-left: 3px solid var(--accent-yellow); padding: 10px 16px; background: var(--bg-elevated); border-radius: 0 var(--radius) var(--radius) 0; }
+
+.site-footer__links { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+
+/* A picture of a portal with its caption. */
+.shot { margin: 1.4rem 0; }
+.shot img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.shot figcaption { margin-top: 8px; font-size: 14px; color: var(--text-muted); }

@@ -7,7 +7,9 @@
   <meta name="color-scheme" content="dark">
   <title>{% if page.title %}{{ page.title }} · {% endif %}{{ site.title }}</title>
   <meta name="description" content="{{ site.description }}">
-  <link rel="canonical" href="{{ page.url | absolute_url }}">
+  <link rel="canonical" href="{{ page.moved_to | default: page.url | absolute_url }}">
+  {% if page.moved_to %}<meta http-equiv="refresh" content="0; url={{ page.moved_to | relative_url }}">
+  <meta name="robots" content="noindex">{% endif %}
 
   <link rel="icon" type="image/svg+xml" href="{{ '/assets/logo.svg' | relative_url }}">
   <link rel="icon" type="image/png" sizes="32x32" href="{{ '/assets/favicon-32x32.png' | relative_url }}">
@@ -28,18 +30,6 @@
     rel="stylesheet">
 
   <link rel="stylesheet" href="{{ '/assets/css/factory.css' | relative_url }}">
-  <style>
-    .nav-dd{position:relative}
-    .nav-dd>a::after{content:"▾";margin-left:.3em;opacity:.55;font-size:.8em}
-    .nav-dd-menu{position:absolute;left:0;top:100%;min-width:168px;margin:.3rem 0 0;padding:.35rem;list-style:none;
-      background:#1b1b1b;border:1px solid rgba(255,255,255,.12);border-radius:10px;
-      box-shadow:0 14px 36px rgba(0,0,0,.5);display:none;z-index:60}
-    .nav-dd:hover .nav-dd-menu,.nav-dd:focus-within .nav-dd-menu{display:block}
-    .nav-dd-menu li{display:block;margin:0}
-    .nav-dd-menu a{display:block;padding:.45rem .6rem;border-radius:7px;white-space:nowrap}
-    .nav-dd-menu a:hover{background:rgba(255,255,255,.08)}
-    .nav-dd-menu .nav-dd-sep{border-top:1px solid rgba(255,255,255,.10);margin:.3rem .2rem;padding:0}
-  </style>
 </head>
 <body>
   <div class="bg-mesh" aria-hidden="true">
@@ -53,42 +43,20 @@
       <a class="brand" href="{{ '/' | relative_url }}"><img class="brand-logo" src="{{ '/assets/logo.svg' | relative_url }}" alt="" width="26" height="26" aria-hidden="true">Factory</a>
       <ul class="nav-links">
         <li><a href="{{ '/' | relative_url }}"{% if page.url == '/' %} class="active"{% endif %}>Home</a></li>
-        <li><a href="{{ '/why/' | relative_url }}"{% if page.url contains '/why/' %} class="active"{% endif %}>Why Factory</a></li>
-        <li><a href="{{ '/proof/' | relative_url }}"{% if page.url contains '/proof/' %} class="active"{% endif %}>Proof</a></li>
+        <li><a href="{{ '/one-run/' | relative_url }}"{% if page.url contains '/one-run/' %} class="active"{% endif %}>One run</a></li>
         <li class="nav-dd">
-          <a href="{{ '/#products' | relative_url }}">Products</a>
+          <a href="{{ '/#services' | relative_url }}">Services</a>
           <ul class="nav-dd-menu">
-            <li><a href="{{ '/aifactory/' | relative_url }}"{% if page.url contains '/aifactory/' %} class="active"{% endif %}>AIFactory</a></li>
             <li><a href="{{ '/pfactory/' | relative_url }}"{% if page.url contains '/pfactory/' %} class="active"{% endif %}>PFactory</a></li>
+            <li><a href="{{ '/aifactory/' | relative_url }}"{% if page.url contains '/aifactory/' %} class="active"{% endif %}>AIFactory</a></li>
             <li><a href="{{ '/tfactory/' | relative_url }}"{% if page.url contains '/tfactory/' %} class="active"{% endif %}>TFactory</a></li>
             <li><a href="{{ '/cfactory/' | relative_url }}"{% if page.url contains '/cfactory/' %} class="active"{% endif %}>CFactory</a></li>
-            <li class="nav-dd-sep"></li>
-            <li><a href="{{ '/#products' | relative_url }}">All products</a></li>
+            <li><a href="{{ '/rfactory/' | relative_url }}"{% if page.url contains '/rfactory/' %} class="active"{% endif %}>RFactory</a></li>
           </ul>
         </li>
-        <li><a href="{{ '/#cooperation' | relative_url }}">Cooperation</a></li>
-        <li><a href="{{ '/architecture/' | relative_url }}"{% if page.url contains '/architecture/' %} class="active"{% endif %}>Architecture</a></li>
-        <li><a href="{{ '/pipeline/' | relative_url }}"{% if page.url contains '/pipeline/' %} class="active"{% endif %}>Pipeline</a></li>
-        <li><a href="{{ '/tour/' | relative_url }}"{% if page.url contains '/tour/' %} class="active"{% endif %}>Tour</a></li>
-        <li><a href="{{ '/roadmap/' | relative_url }}"{% if page.url contains '/roadmap/' %} class="active"{% endif %}>Roadmap</a></li>
-        <li><a href="{{ '/rfc/' | relative_url }}"{% if page.url contains '/rfc/' %} class="active"{% endif %}>RFCs</a></li>
-        <li><a href="{{ '/run-locally/' | relative_url }}"{% if page.url contains '/run-locally/' %} class="active"{% endif %}>Run Locally</a></li>
-        <li class="nav-dd">
-          <a href="{{ '/guides/' | relative_url }}"{% if page.url contains '/guides/' %} class="active"{% endif %}>Guides</a>
-          <ul class="nav-dd-menu">
-            <li><a href="{{ '/guides/onboarding/' | relative_url }}">Onboarding</a></li>
-            <li><a href="{{ '/guides/teams/' | relative_url }}">Working as a team</a></li>
-            <li><a href="{{ '/guides/boards/' | relative_url }}">Boards and work items</a></li>
-            <li class="nav-dd-sep"></li>
-            <li><a href="{{ '/guides/cloud-development/' | relative_url }}">Cloud development</a></li>
-            <li><a href="{{ '/guides/legacy-rewrites/' | relative_url }}">Legacy rewrites</a></li>
-            <li><a href="{{ '/guides/enterprise-scale/' | relative_url }}">Enterprise scale</a></li>
-            <li><a href="{{ '/guides/testing/' | relative_url }}">Testing scenarios</a></li>
-            <li><a href="{{ '/guides/demo-runbook/' | relative_url }}">Demo runbook</a></li>
-          </ul>
-        </li>
+        <li><a href="{{ '/architecture/' | relative_url }}"{% if page.url contains '/architecture/' %} class="active"{% endif %}>How it works</a></li>
+        <li><a href="{{ '/run-locally/' | relative_url }}"{% if page.url contains '/run-locally/' %} class="active"{% endif %}>Get started</a></li>
         <li><a href="{{ '/blog/' | relative_url }}"{% if page.url contains '/blog' %} class="active"{% endif %}>Blog</a></li>
-        <li><a href="{{ site.repo_url }}" rel="noopener">GitHub</a></li>
       </ul>
     </div>
   </nav>
@@ -131,15 +99,16 @@
 
   <footer class="site-footer" role="contentinfo">
     <div class="container site-footer__inner">
-      <div>
-        <strong>Factory</strong> · the program home of
-        <a href="https://pfactory.freundcloud.com/">PFactory</a> ·
-        <a href="https://aifactory.freundcloud.com/">AIFactory</a> ·
-        <a href="https://tfactory.freundcloud.com/">TFactory</a> ·
-        <a href="https://cfactory.freundcloud.com/">CFactory</a>
+      <div class="site-footer__links">
+        <strong>Factory</strong>
+        <a href="{{ '/why/' | relative_url }}">Why</a>
+        <a href="{{ '/roadmap/' | relative_url }}">Roadmap</a>
+        <a href="{{ '/rfc/' | relative_url }}">RFCs</a>
+        <a href="{{ '/guides/' | relative_url }}">Guides</a>
+        <a href="{{ site.repo_url }}" rel="noopener">GitHub</a>
       </div>
       <div class="site-footer__meta">
-        Built with Jekyll · Hosted on GitHub Pages
+        Open source · Built with Jekyll
       </div>
     </div>
   </footer>

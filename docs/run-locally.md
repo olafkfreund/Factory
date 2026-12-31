@@ -1,77 +1,130 @@
 ---
 layout: default
-title: "Run the whole Factory locally"
+title: Get started
 permalink: /run-locally/
 ---
 
-# Run the whole Factory locally
+# Get started
 
-The four products are independent services. Run them together — with **CFactory**
-as the single cockpit over all three — using this canonical layout. It also
-resolves the historical port collision (PFactory and TFactory both defaulted to
-`3102`; `3102` is now free).
+Run the services from their own repositories in a local development environment. Start CFactory and the plan, code and test services for the board workflow. Start RFactory when you want to use the team-call app.
+
+## Factory CLI
+
+From the [Factory repository](https://github.com/olafkfreund/Factory), use Nix with flakes enabled, or use uv with Python 3.11 or newer.
+
+```bash
+nix run .#factory -- --help
+```
+
+Or install the CLI on your path:
+
+```bash
+uv tool install ./shared/factory-cli
+```
+
+After starting the services below, point the CLI at your local APIs and run its checks:
+
+```bash
+export AIFACTORY_API_URL=http://127.0.0.1:3101
+export PFACTORY_API_URL=http://127.0.0.1:3114
+export TFACTORY_API_URL=http://127.0.0.1:3103
+export CFACTORY_API_URL=http://127.0.0.1:3111
+factory doctor
+```
+
+If you used Nix, run `nix run .#factory -- doctor` in the same shell. Doctor checks both the health endpoints and a read that needs configured access. See the [CLI reference](https://github.com/olafkfreund/Factory/tree/main/shared/factory-cli#configuration-and-keys) for access settings.
 
 ## Canonical port map
 
-**Backends must be distinct** — CFactory connects to all three at once.
-
-| Service | Backend (API) | Frontend (portal) | Notes |
-|---|---|---|---|
-| **AIFactory** | `3101` | `3100` | execution engine |
-| **PFactory** | `3114` | `3115` | planning + governance *(moved from 3102 → 3114/3115)* |
-| **TFactory** | `3103` | `3100` | test/verify *(moved from 3102 → 3103)* |
-| **CFactory** | `3111` | `3110` | the cockpit over all three |
-
-> Frontends historically all bind `3100`. When running everything at once you
-> normally don't need the three product portals open — **CFactory's cockpit on
-> `3110` is the unified view**. If you do want a product portal up alongside it,
-> start that one portal (the others can stay headless) or give it a distinct port.
+| Service | Browser | API |
+|---|---|---|
+| AIFactory | `3100` | `3101` |
+| PFactory | `3115` | `3114` |
+| TFactory | `3102` | `3103` |
+| CFactory | `3110` | `3111` |
+| RFactory | `8080` | `8080` |
 
 ## Start each service
 
-Each repo ships a Nix dev shell; enter it (`nix develop` or direnv) then:
+### Start PFactory, AIFactory and TFactory
+
+Use Git, Bash, `just`, Python 3.12 with `venv`, Node 24 or newer and npm 10 or newer. In each repository, run `just install` to install the backend and frontend dependencies. To run planning, building or tests, choose a model provider and finish its setup in the portal.
+
+On NixOS, work inside the repository's own shell, which provides the system libraries the Python packages need: `nix-shell` in AIFactory, `nix develop` in PFactory and TFactory.
+
+For AIFactory and PFactory, run these commands from the repository root:
 
 ```bash
-# AIFactory (backend :3101)
-cd AIFactory  && <its backend run command>            # see AIFactory README
-
-# PFactory (backend :3114, frontend :3115)
-cd PFactory   && just backend   # APP_PORT=3114
-cd PFactory   && just frontend  # vite --port 3115
-
-# TFactory (backend :3103)
-cd TFactory   && python -m server.main                # FastAPI :3103
-
-# CFactory (backend :3111 + cockpit :3110)
-cd CFactory   && just run        # backend
-cd CFactory   && just ui         # cockpit  ->  http://localhost:3110
+just install
+source apps/backend/.venv/bin/activate
+python -m pip install -r apps/web-server/requirements.txt
+PYTHONPATH=$PWD/apps/backend APP_HOST=127.0.0.1 just backend
 ```
 
-## Wire CFactory to the three services
+In a separate terminal, run `just frontend` from the AIFactory repository. In the PFactory repository, point the frontend at the API port used by its backend recipe:
 
-CFactory's dev shell already points at the canonical backends — no config needed
-for the default layout:
-
-```
-CFACTORY_AIFACTORY_API_URL = http://localhost:3101
-CFACTORY_PFACTORY_API_URL  = http://localhost:3114
-CFACTORY_TFACTORY_API_URL  = http://localhost:3103
+```bash
+VITE_API_URL=http://127.0.0.1:3114 VITE_WS_URL=ws://127.0.0.1:3114 just frontend
 ```
 
-Override any of them (e.g. remote hosts) via environment or `CFactory/.env`.
+In TFactory, the backend recipe expects a virtual environment in the web server directory. On a fresh copy, link it to the environment installed by the setup script:
 
-## How data reaches the cockpit
+```bash
+just install
+ln -s ../backend/.venv apps/web-server/.venv
+APP_HOST=127.0.0.1 APP_CORS_ORIGINS=http://localhost:3102 just backend
+```
 
-- **Pull / on demand** — hit **Refresh** in the cockpit (or `POST /api/refresh`);
-  CFactory polls each service's REST API and hydrates the board.
-- **Push / live** — each service emits a [completion event](/rfc/correlation-key/)
-  when a stage finishes; point `*_COMPLETION_WEBHOOK` at
-  `http://localhost:3111/api/events` and the board updates live.
+TFactory’s `just frontend` uses port 3100. To run it alongside AIFactory, use the same npm script with port 3102:
 
-Both paths thread work by the shared **correlation key** (repo-scoped, `<repo>#<n>`) defined in [RFC-0001](/rfc/correlation-key/).
+```bash
+npm --prefix apps/frontend-web run dev -- --port 3102
+```
 
-## One-glance health
+The three APIs serve `/api/health`. Use each portal’s sign-in flow to set up local access.
 
-With all four up, open the cockpit at **http://localhost:3110** — the header pill
-shows backend status and how many upstreams are wired; the board shows every work
-item across plan → code → test.
+### Start CFactory
+
+From the CFactory repository, enter its Nix development shell, then install the API and UI dependencies:
+
+```bash
+nix develop
+just bootstrap
+just ui-install
+```
+
+Start the API in that shell. In a second development shell, run `just ui` and open `http://localhost:3110`.
+
+#### Wire CFactory to the three services
+
+Set the upstream URLs when starting the CFactory API. The PFactory override matches the port used by PFactory’s `just backend`.
+
+```bash
+CFACTORY_AIFACTORY_API_URL=http://127.0.0.1:3101 \
+CFACTORY_PFACTORY_API_URL=http://127.0.0.1:3114 \
+CFACTORY_TFACTORY_API_URL=http://127.0.0.1:3103 \
+just run
+```
+
+CFactory serves `/health`. Use the cockpit to check upstream connectivity. A board run also needs a repository connected to the board and a workspace available to the build and test services. For the planned route, configure matching task-contract signing settings in PFactory and AIFactory. See the [task contract configuration]({{ '/rfc/task-contract/' | relative_url }}) and [board setup]({{ '/guides/boards/' | relative_url }}).
+
+For stage completion webhooks, use `http://127.0.0.1:3111/api/events/completion` for
+`PFACTORY_COMPLETION_WEBHOOK`, `AIFACTORY_COMPLETION_WEBHOOK` and
+`TFACTORY_COMPLETION_WEBHOOK` when all services run on the same machine.
+
+### Start RFactory
+
+Use Node 22 or newer and npm. From the RFactory repository, install the local packages:
+
+```bash
+npm --prefix core ci --omit=dev
+npm --prefix web ci --omit=dev
+```
+
+For a read-only local Git standup, use Git 2.45 or newer and the [local Git scope format](https://github.com/olafkfreund/RFactory#local-git). Set `RFACTORY_SCOPE_FILE` to that scope file and `RFACTORY_ALLOWED_EMAILS` to the member list. Run the web app behind an identity proxy. It listens on loopback.
+
+```bash
+PORT=8080 node web/server.js
+```
+
+For team calls, use the [RFactory operator guide](https://github.com/olafkfreund/RFactory/blob/main/docs/operator-guide.md) to configure a CFactory MCP source, project membership, approvers and the call runner. Calls use `RFACTORY_CALLS=1` and require the bot package (`npm --prefix bot ci --omit=dev`).
