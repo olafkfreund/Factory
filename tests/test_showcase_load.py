@@ -15,10 +15,13 @@ _SPEC.loader.exec_module(load)
 def test_neutral_rewrites_paths_and_addresses(tmp_path: Path) -> None:
     file = tmp_path / "a.json"
     file.write_text(
-        "/home/nonroot/.x http://portal.factory.svc.cluster.local plan.freundcloud.org.uk kept"
+        "/home/alice/.x 10.1.2.3 http://portal.factory.svc.cluster.local "
+        "plan.freundcloud.org.uk kept"
     )
     load.neutral(tmp_path)
-    assert file.read_text() == "/home/demo/.x http://service.example plan.example.com kept"
+    assert (
+        file.read_text() == "/home/demo/.x 192.0.2.10 http://service.example plan.example.com kept"
+    )
 
 
 def test_neutral_leaves_binary_files_alone(tmp_path: Path) -> None:
@@ -35,3 +38,9 @@ def test_neutral_refuses_a_credential(tmp_path: Path, secret: str) -> None:
     (tmp_path / "a.log").write_text(f"token {secret} end")
     with pytest.raises(SystemExit, match="credential"):
         load.neutral(tmp_path)
+
+
+def test_check_refuses_a_link(tmp_path: Path) -> None:
+    (tmp_path / "a").symlink_to("/")
+    with pytest.raises(SystemExit, match="link"):
+        load.check(tmp_path)

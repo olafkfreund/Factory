@@ -5,6 +5,9 @@
 # released version. Needs the product checkouts next to this one, kubectl, uv and git.
 set -euo pipefail
 work=$(mkdir -p "$1" && realpath "$1")
+# Folders below are replaced, so only an empty folder or one made here will do.
+[ -e "$work/.showcase" ] || [ -z "$(ls -A "$work")" ] || { echo "not empty: $work" >&2; exit 2; }
+touch "$work/.showcase"
 here=$(cd "$(dirname "$0")/../.." && pwd)
 repos=${REPOS:-$(dirname "$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)")/..}
 K=${KUBECTL:-kubectl -n factory}
@@ -45,4 +48,6 @@ portal PFactory pfactory & pids+=($!)
 portal TFactory tfactory & pids+=($!)
 cockpit & pids+=($!)
 capture & pids+=($!)
-for p in "${pids[@]}"; do wait "$p"; done
+ok=1
+for p in "${pids[@]}"; do wait "$p" || ok=; done
+[ "$ok" ]

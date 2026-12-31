@@ -62,6 +62,7 @@ def click(page: Page, step: str) -> None:
 def shoot(name: str, out: Path) -> str:
     """Take one picture; return an error line or an empty string."""
     address, steps, words = SHOTS[name]
+    (out / f"{name}.png").unlink(missing_ok=True)
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=CHROMIUM)
         context = browser.new_context(viewport=SIZE, reduced_motion="reduce", color_scheme="dark")
@@ -78,7 +79,8 @@ def shoot(name: str, out: Path) -> str:
             if page.get_by_text(SETUP).count():
                 raise RuntimeError("a setup dialog covers the page")
         except Exception as error:  # noqa: BLE001 — reported per picture, the others go on
-            page.screenshot(path=out / f"FAILED-{name}.png")
+            (out / "failed").mkdir(exist_ok=True)
+            page.screenshot(path=out / f"failed/{name}.png")
             return f"{name}: {str(error).splitlines()[0]}"
         page.mouse.move(720, 899)
         page.wait_for_timeout(300)

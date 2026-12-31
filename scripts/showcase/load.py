@@ -13,7 +13,11 @@ from pathlib import Path
 
 APPS = ("aifactory", "pfactory", "tfactory")
 NEUTRAL = (
-    (re.compile(rb"/home/nonroot"), b"/home/demo"),
+    (re.compile(rb"/home/(?!demo\b|projects\b)[\w.-]+"), b"/home/demo"),
+    (
+        re.compile(rb"\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b"),
+        b"192.0.2.10",
+    ),
     (re.compile(rb"[a-z0-9.-]+\.svc\.cluster\.local"), b"service.example"),
     (re.compile(rb"([a-z0-9-]+)\.freundcloud\.org\.uk"), rb"\1.example.com"),
 )
@@ -22,12 +26,20 @@ SECRET = re.compile(
 )
 
 
+def check(folder: Path) -> None:
+    """Refuse a link, and a file that looks like it holds a credential."""
+    for path in folder.rglob("*"):
+        if path.is_symlink():
+            raise SystemExit(f"a link, not taken: {path}")
+        if path.is_file() and SECRET.search(path.read_bytes()):
+            raise SystemExit(f"looks like a credential, not taken: {path}")
+
+
 def neutral(folder: Path) -> None:
-    """Rewrite text files in *folder*; refuse anything that looks like a credential."""
-    for path in (p for p in folder.rglob("*") if p.is_file() and not p.is_symlink()):
+    """Check *folder*, then rewrite private paths and addresses in its text files."""
+    check(folder)
+    for path in (p for p in folder.rglob("*") if p.is_file()):
         data = path.read_bytes()
-        if SECRET.search(data):
-            raise SystemExit(f"looks like a credential, not loaded: {path}")
         if b"\0" in data[:4096]:
             continue
         new = data
@@ -48,6 +60,12 @@ def insert(db: sqlite3.Connection, table: str, row: dict) -> None:
     )
 
 
+def times(rows: dict) -> dict:
+    """When the first card was made and changed; a fixed day before there is one."""
+    card = (rows["cards"] or [{}])[0]
+    return {k: card.get(k, "2026-01-01 00:00:00") for k in ("created_at", "updated_at")}
+
+
 def load_cards(rows: Path, database: Path, name: str) -> None:
     """Put the recorded cards into an empty CFactory database, without any connection secret."""
     data = json.loads(rows.read_text())
@@ -55,10 +73,7 @@ def load_cards(rows: Path, database: Path, name: str) -> None:
     for table in ("cards", "work_items", "git_repository", "git_connection"):
         db.execute(f"delete from {table}")  # noqa: S608
     for repo in data["repos"]:
-        at = {
-            "created_at": data["cards"][0]["created_at"],
-            "updated_at": data["cards"][0]["updated_at"],
-        }
+        at = times(data)
         base = {"tenant_id": "default", **at}
         connection = {"id": 1, "provider": "github", "base_url": "https://api.github.com"}
         insert(
@@ -76,16 +91,17 @@ def load_cards(rows: Path, database: Path, name: str) -> None:
 
 def main(recording: Path, home: Path, name: str = "pulseboard") -> None:
     """Build ``<home>/<app>/.<app>`` for the three portals and keep the card rows for load_cards."""
-    rows = json.loads((recording / "cfactory/rows.json").read_text())
+    shutil.rmtree(home / "rows", ignore_errors=True)
+    shutil.copytree(recording / "cfactory", home / "rows")
+    neutral(home / "rows")
+    rows = json.loads((home / "rows/rows.json").read_text())
     repo = rows["repos"][0]
     slug = repo["project"].replace("/", "-")
     for app in APPS:
         target = home / app / f".{app}"
         shutil.rmtree(home / app, ignore_errors=True)
-        source = recording / app
-        shutil.copytree(source, target, symlinks=True) if source.is_dir() else target.mkdir(
-            parents=True
-        )
+        check(recording / app)
+        shutil.copytree(recording / app, target)
         work = target / "workspaces" / slug
         (work / f".{app}").mkdir(parents=True, exist_ok=True)
         ids = {"aifactory": repo["aifactory_project_id"], "pfactory": slug}
@@ -94,12 +110,7 @@ def main(recording: Path, home: Path, name: str = "pulseboard") -> None:
             "name": name,
             "aliases": [slug],
             "path": f"/home/demo/.{app}/workspaces/{slug}",
-            "created_at": rows["cards"][0]["created_at"]
-            if rows["cards"]
-            else "2026-01-01T00:00:00",
-            "updated_at": rows["cards"][0]["updated_at"]
-            if rows["cards"]
-            else "2026-01-01T00:00:00",
+            **times(rows),
         }
         project_id = ids.get(app) or (others[0] if others else slug)
         (target / "projects.json").write_text(json.dumps({project_id: project}))
@@ -122,5 +133,7 @@ def main(recording: Path, home: Path, name: str = "pulseboard") -> None:
 if __name__ == "__main__":
     if sys.argv[1] == "cards":
         load_cards(Path(sys.argv[2]), Path(sys.argv[3]), "pulseboard")
+    elif sys.argv[1] == "check":
+        check(Path(sys.argv[2]))
     else:
         main(Path(sys.argv[1]), Path(sys.argv[2]))
