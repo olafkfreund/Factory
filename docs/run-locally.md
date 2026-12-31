@@ -8,6 +8,8 @@ permalink: /run-locally/
 
 Run the services from their own repositories in a local development environment. Start CFactory and the plan, code and test services for the board workflow. Start RFactory when you want to use the team-call app.
 
+There is no single command that starts everything yet. You need one terminal for each service you start and one for most web pages, and an account with a model provider.
+
 ## Factory CLI
 
 From the [Factory repository](https://github.com/olafkfreund/Factory), use Nix with flakes enabled, or use uv with Python 3.11 or newer.
@@ -48,7 +50,7 @@ If you used Nix, run `nix run .#factory -- doctor` in the same shell. Doctor che
 
 ### Start PFactory, AIFactory and TFactory
 
-Use Git, Bash, `just`, Python 3.12 with `venv`, Node 24 or newer and npm 10 or newer. In each repository, run `just install` to install the backend and frontend dependencies. To run planning, building or tests, choose a model provider and finish its setup in the portal.
+Use Git, Bash, `just`, Python 3.12 with `venv`, Node 24 or newer and npm 10 or newer. In each repository, run `just install` to install the backend and frontend dependencies. To run planning, building or tests, choose a model provider and finish its setup in the portal. The [recorded runs]({{ '/one-run/' | relative_url }}) used Claude models; coding and testing one small app came to about $10.
 
 On NixOS, work inside the repository's own shell, which provides the system libraries the Python packages need: `nix-shell` in AIFactory, `nix develop` in PFactory and TFactory.
 

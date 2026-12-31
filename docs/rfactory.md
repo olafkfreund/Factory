@@ -40,15 +40,15 @@ An approver accepts or rejects board changes, screen shares and investigations o
 ## What you can do
 
 - Read a standup on the page or ask Factory to speak the headline in a call. **Available.**
-- Ask “Factory, what’s next?” to hear up to three ready cards from the board. **Partly available (slice 1).**
-- Ask a read-only question about CFactory or a configured GitHub repository. **Partly available (read-only lookups and provider choice).**
-- Choose a project for a call and its page. **Partly available (slices A and B).**
+- Ask “Factory, what’s next?” to hear up to three ready cards from the board. **Available for the project's own board.**
+- Ask a read-only question about CFactory or a configured GitHub repository. **Partly available: reading only.**
+- Choose a project for a call and its page. **Partly available.**
 - Ask Factory to propose a board change for approval. **Available.**
 - Ask Factory to share the board in the call. **Available.**
 - Request a read-only investigation of the repository. **Available.**
 - Use RFactory’s own transcription in audio mode. **Available.**
 - Ask a private typed question and read the approved recap on the meeting page. **Opt-in.**
-- Review and edit standup notes and download the approved notes as Markdown. **Partly available (reviewed notes, Markdown download and task proposals).**
+- Review and edit standup notes and download the approved notes as Markdown. **Partly available, switched off by default.**
 
 </div>
 
@@ -64,7 +64,7 @@ Follow [Get started]({{ '/run-locally/' | relative_url }}#start-rfactory).
 
 ## Limits
 
-RFactory joins the team call alongside the pipeline. Calls and notes require opt-in. Zoom guest calls are partly available (slice A) and off by default. Meet can refuse the first join from a fresh desktop, and the README records the Teams live rerun as unverified.
+Calls and notes are off until you switch them on. Zoom guest calls are partly available, off by default, and not yet tested in a live call. Google Meet can refuse the first join from a fresh desktop. RFactory's own transcription has been confirmed in a live Meet call, but not yet in Teams. "Available" above is the status in the [RFactory README](https://github.com/olafkfreund/RFactory#readme); RFactory took no part in the [recorded runs]({{ '/one-run/' | relative_url }}).
 
 </div>
 

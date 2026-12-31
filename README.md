@@ -20,6 +20,8 @@ code and independently run tests, with a person approving at the gates.
 
 ---
 
+AI agents write the plan, the code and the tests. A person approves the plan and merges the result.
+
 This repository is the hub of the project. It holds what the services share: the website, the
 contracts between the services, the coding standards, the CI scripts and the `factory` command line
 tool. Each service has its own repository.
@@ -32,12 +34,13 @@ complete app in an empty repository.
 - **Works:** a card starts planning, an approved plan starts the build, a clean build opens a pull
   request and hands over to testing. Three of the built apps passed an acceptance test the
   pipeline never saw (18 of 18, 14 of 14, 22 of 22).
-- **Needs a person:** approving the plan of a planned card (a low or medium tier card moved
-  straight to Ready is coded without a plan), answering a coder's question, deciding about a blocked
+- **Needs a person:** approving the plan of a planned card (a card marked low or medium
+  difficulty and moved straight to Ready is coded without a plan), answering a coder's question, deciding about a blocked
   card, merging the pull request. From AIFactory 3.30.3 on, a question that has a suggested answer
   and asks for no permission goes on with that answer after the time limit.
-- **Not proven yet:** a card that finishes by itself after the plan is approved. None of the five
-  runs did. The fifth is paused at a question from the coder. No run deployed anything.
+- **Not proven yet:** a card that reaches Done without help after the plan is approved. None of the five
+  runs did. The fifth is paused at a question from the coder. No run deployed anything, and RFactory took no part in
+  the runs.
 
 Released versions: PFactory 0.11.2, AIFactory 3.30.2 (3.30.3 is on its way), TFactory 0.15.6.
 
@@ -46,7 +49,7 @@ Released versions: PFactory 0.11.2, AIFactory 3.30.2 (3.30.3 is on its way), TFa
 | Service | Its job |
 |---|---|
 | [PFactory](https://github.com/olafkfreund/PFactory) | Plans. Turns a brief into a plan with tasks, reviews it and waits for a person to approve. |
-| [AIFactory](https://github.com/olafkfreund/AIFactory) | Codes. Builds the approved plan on its own branch and opens a pull request. |
+| [AIFactory](https://github.com/olafkfreund/AIFactory) | Codes. Builds the approved plan on its own branch and can open a pull request. |
 | [TFactory](https://github.com/olafkfreund/TFactory) | Tests. Writes and runs its own tests against the build, apart from the coder. |
 | [CFactory](https://github.com/olafkfreund/CFactory) | The cockpit. A board of cards; each card shows its plan, code and test stage. |
 | [RFactory](https://github.com/olafkfreund/RFactory) | The voice way in. A bot that joins team calls, runs standups from the board and proposes changes that need approval. |
