@@ -20,12 +20,15 @@ A run passes only when all three are true:
 
 1. the hidden acceptance test passes,
 2. TFactory runs all the tests it wrote,
-3. the card finishes by itself after a person has approved the plan.
+3. the card reaches Done without help after a person has approved the plan. Merging the pull
+   request comes after that and is not part of the test.
 
 The hidden acceptance test was written and locked with a checksum before the build started. The
 pipeline never sees it. A small reference version of the app passes it 22 of 22, and six
 deliberately broken versions each fail the matching test. Its content is not published, so that it
-stays hidden for later runs.
+stays hidden for later runs. Its SHA-256 is
+`a9a0a196da005179eab71db9a7bc80a134eb367a739021433abecf3c1f282cb2`, the same for runs 3 to 5, so
+it can be checked once the test is published.
 
 ## The card
 
@@ -44,8 +47,8 @@ The repository was empty at the start. It is public:
 
 ## Timeline
 
-30 December 2026, times in UTC. Two kinds of people appear. The **owner** of the project approved
-the plan personally. The **operator** is an AI assistant that runs these test runs for the owner:
+30 December 2026, times in UTC. Two parties outside the pipeline appear. The **owner** of the project approved
+the plan personally. The **operator** is not a person but an AI assistant that runs these test runs for the owner:
 it ran the card, fixed PFactory and ran the hidden test. It is not part of the pipeline.
 
 <div class="table-wrap table-wrap--wide" markdown="1">
@@ -59,7 +62,7 @@ it ran the card, fixed PFactory and ran the hidden test. It is not part of the p
 | 17:25 | Operator | Has the same card planned again. The brief is unchanged. |
 | 17:36 | Owner | Approves the plan. From here on nobody helps. |
 | 17:36 | Pipeline | The code stage starts. |
-| 18:11 | AIFactory | Code done after 35 minutes: 13 of 13 tasks, 95 tests of its own, its own review passed. Opens [pull request 1](https://github.com/olafkfreund/e2e-20261230-pulseboard/pull/1) and starts TFactory. |
+| 18:11 | AIFactory | Code done after 35 minutes: 13 of 13 build steps, 95 tests of its own, its own review passed. Opens [pull request 1](https://github.com/olafkfreund/e2e-20261230-pulseboard/pull/1) and starts TFactory. |
 | 19:01 | TFactory | Reports that 2 of its 21 tests did not run. |
 | 19:01 | CFactory | Sets the card to blocked, 1 hour 25 minutes after the approval. |
 | After | Operator | Runs the hidden acceptance test and tries the page in a browser. |
@@ -70,9 +73,10 @@ it ran the card, fixed PFactory and ran the hidden test. It is not part of the p
 
 PFactory wrote the plan and reviewed it itself. The first plan was turned down: the brief
 says the web page is "plain HTML, CSS and JavaScript", and PFactory took that for the language of
-the whole project. That was fixed in PFactory, not in the brief. The second plan had 16 tasks and
+the whole project. That was fixed in PFactory, not in the brief. The second plan had 16 tasks,
+one for each of the 14 requirements plus one for tests and one for CI, and
 was approved by the owner at 17:36:30. In these runs the approval is the one step a person is meant
-to take. (A card of the low or medium tier can skip planning and go straight to code; these cards
+to take. (A card marked low or medium difficulty can skip planning and go straight to code; these cards
 were planned.)
 
 <figure class="shot" markdown="0">
@@ -82,7 +86,7 @@ were planned.)
 
 ## The code
 
-AIFactory built the plan in 35 minutes and opened a pull request with 14 commits, 38 files and
+AIFactory divided the plan into 13 build steps of its own, finished them in 35 minutes and opened a pull request with 14 commits, 38 files and
 4,232 added lines. It holds the service, the web page, a CI workflow and 95 tests. You can read all
 of it in the [pull request](https://github.com/olafkfreund/e2e-20261230-pulseboard/pull/1), which
 is still open: merging is left to a person.
@@ -90,7 +94,8 @@ is still open: merging is left to a person.
 ## The tests
 
 TFactory writes its own tests instead of relying on the coder's. Here it wrote 21 and ran them
-against the build: 13 accepted, 6 flagged for timing, 2 not run. Two tests that did not run are
+against the build: 13 accepted, 6 flagged, 2 not run. The flagged ones passed, but mostly rely
+on fixed waits, so they may be unreliable. Two tests that did not run are
 enough to stop a card.
 
 <figure class="shot" markdown="0">
@@ -117,25 +122,26 @@ an update within 5 seconds, and HTML in a name shown as text. All worked.
 
 ## Why the card was blocked
 
-- **Two tests never ran.** Another build on the same machine stopped the build of their test
+1. **Two tests never ran.** Another build on the same machine stopped the build of their test
   environment ([TFactory #2039](https://github.com/olafkfreund/TFactory/issues/2039)).
-- **Packages had no version limit.** The pipeline's rules ask for one, and AIFactory's final
+2. **Packages had no version limit.** The pipeline's rules ask for one, and AIFactory's final
   checks, which should have caught it, did not run for this plan
   ([AIFactory #2618](https://github.com/olafkfreund/AIFactory/issues/2618)).
-- **One of the two tests was wrong as well.** It expected an incident after one failed check; the
+3. **One of the two tests that did not run was also wrong.** It expected an incident after one failed check; the
   brief says two. The app was right.
-- **TFactory's tests broke the app's own test run.** With them added, `pytest` stopped before
+4. **TFactory's tests broke the app's own test run.** With them added, `pytest` stopped before
   running anything ([TFactory #2041](https://github.com/olafkfreund/TFactory/issues/2041)).
 
-Either of the first two is enough to block the card. All three issues were fixed and released the
-same evening, as AIFactory 3.30.1 and TFactory 0.15.6, before the next run was built.
+Cause 1 or cause 2 alone is enough to block the card. Fixes for causes 1, 2 and 4 were released the same
+evening, as AIFactory 3.30.1 and TFactory 0.15.6, before the next run was built. The fix for cause 2
+uncovered another fault, which stopped run 4.
 
 ## Cost
 
 Model cost as the services reported it: coding at least $6.10, testing $3.86. Planning is not
 included.
 
-## Every human step
+## Every step from outside {#every-human-step}
 
 The decision in step 4 was the owner's. Everything else was done by the operator, the AI assistant that runs these
 test runs for the owner; they count as help from outside the pipeline all the same.

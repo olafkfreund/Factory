@@ -9,7 +9,9 @@ mermaid: true
 
 Factory takes a board card through planning, coding and independent testing. CFactory runs the sequence and keeps a record of each stage attempt.
 
-## The PARR flow
+## The path of a card {#the-parr-flow}
+
+Older documents and some labels in the portals call this path PARR.
 
 1. Create a card with acceptance criteria or import an issue into CFactory. Choose **Run all** on the card.
 2. PFactory prepares a plan and runs its review checks. Open the plan, read the findings and approve it once it is ready.

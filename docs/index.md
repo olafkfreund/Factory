@@ -7,6 +7,8 @@ title: Home
   <h1 class="hero__title">A software pipeline you run yourself, with a person at the gates</h1>
   <p class="hero__subtitle">Factory is an open, self-hosted pipeline that takes a card on a board
   through a reviewed plan, code and independently run tests, with a person approving at the gates.</p>
+  <p>AI agents write the plan, the code and the tests. A person approves the plan and merges the result. It is for software teams that want to run
+  this on their own machines, with their own repositories and model accounts.</p>
   <div class="btn-row">
     <a class="hero__cta" href="{{ '/one-run/' | relative_url }}">See one run</a>
     <a class="hero__cta hero__cta--ghost" href="{{ '/run-locally/' | relative_url }}">Run it yourself</a>
@@ -17,7 +19,7 @@ title: Home
   <video controls muted playsinline preload="none" poster="{{ '/assets/showcase/clip-board.webp' | relative_url }}" aria-label="A walk through the four portals: the card, the plan, the build and the tests">
     <source src="{{ '/assets/showcase/clip-tour.mp4' | relative_url }}" type="video/mp4">
   </video>
-  <figcaption>The four portals in 54 seconds, no sound: the card on the board, blocked in the test stage; its plan with a review score of 0.98 and the owner's approval; the build with 13 finished steps and a cost of $6.10; the tests with 13 accepted, 6 flagged and 9 of 14 requirements verified. Recorded on a local copy with the data of run 3.</figcaption>
+  <figcaption>The four portals in 54 seconds, no sound: the card on the board, blocked in the test stage; its plan, which PFactory's own review scored 0.98 of 1, and the owner's approval; the build with 13 finished steps and a cost of $6.10; the tests with 13 accepted, 6 flagged and 9 of 14 requirements verified. Recorded on a local copy with the data of run 3.</figcaption>
 </figure>
 
 ## One run in five frames
@@ -32,8 +34,8 @@ to it. Times are UTC.
 
 <ol class="frames" markdown="0">
   <li><span class="when">16:38</span><b>1. A card</b>A brief with 14 acceptance criteria goes on a card, and the card is run on the CFactory board.</li>
-  <li><span class="when">17:36</span><b>2. A plan</b>PFactory writes a plan with 16 tasks. The first plan is turned down; the owner approves the second.</li>
-  <li><span class="when">18:11</span><b>3. Code</b>AIFactory builds the app in 35 minutes, with 95 tests of its own, and opens a pull request.</li>
+  <li><span class="when">17:36</span><b>2. A plan</b>PFactory writes a plan with 16 tasks: one for each requirement, plus tests and CI. The first plan is turned down; the owner approves the second.</li>
+  <li><span class="when">18:11</span><b>3. Code</b>AIFactory divides the work into 13 build steps and finishes in 35 minutes, with 95 tests of its own, and opens a pull request.</li>
   <li><span class="when">18:11 to 19:01</span><b>4. Tests</b>TFactory writes 21 tests of its own. It accepts 13 and flags 6. Two never run.</li>
   <li class="is-stop"><span class="when">19:01</span><b>5. Blocked</b>The card stops and waits for a person. The app itself passes a separate acceptance test, 22 of 22.</li>
 </ol>
@@ -67,7 +69,7 @@ Taken from five recorded runs between 28 and 31 December 2026.
   <div class="is-open">
     <h3>Not proven yet</h3>
     <ul>
-      <li>A card that finishes by itself after the plan is approved: none of five runs did.</li>
+      <li>A card that reaches Done without help after the plan is approved: none of five runs did.</li>
       <li>Deployment: no run deployed anything.</li>
       <li>RFactory took no part in these runs.</li>
     </ul>
@@ -83,7 +85,7 @@ Each one has its own repository.
 | Service | Its job |
 |---|---|
 | <img class="svc-logo" src="{{ '/assets/logos/pfactory.svg' | relative_url }}" alt="" width="28" height="28"> [PFactory]({{ '/pfactory/' | relative_url }}) | Plans. Turns a brief into a plan with tasks, reviews it and waits for a person to approve. |
-| <img class="svc-logo" src="{{ '/assets/logos/aifactory.svg' | relative_url }}" alt="" width="28" height="28"> [AIFactory]({{ '/aifactory/' | relative_url }}) | Codes. Builds the approved plan on its own branch and opens a pull request. |
+| <img class="svc-logo" src="{{ '/assets/logos/aifactory.svg' | relative_url }}" alt="" width="28" height="28"> [AIFactory]({{ '/aifactory/' | relative_url }}) | Codes. Builds the approved plan on its own branch and can open a pull request. |
 | <img class="svc-logo" src="{{ '/assets/logos/tfactory.svg' | relative_url }}" alt="" width="28" height="28"> [TFactory]({{ '/tfactory/' | relative_url }}) | Tests. Writes and runs its own tests against the build, apart from the coder. |
 | <img class="svc-logo" src="{{ '/assets/logos/cfactory.svg' | relative_url }}" alt="" width="28" height="28"> [CFactory]({{ '/cfactory/' | relative_url }}) | The cockpit. A board of cards; each card shows its plan, code and test stage. |
 | <img class="svc-logo" src="{{ '/assets/logos/rfactory.svg' | relative_url }}" alt="" width="28" height="28"> [RFactory]({{ '/rfactory/' | relative_url }}) | The voice way in. A bot that joins team calls, runs standups from the board and proposes changes that need approval. |
@@ -92,13 +94,13 @@ Each one has its own repository.
 
 ## Where a person decides {#gates}
 
-1. **The plan.** A card that is planned is not built before a person approves its plan. A card of
-   the low or medium tier can also be moved straight to Ready; then the code starts without a plan.
+1. **The plan.** A card that is planned is not built before a person approves its plan. A card
+   marked low or medium difficulty can also be moved straight to Ready; then the code starts without a plan.
 2. **Questions.** When the coder asks, the build waits. From AIFactory 3.30.3 on, a question nobody
    answers within the time limit goes on with the coder's own suggestion. A question that asks for
    permission, or has no suggestion, keeps waiting for a person.
 3. **A blocked card.** When testing or a check stops a card, a person decides what comes next.
-4. **The merge.** The pipeline opens a pull request. In the recorded runs a person has to merge it.
+4. **The merge.** The pipeline can open a pull request. In the recorded runs a person has to merge it.
 5. **Changes proposed in a call.** RFactory applies them only after an approver agrees.
 
 ## Start {#start}
