@@ -59,7 +59,7 @@ def problems(root: Path) -> list[str]:
     folder, docs = root / "docs/assets/showcase", root / "docs"
     sources = json.loads((folder / "sources.json").read_text(encoding="utf-8"))
     media = {f.name: f.stat().st_size for f in folder.iterdir() if f.name != "sources.json"}
-    found, used = [], set()
+    found, used = [] if media else ["docs/assets/showcase is empty"], set()
     for page in [root / "README.md", *sorted(docs.rglob("*.md")), *sorted(docs.rglob("*.html"))]:
         shown = Shown(page.read_text(encoding="utf-8"))
         used |= shown.names
@@ -84,7 +84,14 @@ def problems(root: Path) -> list[str]:
     return found
 
 
+def main(root: Path) -> int:
+    """Print the problems, or the files that were checked."""
+    lines = problems(root)
+    names = sorted(json.loads((root / "docs/assets/showcase/sources.json").read_text("utf-8")))
+    ok = f"showcase: {len(names)} file(s) exist, are shown and have a source: {', '.join(names)}"
+    sys.stdout.write(("\n".join(lines) or ok) + "\n")
+    return int(bool(lines))
+
+
 if __name__ == "__main__":
-    lines = problems(Path(sys.argv[1] if len(sys.argv) > 1 else "."))
-    sys.stdout.write("\n".join(lines) + "\n" if lines else "showcase: ok\n")
-    sys.exit(bool(lines))
+    sys.exit(main(Path(sys.argv[1] if len(sys.argv) > 1 else ".")))
