@@ -20,6 +20,13 @@ PFactory turns a brief into a plan a person can review before coding begins.
   <figcaption>A plan with its review: one score, and a finding list for each lens.</figcaption>
 </figure>
 
+<figure class="shot" markdown="0">
+  <video controls muted playsinline preload="none" poster="{{ '/assets/showcase/clip-plan.webp' | relative_url }}" aria-label="The plan of the Pulseboard card: brief, review and approval">
+    <source src="{{ '/assets/showcase/clip-plan.mp4' | relative_url }}" type="video/mp4">
+  </video>
+  <figcaption>A plan from brief to approval, 14 seconds, no sound. Recorded on a local copy with the data of run 3.</figcaption>
+</figure>
+
 <div class="tour-sec" markdown="1">
 
 ## Inputs and outputs

@@ -860,5 +860,5 @@ img, svg { max-width: 100%; height: auto; }
 
 /* A picture of a portal with its caption. */
 .shot { margin: 1.4rem 0; }
-.shot img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.shot img, .shot video { width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius); }
 .shot figcaption { margin-top: 8px; font-size: 14px; color: var(--text-muted); }

@@ -20,6 +20,13 @@ TFactory runs its own tests against a built change and shows what the tests prov
   <figcaption>The verdict for each generated test, with the reason for every flag.</figcaption>
 </figure>
 
+<figure class="shot" markdown="0">
+  <video controls muted playsinline preload="none" poster="{{ '/assets/showcase/clip-test.webp' | relative_url }}" aria-label="The Pulseboard tests: verdicts, acceptance criteria and recordings">
+    <source src="{{ '/assets/showcase/clip-test.mp4' | relative_url }}" type="video/mp4">
+  </video>
+  <figcaption>Verdicts, requirements and browser recordings, 13 seconds, no sound. Recorded on a local copy with the data of run 3.</figcaption>
+</figure>
+
 <div class="tour-sec" markdown="1">
 
 ## Inputs and outputs

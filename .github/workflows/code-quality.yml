@@ -151,6 +151,9 @@ jobs:
         # already clean.
         run: ruff format --check scripts/ tests/
 
+      - name: showcase pictures exist, are used, and name their source
+        run: python3 -I scripts/check_showcase.py
+
   config-drift:
     name: vendored baseline matches standards/ (drift gate)
     runs-on: ubuntu-latest

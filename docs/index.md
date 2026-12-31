@@ -13,6 +13,13 @@ title: Home
   </div>
 </div>
 
+<figure class="shot" markdown="0">
+  <video controls muted playsinline preload="none" poster="{{ '/assets/showcase/clip-board.webp' | relative_url }}" aria-label="A walk through the four portals: the card, the plan, the build and the tests">
+    <source src="{{ '/assets/showcase/clip-tour.mp4' | relative_url }}" type="video/mp4">
+  </video>
+  <figcaption>The four portals in 50 seconds, no sound: the card, its plan, the build, the tests. Recorded on a local copy with the data of run 3.</figcaption>
+</figure>
+
 ## One run in five frames
 
 On 30 December 2026 one card asked for Pulseboard, a small uptime monitor. This is what happened
