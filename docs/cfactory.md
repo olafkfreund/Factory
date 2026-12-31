@@ -42,7 +42,6 @@ stage, a live agent roster, and an anomaly feed — so you always know where eve
 <div class="gallery" markdown="0">
   <figure><img src="{{ '/assets/screenshots/cfactory/pipeline.png' | relative_url }}" alt="CFactory Pipeline"><figcaption><b>Pipeline</b>Every work item threaded across Plan → Code → Test by its correlation key — click any card for live detail.</figcaption></figure>
   <figure><img src="{{ '/assets/screenshots/cfactory/running-tasks.png' | relative_url }}" alt="CFactory Running tasks"><figcaption><b>Running tasks</b>Live progress across every factory sibling — what's running, how far, what failed.</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/cfactory/services.png' | relative_url }}" alt="CFactory Services"><figcaption><b>Services</b>The cockpit and the three upstreams it threads together — health and endpoints, editable.</figcaption></figure>
 </div>
 
 <div class="tour-sec" markdown="1">
@@ -61,7 +60,6 @@ never green.
 
 <div class="gallery" markdown="0">
   <figure><img src="{{ '/assets/screenshots/cfactory/copilot.png' | relative_url }}" alt="CFactory Copilot"><figcaption><b>Copilot</b>Ask "where is #142 and why is it stuck?" — answered from live state, with insights and recent actions alongside.</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/cfactory/audit.png' | relative_url }}" alt="CFactory Audit"><figcaption><b>Audit</b>Live pipeline activity plus every confirmed action executed against an upstream — HMAC-chained.</figcaption></figure>
   <figure><img src="{{ '/assets/screenshots/cfactory/tokens.png' | relative_url }}" alt="CFactory Tokens &amp; cost"><figcaption><b>Tokens &amp; cost</b>LLM usage across the pipeline, per stage, from the RFC-0001 usage block.</figcaption></figure>
 </div>
 

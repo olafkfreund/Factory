@@ -26,8 +26,8 @@ your PR. Meaningful tests, not a green bar.
 [Visit TFactory →](https://tfactory.freundcloud.com/) · [Latest news](https://tfactory.freundcloud.com/blog/)
 
 <figure class="tour-hero" markdown="0">
-  <img src="{{ '/assets/screenshots/tfactory/python-unit.gif' | relative_url }}" alt="TFactory unit lane — generate, run, grade">
-  <figcaption>The unit lane in motion — generate, run, and grade tests on the 5-signal verdict</figcaption>
+  <img src="{{ '/assets/screenshots/evidence/mfa-04-evidence-tab.png' | relative_url }}" alt="TFactory Evidence tab with a recording and screenshots of a browser test">
+  <figcaption>The Evidence tab — the recording and screenshots of one browser test</figcaption>
 </figure>
 
 <div class="tour-sec" markdown="1">
@@ -41,9 +41,7 @@ coverage number.
 </div>
 
 <div class="gallery" markdown="0">
-  <figure><img src="{{ '/assets/screenshots/tfactory/polyglot.gif' | relative_url }}" alt="TFactory polyglot run"><figcaption><b>Polyglot</b>One spec, many languages — the same lane across stacks.</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/tfactory/api-gateway.png' | relative_url }}" alt="TFactory API lane"><figcaption><b>API lane</b>Generated API tests with real HAR evidence.</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/tfactory/python-unit.png' | relative_url }}" alt="TFactory graded triage report"><figcaption><b>Verdict</b>A graded, ranked triage report — the 5-signal score, not coverage theatre.</figcaption></figure>
+  <figure><img src="{{ '/assets/screenshots/evidence/mfa-otp-challenge.png' | relative_url }}" alt="Browser test at a one-time-password step"><figcaption><b>Browser lane</b>A test signs in through a one-time-password step.</figcaption></figure>
 </div>
 
 <div class="tour-sec" markdown="1">

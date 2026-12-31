@@ -49,19 +49,19 @@ Format per beat: timecode | on-screen visual (exact asset or FRESH capture) | on
   - VO: "Autonomous coders pick up the work and build."
 
 - 0:17-0:22
-  - Visual: docs/assets/demos/parr-deploy-then-verify.gif (PARR run, first half - deploy). Let the GIF motion carry the beat.
+  - Visual: (new capture) (PARR run, first half - deploy). Let the GIF motion carry the beat.
   - Caption: "3. Run. Not a benchmark. Your code, executed."
   - VO: "Then the factory does what a score never can - it runs the code for real."
 
 ### Act 3 - Verification catches a dishonest coder (0:22-0:38)
 
 - 0:22-0:27
-  - Visual: docs/assets/screenshots/tfactory/python-unit.gif (tests executing green), held briefly to build false confidence.
+  - Visual: (new capture) (tests executing green), held briefly to build false confidence.
   - Caption: "The coder said: all tests pass."
   - VO: "The agent reported success. Its own tests were green."
 
 - 0:27-0:33
-  - Visual: FRESH capture - TFactory report showing the acceptance-criteria (AC) ledger with an unmet criterion flagged, and the VAL level downgrading. Fallback still: docs/assets/screenshots/tour/flow/04-tfactory-report.png with a highlight overlay on the failed criterion.
+  - Visual: FRESH capture - TFactory report showing the acceptance-criteria (AC) ledger with an unmet criterion flagged, and the VAL level downgrading. Fallback still: (new capture) with a highlight overlay on the failed criterion.
   - Caption: "The factory checked the claim against the contract."
   - VO: "But the factory re-ran everything against the signed contract - and the claim didn't hold."
 
@@ -78,7 +78,7 @@ Format per beat: timecode | on-screen visual (exact asset or FRESH capture) | on
   - VO: "Its browser tests log into real apps, through MFA, and screenshot the proof."
 
 - 0:43-0:48
-  - Visual: docs/assets/screenshots/pfactory/14-approval.png (HITL approval) or docs/assets/screenshots/cfactory/mission-control.png; brief cut to docs/assets/screenshots/cfactory/audit.png (audit trail).
+  - Visual: (new capture) (HITL approval) or docs/assets/screenshots/cfactory/mission-control.png; brief cut to (new capture) (audit trail).
   - Caption: "Humans approve. Every agent call disclosed."
   - VO: "A human approves the merge, with every agent action disclosed and logged."
 
@@ -90,7 +90,7 @@ Format per beat: timecode | on-screen visual (exact asset or FRESH capture) | on
 ### Act 5 - Close and CTA (0:52-1:00)
 
 - 0:52-0:57
-  - Visual: quick 3-frame montage - docs/assets/screenshots/tour/flow/05-cfactory-dag.png, docs/assets/screenshots/tfactory/polyglot.gif (one loop), docs/assets/screenshots/cfactory/audit.png. Rhythmic cuts on the beat.
+  - Visual: quick 3-frame montage - docs/assets/screenshots/tour/flow/05-cfactory-dag.png, (new capture) (one loop), (new capture). Rhythmic cuts on the beat.
   - Caption: "Plan. Build. Run. Verify. Govern."
   - VO: "Plan, build, run, verify, govern - one factory, end to end."
 
@@ -109,19 +109,19 @@ Format per beat: timecode | on-screen visual (exact asset or FRESH capture) | on
 | 0:03-0:08 | Animated cockpit DAG mid-run (CFactory task-detail) | FRESH capture (still fallback: tour/flow/05-cfactory-dag.png) |
 | 0:08-0:12 | tour/flow/01-pfactory-plan.png | EXISTING |
 | 0:12-0:17 | tour/flow/02-aifactory-subtasks.png + tour/flow/03-aifactory-logs.png | EXISTING |
-| 0:17-0:22 | demos/parr-deploy-then-verify.gif | EXISTING |
-| 0:22-0:27 | tfactory/python-unit.gif | EXISTING |
-| 0:27-0:33 | TFactory report: AC ledger + VAL downgrade | FRESH capture (still fallback: tour/flow/04-tfactory-report.png) |
+| 0:17-0:22 | (new capture) | TO CAPTURE |
+| 0:22-0:27 | (new capture) | TO CAPTURE |
+| 0:27-0:33 | TFactory report: AC ledger + VAL downgrade | FRESH capture (still fallback: (new capture)) |
 | 0:33-0:38 | TFactory report: assurance badge step-down animation | FRESH capture (same source as above) |
 | 0:38-0:43 | evidence/mfa-otp-challenge.png + evidence/mfa-authenticated-account.png | EXISTING |
-| 0:43-0:48 | pfactory/14-approval.png + cfactory/audit.png (+ cfactory/mission-control.png) | EXISTING |
+| 0:43-0:48 | (new capture) + (new capture) (+ cfactory/mission-control.png) | TO CAPTURE |
 | 0:48-0:52 | Local-model run with data-egress badge | FRESH capture (still fallback: cfactory/tokens.png + overlay) |
-| 0:52-0:57 | tour/flow/05-cfactory-dag.png + tfactory/polyglot.gif + cfactory/audit.png | EXISTING |
+| 0:52-0:57 | tour/flow/05-cfactory-dag.png + (new capture) + (new capture) | TO CAPTURE |
 | 0:57-1:00 | Logo + one-liner end card | FRESH - motion-graphics card |
 
 Summary of the gap for the editor:
-- EXISTING (cut directly): the plan/build/run sequence, the passing-tests GIF, MFA evidence, HITL approval, audit trail, closing montage.
-- FRESH captures needed (4 screen recordings + 2 motion cards):
+- EXISTING (cut directly): MFA evidence, mission control, the execution DAG still.
+- FRESH captures needed (every `TO CAPTURE` and `FRESH` row of the table, the older clips were removed in #4096; the four that matter most, plus 2 motion cards):
   1. Animated cockpit DAG mid-run (hero shot). This is the one beat the epic explicitly calls animated; the static still is only a fallback.
   2. TFactory report showing the AC ledger with a failing criterion and the VAL level downgrading (the payoff of the whole reel - worth a clean, real capture from a demo run, not a mock).
   3. Assurance badge step-down (can be captured in the same TFactory session as #2).
