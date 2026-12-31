@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import ast
 import datetime
+import json
 import re
 import shutil
 import subprocess
@@ -63,9 +64,9 @@ import check_orphaned_pr_commits as orphan_gate
 import check_pin_freshness as pin_gate
 import check_planning_card_conformance as card_gate
 import check_security_fork_drift as fork_gate
+import check_showcase as showcase_gate
 import check_sink_coverage as sink_gate
 import check_test_collection as collection_gate
-import check_showcase as showcase_gate
 import check_test_home_isolation as home_gate
 import check_verification_core_drift as vcore_gate
 import check_workflow_duplication as wfdup_gate
