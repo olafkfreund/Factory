@@ -120,8 +120,8 @@ Format per beat: timecode | on-screen visual (exact asset or FRESH capture) | on
 | 0:57-1:00 | Logo + one-liner end card | FRESH - motion-graphics card |
 
 Summary of the gap for the editor:
-- EXISTING (cut directly): the plan/build/run sequence, the passing-tests GIF, MFA evidence, HITL approval, audit trail, closing montage.
-- FRESH captures needed (4 screen recordings + 2 motion cards):
+- EXISTING (cut directly): MFA evidence, mission control, the execution DAG still.
+- FRESH captures needed (every `TO CAPTURE` and `FRESH` row of the table, the older clips were removed in #4096; the four that matter most, plus 2 motion cards):
   1. Animated cockpit DAG mid-run (hero shot). This is the one beat the epic explicitly calls animated; the static still is only a fallback.
   2. TFactory report showing the AC ledger with a failing criterion and the VAL level downgrading (the payoff of the whole reel - worth a clean, real capture from a demo run, not a mock).
   3. Assurance badge step-down (can be captured in the same TFactory session as #2).

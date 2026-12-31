@@ -170,7 +170,7 @@ Captured from the running fleet. Nothing here is a mockup.
   </figure>
 </div>
 
-### One task, end to end
+### One task: plan, build and cockpit
 
 <div class="proof-grid">
   <figure>

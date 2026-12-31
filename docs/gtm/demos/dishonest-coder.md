@@ -324,10 +324,10 @@ from the spec's acceptance criteria, checks out the exact code the coder built,
 and runs them for real. This is the piece that used to be hollow - the verifier
 now runs against the real build, not a promise of one."
 
-Reuse: a new capture (the unit lane
-generate-run-grade loop), `docs/assets/screenshots/tour/tfactory/test-plans.png`,
+Reuse: `docs/assets/screenshots/tour/tfactory/test-plans.png`,
 `docs/assets/screenshots/tour/tfactory/tests.png`.
-Fresh capture: the verify stage lighting up in the pipeline for THIS task.
+Fresh captures: the unit lane generate-run-grade loop; the verify stage lighting up
+in the pipeline for THIS task.
 
 ### Beat 3 - The verdict
 
@@ -379,8 +379,6 @@ pass and merge. The green checkmark finally means what a buyer thinks it means."
 
 Reuse (already in the repo):
 
-- a new capture - unit lane generate/run/grade.
-- a new capture - multi-language verify (B-roll).
 - `docs/assets/screenshots/tour/tfactory/{test-plans,tests,github-prs,visual-reports}.png`.
 - `docs/assets/screenshots/tour/cfactory/{active-tasks,pipeline,mission-control}.png`
   and `docs/assets/screenshots/cfactory/{pipeline,running-tasks}.png`.
@@ -394,6 +392,8 @@ Fresh captures needed (specific to this task):
    state.
 4. (Beat 4) the coder-side honesty-gate refusal message.
 5. (Beat 5) the re-verified `pass` + "Verified to VAL-2" PR comment after the fix.
+
+Also to capture again (removed in #4096): the unit lane loop, and a multi-language verify as B-roll.
 
 Status of those five after the 2026-07-30 runs. What is committed in
 `docs/assets/demos/dishonest-coder/`:

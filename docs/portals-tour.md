@@ -23,9 +23,9 @@ running portals. Each product is useful on its own and hands off to the next alo
 <b>PARR</b> loop — Prepare, Act, Reflect, Review.</p>
 
 <div class="tour-sec" markdown="0">
-  <h2>One task, end to end <span class="tag" style="color:#fe8019">PARR in flight</span></h2>
+  <h2>One task: plan, build and cockpit <span class="tag" style="color:#fe8019">PARR in flight</span></h2>
   <p class="tour-intro">A single task — <b>"Add a /version endpoint"</b> — driven live through the whole
-  pipeline: planned and decomposed, coded subtask by subtask, verified, and watched from the cockpit.</p>
+  pipeline: planned and decomposed, coded subtask by subtask, verified, and watched from the cockpit. The picture of the test report is missing here.</p>
   <div class="tour-grid">
     <figure><img src="{{ '/assets/screenshots/tour/flow/01-pfactory-plan.png' | relative_url }}" alt="PFactory plan detail" loading="lazy"><figcaption><b style="color:#83a598">1 · Prepare</b> — PFactory decomposes the plan into criteria and child issues; gates pass.</figcaption></figure>
     <figure><img src="{{ '/assets/screenshots/tour/flow/02-aifactory-subtasks.png' | relative_url }}" alt="AIFactory subtasks" loading="lazy"><figcaption><b style="color:#fe8019">2 · Act</b> — AIFactory breaks it into subtasks: endpoint, version string, unit test.</figcaption></figure>

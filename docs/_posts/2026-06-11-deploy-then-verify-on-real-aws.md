@@ -1,7 +1,7 @@
 ---
 layout: post
-title: "Watch it deploy: from a CLI to a live, tested API on real AWS — and torn down"
-subtitle: "We closed the last gap in the PARR verify leg. This screencast shows the Factory taking services from a command line, deploying them to real AWS App Runner with deterministic Terraform, proving the live API works, running the acceptance tests against the live endpoints, and tearing everything down — cost-guarded, scoped, repeatable."
+title: "Deploy, then verify: from a CLI to a live, tested API on real AWS — and torn down"
+subtitle: "We closed the last gap in the PARR verify leg. The Factory takes services from a command line, deploys them to real AWS App Runner with deterministic Terraform, proves the live API works, runs the acceptance tests against the live endpoints, and tears everything down — cost-guarded, scoped, repeatable."
 date: 2026-06-11 13:30:00 +0000
 author: Olaf Freund
 ---
@@ -60,4 +60,4 @@ hand on the CLI — and let the reviewed PR auto-merge on a green live verificat
 The hard part — real cloud, proven safe to tear down — is done.
 
 *Every step above is real: real AWS account, real App Runner endpoints, real
-teardown. The run took ~6½ minutes; the recording is time-compressed for viewing.*
+teardown. The run took ~6½ minutes.*

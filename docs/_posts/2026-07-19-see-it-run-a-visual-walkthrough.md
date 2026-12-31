@@ -1,7 +1,7 @@
 ---
 layout: post
 title: "See it run: a visual walkthrough of one autonomous build"
-subtitle: "The same live run, in pictures and one continuous video. A plain issue in, a tested pull request out, across four portals and one cockpit."
+subtitle: "The same live run, in pictures. A plain issue in, a tested pull request out, across four portals and one cockpit."
 date: 2026-07-19 12:30:00
 author: Olaf Freund
 ---
@@ -9,8 +9,8 @@ author: Olaf Freund
 We keep saying the Factory takes a GitHub issue and produces a tested pull
 request with no human in the loop. This post shows it. Every image below is a
 live, MFA-authenticated capture of the running portals, taken minutes after a
-real run on 2026-07-19. The video at the end is one continuous walkthrough of all
-four portals with that run's own data.
+real run on 2026-07-19. A video of all four portals
+closed this post until December 2026.
 
 The shape is PARR: **P**lan, build, verify, report. PFactory plans, AIFactory
 builds, TFactory verifies, and CFactory watches over the whole line.
@@ -84,7 +84,7 @@ anomalies, token and cost, and a human-review queue.
 
 ![CFactory pipeline board]({{ '/assets/blog/2026-07-19/cockpit-pipeline.png' | relative_url }})
 
-## Watch the whole thing
+## The video
 
 *(The video of all four portals was removed in December 2026 because it showed login details.)*
 
