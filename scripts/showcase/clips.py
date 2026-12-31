@@ -138,13 +138,14 @@ def record(name: str, out: Path) -> str:
             devtools.send("Page.startScreencast", {"format": "jpeg", "quality": 95})
             for step in steps:
                 play(page, step, 1800)
+            end = time.time()
             devtools.send("Page.stopScreencast")
         except Exception as error:  # noqa: BLE001 — reported per clip, the others go on
             (out / "failed").mkdir(exist_ok=True)
             page.screenshot(path=out / f"failed/{name}.png")
             return f"{name}: {str(error).splitlines()[0]}"
         browser.close()
-    encode(frames, time.time(), out / name)
+    encode(frames, end, out / name)
     return ""
 
 

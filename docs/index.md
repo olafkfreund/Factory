@@ -17,7 +17,7 @@ title: Home
   <video controls muted playsinline preload="none" poster="{{ '/assets/showcase/clip-board.webp' | relative_url }}" aria-label="A walk through the four portals: the card, the plan, the build and the tests">
     <source src="{{ '/assets/showcase/clip-tour.mp4' | relative_url }}" type="video/mp4">
   </video>
-  <figcaption>The four portals in 50 seconds, no sound: the card, its plan, the build, the tests. Recorded on a local copy with the data of run 3.</figcaption>
+  <figcaption>The four portals in 54 seconds, no sound: the card on the board, blocked in the test stage; its plan with a review score of 0.98 and the owner's approval; the build with 13 finished steps and a cost of $6.10; the tests with 13 accepted, 6 flagged and 9 of 14 requirements verified. Recorded on a local copy with the data of run 3.</figcaption>
 </figure>
 
 ## One run in five frames
@@ -82,11 +82,11 @@ Each one has its own repository.
 
 | Service | Its job |
 |---|---|
-| [PFactory]({{ '/pfactory/' | relative_url }}) | Plans. Turns a brief into a plan with tasks, reviews it and waits for a person to approve. |
-| [AIFactory]({{ '/aifactory/' | relative_url }}) | Codes. Builds the approved plan on its own branch and opens a pull request. |
-| [TFactory]({{ '/tfactory/' | relative_url }}) | Tests. Writes and runs its own tests against the build, apart from the coder. |
-| [CFactory]({{ '/cfactory/' | relative_url }}) | The cockpit. A board of cards; each card shows its plan, code and test stage. |
-| [RFactory]({{ '/rfactory/' | relative_url }}) | The voice way in. A bot that joins team calls, runs standups from the board and proposes changes that need approval. |
+| <img class="svc-logo" src="{{ '/assets/logos/pfactory.svg' | relative_url }}" alt="" width="28" height="28"> [PFactory]({{ '/pfactory/' | relative_url }}) | Plans. Turns a brief into a plan with tasks, reviews it and waits for a person to approve. |
+| <img class="svc-logo" src="{{ '/assets/logos/aifactory.svg' | relative_url }}" alt="" width="28" height="28"> [AIFactory]({{ '/aifactory/' | relative_url }}) | Codes. Builds the approved plan on its own branch and opens a pull request. |
+| <img class="svc-logo" src="{{ '/assets/logos/tfactory.svg' | relative_url }}" alt="" width="28" height="28"> [TFactory]({{ '/tfactory/' | relative_url }}) | Tests. Writes and runs its own tests against the build, apart from the coder. |
+| <img class="svc-logo" src="{{ '/assets/logos/cfactory.svg' | relative_url }}" alt="" width="28" height="28"> [CFactory]({{ '/cfactory/' | relative_url }}) | The cockpit. A board of cards; each card shows its plan, code and test stage. |
+| <img class="svc-logo" src="{{ '/assets/logos/rfactory.svg' | relative_url }}" alt="" width="28" height="28"> [RFactory]({{ '/rfactory/' | relative_url }}) | The voice way in. A bot that joins team calls, runs standups from the board and proposes changes that need approval. |
 
 </div>
 

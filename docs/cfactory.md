@@ -24,7 +24,7 @@ CFactory keeps the board and coordinates the plan, code and test stages for each
   <video controls muted playsinline preload="none" poster="{{ '/assets/showcase/clip-board.webp' | relative_url }}" aria-label="The CFactory backlog, the form for a new card and the planning board">
     <source src="{{ '/assets/showcase/clip-board.mp4' | relative_url }}" type="video/mp4">
   </video>
-  <figcaption>The backlog, the form for a new card and the board, no sound. Recorded on a local copy with the data of run 3.</figcaption>
+  <figcaption>12 seconds, no sound: the backlog with one card, the form for a new card with title, acceptance criteria, project and tier, and the board with the card under Blocked. Recorded on a local copy with the data of run 3.</figcaption>
 </figure>
 
 <div class="tour-sec" markdown="1">

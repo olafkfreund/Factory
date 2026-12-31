@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="AIFactory">
+  <!-- AIFactory logo: a branch that leaves the main line and comes back, in Gruvbox yellow on bg0 -->
+  <rect width="256" height="256" rx="56" fill="#282828"/>
+  <g stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 84 64 L 84 192" stroke="#ebdbb2"/>
+    <path d="M 84 92 C 84 128 172 92 172 128 C 172 164 84 128 84 164" stroke="#fabd2f"/>
+  </g>
+  <circle cx="84" cy="60" r="15" fill="#ebdbb2"/>
+  <circle cx="84" cy="196" r="15" fill="#ebdbb2"/>
+  <circle cx="172" cy="128" r="19" fill="#282828" stroke="#fabd2f" stroke-width="12"/>
+  <circle cx="172" cy="128" r="5" fill="#fe8019"/>
+</svg>

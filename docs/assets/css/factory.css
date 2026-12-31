@@ -862,3 +862,5 @@ img, svg { max-width: 100%; height: auto; }
 .shot { margin: 1.4rem 0; }
 .shot img, .shot video { width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius); }
 .shot figcaption { margin-top: 8px; font-size: 14px; color: var(--text-muted); }
+
+.svc-logo { vertical-align: middle; margin-right: 6px; }
