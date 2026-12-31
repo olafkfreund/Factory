@@ -30,7 +30,6 @@ running portals. Each product is useful on its own and hands off to the next alo
     <figure><img src="{{ '/assets/screenshots/tour/flow/01-pfactory-plan.png' | relative_url }}" alt="PFactory plan detail" loading="lazy"><figcaption><b style="color:#83a598">1 · Prepare</b> — PFactory decomposes the plan into criteria and child issues; gates pass.</figcaption></figure>
     <figure><img src="{{ '/assets/screenshots/tour/flow/02-aifactory-subtasks.png' | relative_url }}" alt="AIFactory subtasks" loading="lazy"><figcaption><b style="color:#fe8019">2 · Act</b> — AIFactory breaks it into subtasks: endpoint, version string, unit test.</figcaption></figure>
     <figure><img src="{{ '/assets/screenshots/tour/flow/03-aifactory-logs.png' | relative_url }}" alt="AIFactory live agent log" loading="lazy"><figcaption><b style="color:#fe8019">2 · Act</b> — the live agent log as the coder works the repo.</figcaption></figure>
-    <figure><img src="{{ '/assets/screenshots/tour/flow/04-tfactory-report.png' | relative_url }}" alt="TFactory verdict report" loading="lazy"><figcaption><b style="color:#b8bb26">3 · Reflect</b> — TFactory's verdict and report from a real run (PASS, with evidence).</figcaption></figure>
     <figure><img src="{{ '/assets/screenshots/tour/flow/05-cfactory-dag.png' | relative_url }}" alt="CFactory task DAG" loading="lazy"><figcaption><b style="color:#fabd2f">4 · Review</b> — CFactory threads it as one work item with a live execution DAG.</figcaption></figure>
   </div>
 </div>
@@ -91,9 +90,7 @@ running portals. Each product is useful on its own and hands off to the next alo
     <figure><img src="{{ '/assets/screenshots/tour/cfactory/dialog-copilot.png' | relative_url }}" alt="CFactory — Copilot — the advise-and-confirm assistant" loading="lazy"><figcaption>Copilot — the advise-and-confirm assistant</figcaption></figure>
     <figure><img src="{{ '/assets/screenshots/tour/cfactory/pipeline.png' | relative_url }}" alt="CFactory — Pipeline — plan → code → test across every sibling" loading="lazy"><figcaption>Pipeline — plan → code → test across every sibling</figcaption></figure>
     <figure><img src="{{ '/assets/screenshots/tour/cfactory/active-tasks.png' | relative_url }}" alt="CFactory — Active tasks — in-flight work, every factory" loading="lazy"><figcaption>Active tasks — in-flight work, every factory</figcaption></figure>
-    <figure><img src="{{ '/assets/screenshots/tour/cfactory/audit.png' | relative_url }}" alt="CFactory — Audit — HMAC-chained activity and confirmed actions" loading="lazy"><figcaption>Audit — HMAC-chained activity and confirmed actions</figcaption></figure>
     <figure><img src="{{ '/assets/screenshots/tour/cfactory/tokens.png' | relative_url }}" alt="CFactory — Tokens & Cost — LLM usage across the pipeline" loading="lazy"><figcaption>Tokens & Cost — LLM usage across the pipeline</figcaption></figure>
-    <figure><img src="{{ '/assets/screenshots/tour/cfactory/services.png' | relative_url }}" alt="CFactory — Services — upstream health and endpoints" loading="lazy"><figcaption>Services — upstream health and endpoints</figcaption></figure>
     <figure><img src="{{ '/assets/screenshots/tour/cfactory/settings.png' | relative_url }}" alt="CFactory — Settings" loading="lazy"><figcaption>Settings</figcaption></figure>
   </div>
 </div>

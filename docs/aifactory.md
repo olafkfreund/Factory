@@ -26,8 +26,8 @@ control at every gate. Here's what that looks like in the product.
 [Visit AIFactory →](https://aifactory.freundcloud.com/) · [Latest news](https://aifactory.freundcloud.com/blog)
 
 <figure class="tour-hero" markdown="0">
-  <img src="{{ '/assets/screenshots/aifactory/board-parr-pipeline.png' | relative_url }}" alt="AIFactory mission control — PARR pipeline over the kanban board">
-  <figcaption>Mission control — the PARR pipeline (Plan · Code · Test) sitting above the board</figcaption>
+  <img src="{{ '/assets/screenshots/aifactory/board-review.png' | relative_url }}" alt="AIFactory board with one task waiting for review">
+  <figcaption>The board, with one finished task waiting for a person to review it</figcaption>
 </figure>
 
 <div class="tour-sec" markdown="1">
@@ -65,7 +65,6 @@ terminal you can attach to at any time.
   <figure><img src="{{ '/assets/screenshots/aifactory/task-logs.png' | relative_url }}" alt="PARR logs"><figcaption><b>Logs</b>The PARR loop in the open — Prepare, Act, Reflect, every step streamed.</figcaption></figure>
   <figure><img src="{{ '/assets/screenshots/aifactory/task-observability.png' | relative_url }}" alt="Task observability"><figcaption><b>Observability</b>Live token spend by bucket, CPU/memory, and a channel to message the agent.</figcaption></figure>
   <figure><img src="{{ '/assets/screenshots/aifactory/task-live-console.png' | relative_url }}" alt="Live agent console"><figcaption><b>Live console</b>A read-only mirror of the agent's terminal — click Attach to take control.</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/aifactory/task-live-console-tests.png' | relative_url }}" alt="QA test run"><figcaption><b>Verify</b>The QA phase: the full pytest suite running and passing live.</figcaption></figure>
   <figure><img src="{{ '/assets/screenshots/aifactory/task-subtasks-stuck.png' | relative_url }}" alt="Stuck task subtasks"><figcaption><b>Recovery</b>6/7 subtasks done and a clean Recover &amp; Restart when a run stalls.</figcaption></figure>
 </div>
 

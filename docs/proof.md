@@ -150,26 +150,8 @@ mark <span class="yes">Yes</span> where the fleet does the thing today.
 
 Captured from the running fleet. Nothing here is a mockup.
 
-<figure class="flagship">
-  <img src="{{ '/assets/demos/parr-deploy-then-verify.gif' | relative_url }}" alt="PARR pipeline deploying a service and then verifying it against the live endpoint" loading="lazy">
-  <figcaption><b>Flagship — deploy, then verify.</b> One task driven through the whole
-  PARR pipeline: planned and governed, built, deployed, then <b>tested against the live
-  endpoint</b>. This is the core claim in motion — the factory runs the code it wrote and
-  checks it for real, rather than declaring success on a green build.</figcaption>
-</figure>
 
 <div class="proof-grid">
-  <figure>
-    <img src="{{ '/assets/screenshots/tfactory/python-unit.gif' | relative_url }}" alt="TFactory generating and running Python unit tests" loading="lazy">
-    <figcaption><b>Real test execution.</b> TFactory generating and running unit tests in a
-    sandbox, then grading them — coverage delta, stability, mutation, lint and semantic
-    relevance — not just a passing bar.</figcaption>
-  </figure>
-  <figure>
-    <img src="{{ '/assets/screenshots/tfactory/polyglot.gif' | relative_url }}" alt="TFactory verifying multiple languages" loading="lazy">
-    <figcaption><b>Polyglot, same verdict.</b> The same graded verification across
-    languages — the test lane is language-aware, provisioned per task via Nix.</figcaption>
-  </figure>
   <figure>
     <img src="{{ '/assets/screenshots/evidence/mfa-otp-challenge.png' | relative_url }}" alt="Browser test solving an MFA one-time-password challenge" loading="lazy">
     <figcaption><b>Evidence, not assertion.</b> A browser test logging in through a real
@@ -186,11 +168,6 @@ Captured from the running fleet. Nothing here is a mockup.
     <figcaption><b>You can watch it.</b> The CFactory cockpit threads plan to code to test
     for every task — the observability the "53% run unmonitored" statistic is missing.</figcaption>
   </figure>
-  <figure>
-    <img src="{{ '/assets/screenshots/cfactory/audit.png' | relative_url }}" alt="CFactory audit log view" loading="lazy">
-    <figcaption><b>Audit trail.</b> Human-approval gates and completion events land in an
-    HMAC-anchored audit log — the logging and oversight the EU AI Act asks for.</figcaption>
-  </figure>
 </div>
 
 ### One task, end to end
@@ -204,11 +181,6 @@ Captured from the running fleet. Nothing here is a mockup.
   <figure>
     <img src="{{ '/assets/screenshots/tour/flow/02-aifactory-subtasks.png' | relative_url }}" alt="AIFactory subtasks" loading="lazy">
     <figcaption><b>Act.</b> AIFactory builds it subtask by subtask against the signed plan.</figcaption>
-  </figure>
-  <figure>
-    <img src="{{ '/assets/screenshots/tour/flow/04-tfactory-report.png' | relative_url }}" alt="TFactory verification report" loading="lazy">
-    <figcaption><b>Reflect.</b> TFactory verifies the build and returns a graded verdict —
-    with a bounded handback to the coder on failure.</figcaption>
   </figure>
   <figure>
     <img src="{{ '/assets/screenshots/tour/flow/05-cfactory-dag.png' | relative_url }}" alt="CFactory execution DAG" loading="lazy">

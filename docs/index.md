@@ -130,9 +130,7 @@ readiness gate, **with citations**, records human approval, and emits governed G
 
 <div class="prod-shots">
   <figure><img src="{{ '/assets/screenshots/pfactory/01-portal-list.png' | relative_url }}" alt="PFactory portal"><figcaption>portal — plans overview</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/pfactory/09-pipeline.png' | relative_url }}" alt="PFactory pipeline"><figcaption>enrich → decompose → review pipeline</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/pfactory/12-review.png' | relative_url }}" alt="PFactory review gates"><figcaption>review gates with citations</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/pfactory/14-approval.png' | relative_url }}" alt="PFactory approval"><figcaption>human approval gate</figcaption></figure>
+  <figure><img src="{{ '/assets/screenshots/tour/flow/01-pfactory-plan.png' | relative_url }}" alt="PFactory plan"><figcaption>a plan with its criteria and work items</figcaption></figure>
 </div>
 
 [See the full PFactory tour →]({{ '/pfactory/' | relative_url }}) · [Visit PFactory →](https://pfactory.freundcloud.com/) · [GitHub](https://github.com/olafkfreund/PFactory)
@@ -156,10 +154,9 @@ touching the governance, verification or observability around it.
 - Enterprise: SAML/SCIM, tenant isolation, audit, a LiteLLM gateway (in-house gateway image published, not deployed yet; the LiteLLM sub-chart is deprecated but still works)
 
 <div class="prod-shots">
-  <figure><img src="{{ '/assets/screenshots/aifactory/board-parr-pipeline.png' | relative_url }}" alt="AIFactory mission control"><figcaption>mission control — the PARR pipeline over the board</figcaption></figure>
+  <figure><img src="{{ '/assets/screenshots/aifactory/board-review.png' | relative_url }}" alt="AIFactory board"><figcaption>the board, one task waiting for review</figcaption></figure>
   <figure><img src="{{ '/assets/screenshots/aifactory/task-logs.png' | relative_url }}" alt="AIFactory PARR logs"><figcaption>the PARR loop, streamed live</figcaption></figure>
   <figure><img src="{{ '/assets/screenshots/aifactory/task-observability.png' | relative_url }}" alt="AIFactory observability"><figcaption>per-task token &amp; resource observability</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/aifactory/task-live-console-tests.png' | relative_url }}" alt="AIFactory live console"><figcaption>live agent console — QA suite passing</figcaption></figure>
 </div>
 
 [See the full AIFactory tour →]({{ '/aifactory/' | relative_url }}) · [Visit AIFactory →](https://aifactory.freundcloud.com/) · [GitHub](https://github.com/olafkfreund/AIFactory)
@@ -181,10 +178,8 @@ posts a ranked triage report to your PR.
 - Works from any AC source (markdown / Gherkin / EARS) or MCP
 
 <div class="prod-shots">
-  <figure><img src="{{ '/assets/screenshots/tfactory/python-unit.gif' | relative_url }}" alt="TFactory unit run"><figcaption>unit lane — generate, run, grade</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/tfactory/polyglot.gif' | relative_url }}" alt="TFactory polyglot run"><figcaption>polyglot — one spec, many languages</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/tfactory/api-gateway.png' | relative_url }}" alt="TFactory API lane"><figcaption>API lane with HAR evidence</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/tfactory/python-unit.png' | relative_url }}" alt="TFactory verdict"><figcaption>graded, ranked triage report</figcaption></figure>
+  <figure><img src="{{ '/assets/screenshots/evidence/mfa-04-evidence-tab.png' | relative_url }}" alt="TFactory Evidence tab"><figcaption>evidence of a browser test</figcaption></figure>
+  <figure><img src="{{ '/assets/screenshots/evidence/mfa-otp-challenge.png' | relative_url }}" alt="Browser test at a one-time-password step"><figcaption>a test signs in with a one-time password</figcaption></figure>
 </div>
 
 [See the full TFactory tour →]({{ '/tfactory/' | relative_url }}) · [Visit TFactory →](https://tfactory.freundcloud.com/) · [GitHub](https://github.com/olafkfreund/TFactory)
@@ -211,7 +206,6 @@ that explains pipeline state and proposes human-confirmed actions.
   <figure><img src="{{ '/assets/screenshots/cfactory/mission-control.png' | relative_url }}" alt="CFactory mission control"><figcaption>mission control — Plan · Code · Test, live</figcaption></figure>
   <figure><img src="{{ '/assets/screenshots/cfactory/pipeline.png' | relative_url }}" alt="CFactory pipeline"><figcaption>one work item threaded by its correlation key</figcaption></figure>
   <figure><img src="{{ '/assets/screenshots/cfactory/copilot.png' | relative_url }}" alt="CFactory copilot"><figcaption>agentic copilot — advise &amp; confirm</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/cfactory/audit.png' | relative_url }}" alt="CFactory audit"><figcaption>HMAC-chained audit of every action</figcaption></figure>
 </div>
 
 [See the full CFactory tour →]({{ '/cfactory/' | relative_url }}) · [Visit CFactory →](https://cfactory.freundcloud.com/) · [GitHub](https://github.com/olafkfreund/CFactory)

@@ -40,7 +40,7 @@ dependencies** — Postgres via devenv services, testcontainers, Molecule conver
 for Ansible, browser tests that actually log in and click. The verdict comes from
 execution, not from a plausible-looking model opinion.
 
-- Proof: TFactory independent verification lane; VAL-2 integration tier runs against real ephemeral deps (RFC-0006 §2). Live GIFs: `parr-deploy-then-verify.gif`, `tfactory-polyglot.gif`, webtest fault-finding with screenshot evidence.
+- Proof: TFactory independent verification lane; VAL-2 integration tier runs against real ephemeral deps (RFC-0006 §2). Live recording: webtest fault-finding with screenshot evidence.
 
 ### Pillar 2 — Verification that structurally cannot overclaim
 

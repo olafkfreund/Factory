@@ -26,8 +26,8 @@ approval, and only then emits governed GitHub issues for AIFactory to build.
 [Visit PFactory →](https://pfactory.freundcloud.com/) · [Latest news](https://pfactory.freundcloud.com/blog/)
 
 <figure class="tour-hero" markdown="0">
-  <img src="{{ '/assets/screenshots/pfactory/09-pipeline.png' | relative_url }}" alt="PFactory pipeline — enrich, decompose, review">
-  <figcaption>The planning pipeline — enrich → decompose → review, grounded in real infrastructure</figcaption>
+  <img src="{{ '/assets/screenshots/tour/flow/01-pfactory-plan.png' | relative_url }}" alt="PFactory plan with acceptance criteria and work items">
+  <figcaption>A plan broken into acceptance criteria and work items</figcaption>
 </figure>
 
 <div class="tour-sec" markdown="1">
@@ -51,8 +51,6 @@ original as a reference oracle and TFactory proves the two behave the same.
 
 <div class="gallery" markdown="0">
   <figure><img src="{{ '/assets/screenshots/pfactory/01-portal-list.png' | relative_url }}" alt="PFactory portal"><figcaption><b>Portal</b>Every plan in one place, with status across the planning pipeline.</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/pfactory/12-review.png' | relative_url }}" alt="PFactory review gates"><figcaption><b>Review lenses</b>Seven lenses plus a readiness gate — hybrid deterministic + LLM, every verdict cited.</figcaption></figure>
-  <figure><img src="{{ '/assets/screenshots/pfactory/14-approval.png' | relative_url }}" alt="PFactory human approval"><figcaption><b>Human approval</b>Nothing is emitted downstream until a person signs off.</figcaption></figure>
 </div>
 
 <div class="tour-sec" markdown="1">

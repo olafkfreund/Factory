@@ -12,11 +12,11 @@ running target to point them at. Tests with no deployment aren't verification.
 
 So we built **deploy-then-verify**: after the build, the Factory ships the
 services to **real AWS**, proves the live API works, runs the acceptance tests
-against the live endpoints, and tears it all down. Here it is, end to end:
+against the live endpoints, and tears it all down.
 
-![Deploy-then-verify on real AWS](/assets/demos/parr-deploy-then-verify.gif)
+*(The recording was removed in December 2026 because it showed account details.)*
 
-## What you're watching
+## What the run does
 
 A single CLI conductor, against a real AWS account (`eu-west-2`):
 

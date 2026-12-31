@@ -86,13 +86,7 @@ anomalies, token and cost, and a human-review queue.
 
 ## Watch the whole thing
 
-One continuous walkthrough of all four live portals — plan, build, test, cockpit —
-carrying this run's own data:
-
-<video controls preload="metadata" style="width:100%;max-width:960px;border-radius:8px;border:1px solid #2b2820" src="{{ '/assets/blog/2026-07-19/factory-walkthrough.mp4' | relative_url }}">
-  Your browser does not support embedded video.
-  <a href="{{ '/assets/blog/2026-07-19/factory-walkthrough.mp4' | relative_url }}">Download the walkthrough</a>.
-</video>
+*(The video of all four portals was removed in December 2026 because it showed login details.)*
 
 ## Built for agents and humans to share
 
