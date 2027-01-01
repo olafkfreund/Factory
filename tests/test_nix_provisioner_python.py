@@ -69,7 +69,7 @@ def test_no_note_when_nothing_stands_in(env: dict[str, object]) -> None:
     assert nix_provisioner.python_version_note(env) is None
 
 
-@pytest.mark.parametrize("version", ["3.9", "3.10", "3.10.2", "3.15", "3", ">=3.11", "3.12.*"])
+@pytest.mark.parametrize("version", ["3.9", "3.10", "3.10.2", "3.15", "3", "3.12.*"])
 def test_other_versions_are_refused_with_the_ones_that_work(version: str) -> None:
     with pytest.raises(ProvisionError) as exc:
         _python(version)
@@ -117,3 +117,88 @@ def test_the_note_refuses_what_the_flake_refuses(env: dict[str, object]) -> None
         nix_provisioner.generate_flake(dict(env))
     with pytest.raises(ProvisionError):
         nix_provisioner.python_version_note(env)
+
+
+@pytest.mark.parametrize("committed", [False, True])
+@pytest.mark.parametrize(
+    ("asked", "attr"),
+    [
+        (">=3.10", "python313"),
+        (">=3.11", "python313"),
+        (">=3.10,<3.13", "python312"),
+        (" >= 3.11 , < 3.12 ", "python311"),
+        (">=3.14", "python314"),
+        (">3.13.13", "python314"),
+        ("<=3.12.13", "python312"),
+        ("<=3.12", "python311"),  # 3.12.13 is above 3.12
+        ("==3.11.*", "python311"),
+        ("~=3.12", "python313"),
+        ("!=3.9", "python313"),
+        (">=3.11,!=3.13.*", "python314"),
+        (">=3.11,!=3.13.13", "python314"),
+        ("^3.11", "python313"),
+        ("^3.11,<3.13", "python312"),
+        ("==3.12", "python312"),
+        (" == 3.11 ", "python311"),
+        ("==3.14.4", "python314"),
+        ("==3.12,>=3.11", "python312"),
+        (">=3.11,", "python313"),
+        ("~=3.12.0", "python312"),
+        ("^3.11.4", "python313"),
+        ("~3.11", "python311"),
+        ("~3.12.3,", "python312"),
+    ],
+)
+def test_a_range_picks_the_first_python_that_meets_it(
+    asked: str, attr: str, committed: bool
+) -> None:
+    env: dict[str, object] = {"language": "python", "toolchain": {"python": asked}}
+    if committed:
+        env["provisioning"] = COMMITTED_NIX
+    flake = nix_provisioner.generate_flake(env)
+
+    assert _has_attr(flake, attr)
+    assert asked not in flake
+    assert nix_provisioner.python_version_note(env) is None
+
+
+@pytest.mark.parametrize("committed", [False, True])
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "<3.11",
+        ">=3.15",
+        ",",
+        ">=3.11,,<3.13",
+        ">=" + "9" * 5000,
+        ">=3.*",
+        "===3.12.13",
+        "==3",
+        "==3.9",
+        "==3.12,>=3.13",
+        "~=3",
+        "!=3.11.*,<3.12",
+        "^2.7",
+        "^3.15",
+        ">=3.10 || <3",
+        "latest",
+        '>=3.11"; ${builtins.exec ["sh"]}',
+        ">=3.11\n  evil = 1;",
+    ],
+)
+def test_a_range_nothing_meets_and_other_text_are_refused(asked: str, committed: bool) -> None:
+    env: dict[str, object] = {"language": "python", "toolchain": {"python": asked}}
+    if committed:
+        env["provisioning"] = COMMITTED_NIX
+
+    with pytest.raises(ProvisionError) as exc:
+        nix_provisioner.generate_flake(env)
+
+    assert "3.11" in str(exc.value)
+
+
+def test_an_exact_pin_behaves_as_the_plain_version() -> None:
+    env = {"toolchain": {"python": "==3.12.4"}}
+
+    assert _has_attr(nix_provisioner.generate_flake(env), "python312")
+    assert nix_provisioner.python_version_note(env) == NOTE
