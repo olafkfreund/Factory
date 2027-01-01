@@ -33,7 +33,7 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # only for annotations; the runtime import is the shim below
     from language_descriptors import LanguageDescriptor
@@ -354,7 +354,7 @@ def _python_note(m: Manifest, nixpkgs: str) -> str | None:
     return f"Python {ver} was asked for; the pinned nixpkgs has {used}, which is used."
 
 
-def python_version_note(env: dict, *, nixpkgs: str = DEFAULT_NIXPKGS) -> str | None:
+def python_version_note(env: dict[str, Any], *, nixpkgs: str = DEFAULT_NIXPKGS) -> str | None:
     """One line when the asked patch is not what is known to run, else None.
 
     For a consumer's check evidence. Refuses exactly what ``generate_flake``
