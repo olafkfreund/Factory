@@ -435,6 +435,9 @@ def _system_pkg_attrs(m: Manifest, lang: str) -> list[str]:
             attrs.append(_SYSTEM_PKG_ALIASES[package])
         elif package in _LANG_ATTRS:
             attrs.extend(_LANG_ATTRS[package])
+        elif package in ("rustc", "cargo"):
+            # The tool as named, and what a crate needs to build (#4102).
+            attrs.extend([package, "pkg-config", "openssl"])
         else:
             attrs.append(package)
     return attrs
@@ -474,8 +477,9 @@ def _system_pkg_attrs(m: Manifest, lang: str) -> list[str]:
 # an attr computed from `toolchain`, not to a fixed list.
 _LANG_ATTRS = {
     # rustc alone has no cargo; every Rust verify command in practice is
-    # `cargo test`, so the pair ships together.
-    "rust": ["rustc", "cargo"],
+    # `cargo test`, so the pair ships together. pkg-config and openssl because a
+    # dependency of a dependency may need openssl-sys, unknown to the plan (#4102).
+    "rust": ["rustc", "cargo", "pkg-config", "openssl"],
     # maven rides along for the same reason cargo does: `mvn test` is the
     # declared command far more often than a bare `javac`. gradle is NOT
     # included -- a project that wants it names it in system_packages, and
@@ -705,7 +709,7 @@ def _committed_flake(m: Manifest, nixpkgs: str) -> str:
 
     attrs = [*chosen.values(), *system]
     if "rust" in chosen:
-        attrs.append("cargo")
+        attrs += ["cargo", "pkg-config", "openssl"]  # openssl-sys, as in _LANG_ATTRS
     env = """
             # Never another version than the one of this shell.
             UV_PYTHON_DOWNLOADS = "never";

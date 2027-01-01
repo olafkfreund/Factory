@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -225,6 +226,26 @@ def test_rust_system_package_includes_cargo() -> None:
 
     assert _has_attr(f, "rustc")
     assert _has_attr(f, "cargo")
+
+
+@pytest.mark.parametrize("env", [{"language": "rust"}, {"system_packages": ["rust"]}])
+def test_a_rust_shell_can_build_a_crate_that_needs_openssl(env: dict[str, Any]) -> None:
+    """openssl-sys finds OpenSSL through pkg-config, and the plan cannot know
+    that a dependency of a dependency needs it (#4102)."""
+    f = _flake(**env)
+
+    assert _has_attr(f, "pkg-config")
+    assert _has_attr(f, "openssl")
+
+
+@pytest.mark.parametrize("language", ["rust", "go", ""])
+def test_rust_tools_named_by_hand_come_with_openssl_too(language: str) -> None:
+    """The committed form reads `rustc` and `cargo` as Rust; the task form must
+    build the same crates, and keep the tools as named."""
+    f = _flake(language=language, system_packages=["rustc", "cargo", "pkg-config"])
+
+    for attr in ("rustc", "cargo", "pkg-config", "openssl"):
+        assert f.count(f"pkgs.{attr}\n") == 1, attr
 
 
 def test_python_tokens_supply_an_interpreter_outside_python() -> None:
