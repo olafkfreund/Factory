@@ -1,5 +1,6 @@
 ---
-status: draft
+status: approved
+approved_digest: 9e717d3e41b3ee38
 spec_digest: 47b7c1bc3de414ce
 issue: 4106
 spec: spec/2027-01-01-4106-python-versions.md
