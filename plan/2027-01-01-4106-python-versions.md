@@ -52,7 +52,13 @@ Revert the commit, then re-copy into the consumers.
 
 ## Deviations
 
-None yet.
+- Two existing tests, not in `files:`, asserted the removed download path and changed with the code:
+  `tests/test_nix_provisioner_language.py` (3.9 is now refused) and
+  `tests/test_nix_provisioner_committed.py` (golden text: 3.10 is refused, and only the 3.11 shell changed).
+- `_PY_ATTR` stays (an existing test reads it); it now means the minors whose libraries come from Nix.
+- Proof (here because the hub's approval digest covers `## Evidence`): tests red 16 failed, 75 passed;
+  green 91 passed. `nix develop` of a generated 3.11 flake with `requests`: Python 3.11.15 from the
+  store, 1 test passed. With a package that does not exist: exit 1, the command did not run.
 
 ## Evidence
 
