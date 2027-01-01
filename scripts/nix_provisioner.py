@@ -33,7 +33,7 @@ import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # only for annotations; the runtime import is the shim below
     from language_descriptors import LanguageDescriptor
@@ -121,11 +121,8 @@ def generate_lock(nixpkgs: str = DEFAULT_NIXPKGS) -> str | None:
     return json.dumps(lock, indent=2) + "\n"
 
 
-# language -> (nix python attr | node attr). Extend as the fleet grows.
-# 3.11 is NOT here (#1020): at the pin its package set cannot build pip,
-# fastapi, httpx and more ("sphinx-9.1.0 not supported for interpreter
-# python3.11"), so a 3.11 lane with those libs got a flake that could not
-# evaluate. It now installs through uv like any version the pin cannot serve.
+# The minors whose nixpkgs package set builds, so their libs come from Nix. 3.11
+# is not one (#1020); its interpreter is used with a venv instead (#4106).
 _PY_ATTR = {
     "3.12": "python312",
     "3.13": "python313",
@@ -316,8 +313,57 @@ def _needs_jest(m: Manifest) -> bool:
 
 
 def _python_attr(m: Manifest) -> str:
-    ver = m.toolchain.get("python")
-    return _PY_ATTR.get(ver or "", "python313")
+    """The pin's attr for the wanted minor; refuses what the pin does not have.
+
+    A patch pin gets the pinned patch of its minor (see ``python_version_note``).
+    The versions are those of ``_COMMITTED_TOOLS``, which a test checks against
+    the pin. Only a missing key means 3.13.
+    """
+    if "python" not in m.toolchain:
+        return "python313"
+    ver = m.toolchain["python"]
+    # A range or a number is no version: it falls through to the refusal.
+    valid = isinstance(ver, str) and _VERSION_RE.fullmatch(ver)
+    minor = ver.split(".")[:2] if valid else None
+    versions = _COMMITTED_TOOLS["python"]
+    for attr, pinned in versions.items():
+        if pinned.split(".")[:2] == minor:
+            return attr
+    works = sorted(pinned.rsplit(".", 1)[0] for pinned in versions.values())
+    raise ProvisionError(
+        f"toolchain.python {ver!r} is not available. Versions that work: {', '.join(works)}"
+    )
+
+
+def _python_note(m: Manifest, nixpkgs: str) -> str | None:
+    if "python" not in m.toolchain or (m.language or "python").lower() != "python":
+        return None
+    used = _COMMITTED_TOOLS["python"][_python_attr(m)]
+    ver = m.toolchain["python"]
+    minor = used.rsplit(".", 1)[0]
+    if ver == minor:
+        return None
+    # The patch in the table is only known for the default pin.
+    if nixpkgs != DEFAULT_NIXPKGS:
+        return (
+            f"Python {ver} was asked for; this nixpkgs revision's {minor} is used, "
+            "its patch release is not checked."
+        )
+    if ver == used:
+        return None
+    return f"Python {ver} was asked for; the pinned nixpkgs has {used}, which is used."
+
+
+def python_version_note(env: dict[str, Any], *, nixpkgs: str = DEFAULT_NIXPKGS) -> str | None:
+    """One line when the asked patch is not what is known to run, else None.
+
+    For a consumer's check evidence. Refuses exactly what ``generate_flake``
+    refuses for the same manifest and revision, because it renders it first.
+    """
+    generate_flake(env, nixpkgs=nixpkgs)
+    m = Manifest.from_contract(env)
+    # A committed flake locks exact versions: nothing stands in for another.
+    return None if m.provisioning_committed else _python_note(m, nixpkgs)
 
 
 # go toolchain version -> nixpkgs attr. Bare `go` tracks the pinned nixpkgs'
@@ -564,40 +610,44 @@ def _installed_go_env(go_ver: object) -> str:
     )
 
 
-def _installed_python_hook(py_ver: object, py_pkgs: list[str]) -> str:
-    """shellHook that installs a Python the pin does not carry, via uv."""
-    ver = _checked_version("python", py_ver)
+def _venv_python_hook(py: str, py_pkgs: list[str]) -> str:
+    """shellHook: a venv on the pin's own interpreter, with the packages from PyPI.
+
+    ``|| exit 1`` because ``nix develop`` otherwise goes on to run the command.
+    """
     bad = [p for p in py_pkgs if not _PIP_NAME_RE.fullmatch(p)]
     if bad:
         raise ProvisionError(f"python package names not installable via uv: {bad}")
-    logging.getLogger(__name__).warning(
-        "Python %s is not in _PY_ATTR; installing via uv in shellHook", ver
-    )
-    install = f"\n          uv pip install {' '.join(py_pkgs)}" if py_pkgs else ""
     return (
-        f"\n        # Python {ver} is not in nixpkgs pin; installed via uv.\n"
-        "        shellHook = ''\n"
+        "\n        shellHook = ''\n"
         '          export VIRTUAL_ENV="$PWD/.factory-venv"\n'
-        f'          uv venv --python {ver} "$PWD/.factory-venv" --allow-existing'
-        f"{install}\n"
+        "          export UV_PYTHON_DOWNLOADS=never\n"
+        f'          uv venv --python ${{pkgs.{py}}}/bin/python "$PWD/.factory-venv"'
+        " --allow-existing || exit 1\n"
+        f"          uv pip install {' '.join(py_pkgs)} || exit 1\n"
         '          export PATH="$PWD/.factory-venv/bin:$PATH"\n'
         "        '';"
     )
 
 
-def _python_toolchain(m: Manifest, project_dir: Path | str | None = None) -> tuple[str, str]:
+def _python_toolchain(
+    m: Manifest, project_dir: Path | str | None = None, nixpkgs: str = DEFAULT_NIXPKGS
+) -> tuple[str, str]:
     """(package line, shellHook) for the Python branch.
 
-    A version in _PY_ATTR gets the Nix interpreter (with its libs via
-    withPackages); one the pin does not carry gets uv and an install hook.
+    The Nix interpreter with its libs via withPackages. For 3.11 the pin's
+    package set cannot build pip, fastapi, httpx and more (#1020, "sphinx-9.1.0
+    not supported for interpreter python3.11"), so its libs go into a venv.
     """
-    py_ver = m.toolchain.get("python")
-    py_pkgs = [_PY_PKG_ALIASES.get(p, p) for p in _python_libs(m, project_dir=project_dir)]
-    if py_ver and py_ver not in _PY_ATTR:
-        return "pkgs.uv", _installed_python_hook(py_ver, py_pkgs)
     py = _python_attr(m)
+    note = _python_note(m, nixpkgs)
+    if note:
+        logging.getLogger(__name__).warning("%s", note)
+    py_pkgs = [_PY_PKG_ALIASES.get(p, p) for p in _python_libs(m, project_dir=project_dir)]
     if not py_pkgs:
         return f"pkgs.{py}", ""
+    if py not in _PY_ATTR.values():
+        return f"pkgs.{py} pkgs.uv", _venv_python_hook(py, py_pkgs)
     # Reference each attr as ``p."name"`` (quoted) rather than
     # ``with p; [ name ]`` so hyphenated attrs (pytest-cov,
     # scikit-learn) don't parse as Nix subtraction.
@@ -812,7 +862,7 @@ def generate_flake(env: dict, *, nixpkgs: str = DEFAULT_NIXPKGS, project_dir=Non
         # python's is a `withPackages` expression, not a bare attr name.)
         sys_attrs = _LANG_ATTRS[lang] + sys_attrs
     elif lang == "python":
-        py_line, py_hook = _python_toolchain(m, project_dir)
+        py_line, py_hook = _python_toolchain(m, project_dir, nixpkgs)
         pkg_lines.append(py_line)
         env_lines += py_hook
     else:

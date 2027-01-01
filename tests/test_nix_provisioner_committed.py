@@ -75,13 +75,12 @@ def test_without_the_switch_the_text_is_the_same_as_before() -> None:
         *SHELLS.values(),
         {},
         {"language": "java"},
-        {"toolchain": {"python": "3.10"}},
     ]
     texts = "".join(flake_for(**dict(m)) for m in manifests)
-    # Made with the generator from before #4091.
+    # Made with the generator from before #4091. #4106 changed only the 3.11 shell.
     assert (
         hashlib.sha256(texts.encode()).hexdigest()
-        == "4b196dd0226c59be1694e0e4e9050647d67d53bdc446fb1f28d5ca29b4ee153a"
+        == "46016af1fa3e6ddc83fa164e6d21c36ca338629b515a99d42af5b928c062c6e9"
     )
     assert np.manifest_digest({"language": "go"}) == "b3ca1f6c81dc2d0f"
     assert np.manifest_digest({"language": "go", "provisioning": COMMITTED}) != "b3ca1f6c81dc2d0f"

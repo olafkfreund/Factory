@@ -153,12 +153,10 @@ def test_an_unpinnable_go_minor_falls_back_to_a_working_toolchain() -> None:
     assert 'GOTOOLCHAIN = "go1.22.0"' in f
 
 
-def test_unknown_python_version_installs_via_uv() -> None:
-    f = _flake(language="python", toolchain={"python": "3.9"})
-
-    assert _has_attr(f, "uv")
-    assert "uv venv --python 3.9" in f
-    assert "python313" not in f
+def test_unknown_python_version_is_refused() -> None:
+    """It used to be downloaded by uv, which cannot start in the runner image (#4106)."""
+    with pytest.raises(ProvisionError):
+        _flake(language="python", toolchain={"python": "3.9"})
 
 
 def test_known_python_version_uses_nix_interpreter() -> None:
