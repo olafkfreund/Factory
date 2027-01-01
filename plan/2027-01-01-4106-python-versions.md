@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 4317be51bf9baa6b
+spec_digest: 47b7c1bc3de414ce
 issue: 4106
 spec: spec/2027-01-01-4106-python-versions.md
 tiers:
