@@ -131,6 +131,11 @@ def test_the_same_version_in_two_spellings_is_one_version() -> None:
     assert has_attr(_committed(toolchain={"rust": "1.95", "cargo": "1.95.0"}), "cargo")
 
 
+def test_a_committed_rust_shell_can_build_a_crate_that_needs_openssl() -> None:
+    flake = _committed(language="rust")
+    assert has_attr(flake, "pkg-config") and has_attr(flake, "openssl")
+
+
 def test_a_jest_lane_has_node_and_an_attr_keeps_its_capitals() -> None:
     flake = _committed(system_packages=["jest", "llvmPackages.clang"])
     assert has_attr(flake, "nodejs_22") and has_attr(flake, "llvmPackages.clang")
