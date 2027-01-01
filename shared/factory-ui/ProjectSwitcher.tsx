@@ -5,6 +5,8 @@ export interface SwitcherProject {
   slug: string;
   name: string;
   repoLabel?: string | undefined;
+  /** The caller's role on this project (viewer, member, admin ...), from AIFactory. */
+  role?: string | undefined;
 }
 
 export interface ProjectSwitcherLabels {
@@ -124,6 +126,7 @@ export function ProjectSwitcher({
         <span className="f-project-switcher__option-name">{project.name}</span>
         {project.repoLabel && <span className="f-project-switcher__repo">{project.repoLabel}</span>}
       </span>
+      {project.role && <span className="f-project-switcher__role">{project.role}</span>}
       {project.slug === currentProject && <span className="f-project-switcher__check" aria-hidden>✓</span>}
     </li>
   );
