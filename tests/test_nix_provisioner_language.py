@@ -227,6 +227,16 @@ def test_rust_system_package_includes_cargo() -> None:
     assert _has_attr(f, "cargo")
 
 
+@pytest.mark.parametrize("env", [{"language": "rust"}, {"system_packages": ["rust"]}])
+def test_a_rust_shell_can_build_a_crate_that_needs_openssl(env: dict) -> None:
+    """openssl-sys finds OpenSSL through pkg-config, and the plan cannot know
+    that a dependency of a dependency needs it (#4102)."""
+    f = _flake(**env)
+
+    assert _has_attr(f, "pkg-config")
+    assert _has_attr(f, "openssl")
+
+
 def test_python_tokens_supply_an_interpreter_outside_python() -> None:
     f = _flake(language="rust", system_packages=["python", "pip"])
 
