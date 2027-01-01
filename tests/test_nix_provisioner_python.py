@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -65,7 +66,7 @@ def test_the_note_names_both_versions() -> None:
         {"language": "rust", "toolchain": {"python": "3.12.4"}},
     ],
 )
-def test_no_note_when_nothing_stands_in(env: dict) -> None:
+def test_no_note_when_nothing_stands_in(env: dict[str, Any]) -> None:
     assert nix_provisioner.python_version_note(env) is None
 
 
@@ -112,7 +113,7 @@ def test_another_nixpkgs_revision_gets_no_patch_claim(
         {"language": "cobol", "toolchain": {"python": "3.12.4"}},
     ],
 )
-def test_the_note_refuses_what_the_flake_refuses(env: dict) -> None:
+def test_the_note_refuses_what_the_flake_refuses(env: dict[str, Any]) -> None:
     with pytest.raises(ProvisionError):
         nix_provisioner.generate_flake(dict(env))
     with pytest.raises(ProvisionError):
