@@ -1792,26 +1792,38 @@ def test_live_acceptance_requires_designer_before_preflight(monkeypatch, capsys)
     assert "--designer-checkout and --designer-python" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("provider", ["claude", "codex", "agy"])
+@pytest.mark.parametrize("entry_point", ["--designer-preflight", "--live"])
+@pytest.mark.parametrize("billing_flags", [[], ["--designer-billing-mode", "subscription"]])
+@pytest.mark.parametrize("provider", [None, "claude", "codex", "agy"])
 def test_unverified_subscription_refuses_before_remote_or_profile_access(
-    provider, monkeypatch, capsys
+    provider, billing_flags, entry_point, monkeypatch, capsys
 ):
-    for name in ("pinned_designer", "run_live", "GitHub", "Services"):
+    for name in ("pinned_designer", "run_live", "Registry", "GitHub", "Services"):
         monkeypatch.setattr(run, name, lambda *_, **__: pytest.fail("unexpected access"))
+    provider_flags = ["--designer-provider", provider] if provider else []
+    with pytest.raises(SystemExit) as stopped:
+        run.main(["--slice", "acceptance-pilot", entry_point, *provider_flags, *billing_flags])
+    assert stopped.value.code == 1
+    assert f"{provider or 'claude'} subscription designer unavailable" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("entry_point", ["--designer-preflight", "--live"])
+@pytest.mark.parametrize("provider", [None, "codex", "agy"])
+def test_metered_requires_explicit_claude(provider, entry_point, capsys):
+    provider_flags = ["--designer-provider", provider] if provider else []
     with pytest.raises(SystemExit) as stopped:
         run.main(
             [
                 "--slice",
                 "acceptance-pilot",
-                "--designer-preflight",
-                "--designer-provider",
-                provider,
+                entry_point,
                 "--designer-billing-mode",
-                "subscription",
+                "metered",
+                *provider_flags,
             ]
         )
     assert stopped.value.code == 1
-    assert f"{provider} subscription designer unavailable" in capsys.readouterr().err
+    assert "only Claude supports the metered designer route" in capsys.readouterr().err
 
 
 @pytest.fixture
