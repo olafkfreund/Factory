@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_digest: 47b7c1bc3de414ce
+intent_digest: 6a55fe65f2034340
 issue: 4106
 intent: intent/2027-01-01-4106-python-versions.md
 ---
