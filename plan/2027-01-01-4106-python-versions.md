@@ -1,6 +1,5 @@
 ---
-status: approved
-approved_digest: 4317be51bf9baa6b
+status: draft
 spec_digest: 47b7c1bc3de414ce
 issue: 4106
 spec: spec/2027-01-01-4106-python-versions.md
@@ -14,6 +13,8 @@ files:
   - plan/2027-01-01-4106-python-versions.md
   - scripts/nix_provisioner.py
   - tests/test_nix_provisioner_python.py
+  - tests/test_nix_provisioner_committed.py
+  - tests/test_nix_provisioner_language.py
 dependencies: []
 ---
 
@@ -59,6 +60,12 @@ Revert the commit, then re-copy into the consumers.
 - Proof (here because the hub's approval digest covers `## Evidence`): tests red 16 failed, 75 passed;
   green 91 passed. `nix develop` of a generated 3.11 flake with `requests`: Python 3.11.15 from the
   store, 1 test passed. With a package that does not exist: exit 1, the command did not run.
+- `python_version_note` takes `nixpkgs=` like `generate_flake`.
+- codex r1: 4 findings
+- codex r1 F1 `python: ""` silently gave 3.13 => fixed (`pytest tests/test_nix_provisioner*.py` → 101 passed)
+- codex r1 F2 the note claimed the default pin's patch on another revision => fixed (same run)
+- codex r1 F3 the note accepted what generate_flake refuses => fixed (same run)
+- codex r1 F4 two changed tests were missing from `files:` => fixed (added; plan needs re-approval)
 
 ## Evidence
 

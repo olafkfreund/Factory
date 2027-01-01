@@ -317,11 +317,11 @@ def _python_attr(m: Manifest) -> str:
 
     A patch pin gets the pinned patch of its minor (see ``python_version_note``).
     The versions are those of ``_COMMITTED_TOOLS``, which a test checks against
-    the pin. No version at all means 3.13.
+    the pin. Only a missing key means 3.13.
     """
-    ver = m.toolchain.get("python")
-    if ver in (None, ""):
+    if "python" not in m.toolchain:
         return "python313"
+    ver = m.toolchain["python"]
     # A range or a number is no version: it falls through to the refusal.
     valid = isinstance(ver, str) and _VERSION_RE.fullmatch(ver)
     minor = ver.split(".")[:2] if valid else None
@@ -335,22 +335,35 @@ def _python_attr(m: Manifest) -> str:
     )
 
 
-def _python_note(m: Manifest) -> str | None:
-    ver = m.toolchain.get("python")
-    if not ver or (m.language or "python").lower() != "python":
+def _python_note(m: Manifest, nixpkgs: str) -> str | None:
+    if "python" not in m.toolchain or (m.language or "python").lower() != "python":
         return None
     used = _COMMITTED_TOOLS["python"][_python_attr(m)]
-    if ver in (used, used.rsplit(".", 1)[0]):  # the pinned patch, or only the minor
+    ver = m.toolchain["python"]
+    minor = used.rsplit(".", 1)[0]
+    if ver == minor:
+        return None
+    # The patch in the table is only known for the default pin.
+    if nixpkgs != DEFAULT_NIXPKGS:
+        return (
+            f"Python {ver} was asked for; this nixpkgs revision's {minor} is used, "
+            "its patch release is not checked."
+        )
+    if ver == used:
         return None
     return f"Python {ver} was asked for; the pinned nixpkgs has {used}, which is used."
 
 
-def python_version_note(env: dict) -> str | None:
-    """One line when the pinned patch stands in for the asked one, else None.
+def python_version_note(env: dict, *, nixpkgs: str = DEFAULT_NIXPKGS) -> str | None:
+    """One line when the asked patch is not what is known to run, else None.
 
-    For a consumer's check evidence. Raises ProvisionError like ``generate_flake``.
+    For a consumer's check evidence. Refuses exactly what ``generate_flake``
+    refuses for the same manifest and revision, because it renders it first.
     """
-    return _python_note(Manifest.from_contract(env))
+    generate_flake(env, nixpkgs=nixpkgs)
+    m = Manifest.from_contract(env)
+    # A committed flake locks exact versions: nothing stands in for another.
+    return None if m.provisioning_committed else _python_note(m, nixpkgs)
 
 
 # go toolchain version -> nixpkgs attr. Bare `go` tracks the pinned nixpkgs'
@@ -613,7 +626,9 @@ def _venv_python_hook(py: str, py_pkgs: list[str]) -> str:
     )
 
 
-def _python_toolchain(m: Manifest, project_dir: Path | str | None = None) -> tuple[str, str]:
+def _python_toolchain(
+    m: Manifest, project_dir: Path | str | None = None, nixpkgs: str = DEFAULT_NIXPKGS
+) -> tuple[str, str]:
     """(package line, shellHook) for the Python branch.
 
     The Nix interpreter with its libs via withPackages. For 3.11 the pin's
@@ -621,7 +636,7 @@ def _python_toolchain(m: Manifest, project_dir: Path | str | None = None) -> tup
     not supported for interpreter python3.11"), so its libs go into a venv.
     """
     py = _python_attr(m)
-    note = _python_note(m)
+    note = _python_note(m, nixpkgs)
     if note:
         logging.getLogger(__name__).warning("%s", note)
     py_pkgs = [_PY_PKG_ALIASES.get(p, p) for p in _python_libs(m, project_dir=project_dir)]
@@ -843,7 +858,7 @@ def generate_flake(env: dict, *, nixpkgs: str = DEFAULT_NIXPKGS, project_dir=Non
         # python's is a `withPackages` expression, not a bare attr name.)
         sys_attrs = _LANG_ATTRS[lang] + sys_attrs
     elif lang == "python":
-        py_line, py_hook = _python_toolchain(m, project_dir)
+        py_line, py_hook = _python_toolchain(m, project_dir, nixpkgs)
         pkg_lines.append(py_line)
         env_lines += py_hook
     else:

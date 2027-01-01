@@ -76,3 +76,44 @@ def test_other_versions_are_refused_with_the_ones_that_work(version: str) -> Non
 
     for works in ("3.11", "3.12", "3.13", "3.14"):
         assert works in str(exc.value)
+
+
+OTHER_PIN = "github:NixOS/nixpkgs/" + "0" * 40
+COMMITTED_NIX = {"method": "nix", "generated": True, "committed": True}
+
+
+@pytest.mark.parametrize("version", ["", None, False, 3.12])
+def test_a_present_but_malformed_version_is_refused_not_defaulted(version: object) -> None:
+    with pytest.raises(ProvisionError) as exc:
+        _flake(language="python", toolchain={"python": version})
+
+    assert "3.11, 3.12, 3.13, 3.14" in str(exc.value)
+
+
+@pytest.mark.parametrize("asked", ["3.12.4", "3.12.13"])
+def test_another_nixpkgs_revision_gets_no_patch_claim(
+    asked: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    env = {"toolchain": {"python": asked}, "provisioning": {"method": "nix"}}
+    with caplog.at_level(logging.WARNING):
+        nix_provisioner.generate_flake(env, nixpkgs=OTHER_PIN)
+    note = nix_provisioner.python_version_note(env, nixpkgs=OTHER_PIN)
+
+    assert note and asked in note and note in caplog.text
+    assert "3.12.13, which" not in note and "has 3.12.13" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"toolchain": {"python": "3.12.4"}, "provisioning": COMMITTED_NIX},
+        {"toolchain": {"python": False}},
+        {"toolchain": {"python": ""}},
+        {"language": "cobol", "toolchain": {"python": "3.12.4"}},
+    ],
+)
+def test_the_note_refuses_what_the_flake_refuses(env: dict) -> None:
+    with pytest.raises(ProvisionError):
+        nix_provisioner.generate_flake(dict(env))
+    with pytest.raises(ProvisionError):
+        nix_provisioner.python_version_note(env)
