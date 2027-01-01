@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -228,7 +229,7 @@ def test_rust_system_package_includes_cargo() -> None:
 
 
 @pytest.mark.parametrize("env", [{"language": "rust"}, {"system_packages": ["rust"]}])
-def test_a_rust_shell_can_build_a_crate_that_needs_openssl(env: dict) -> None:
+def test_a_rust_shell_can_build_a_crate_that_needs_openssl(env: dict[str, Any]) -> None:
     """openssl-sys finds OpenSSL through pkg-config, and the plan cannot know
     that a dependency of a dependency needs it (#4102)."""
     f = _flake(**env)
