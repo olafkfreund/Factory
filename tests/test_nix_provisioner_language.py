@@ -237,6 +237,16 @@ def test_a_rust_shell_can_build_a_crate_that_needs_openssl(env: dict) -> None:
     assert _has_attr(f, "openssl")
 
 
+@pytest.mark.parametrize("language", ["rust", "go", ""])
+def test_rust_tools_named_by_hand_come_with_openssl_too(language: str) -> None:
+    """The committed form reads `rustc` and `cargo` as Rust; the task form must
+    build the same crates, and keep the tools as named."""
+    f = _flake(language=language, system_packages=["rustc", "cargo", "pkg-config"])
+
+    for attr in ("rustc", "cargo", "pkg-config", "openssl"):
+        assert f.count(f"pkgs.{attr}\n") == 1, attr
+
+
 def test_python_tokens_supply_an_interpreter_outside_python() -> None:
     f = _flake(language="rust", system_packages=["python", "pip"])
 

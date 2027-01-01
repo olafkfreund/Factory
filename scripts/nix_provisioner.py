@@ -435,6 +435,9 @@ def _system_pkg_attrs(m: Manifest, lang: str) -> list[str]:
             attrs.append(_SYSTEM_PKG_ALIASES[package])
         elif package in _LANG_ATTRS:
             attrs.extend(_LANG_ATTRS[package])
+        elif package in ("rustc", "cargo"):
+            # The tool as named, and what a crate needs to build (#4102).
+            attrs.extend([package, "pkg-config", "openssl"])
         else:
             attrs.append(package)
     return attrs
