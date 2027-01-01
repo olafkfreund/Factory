@@ -313,8 +313,8 @@ def _needs_jest(m: Manifest) -> bool:
     return "jest" in hay
 
 
-# One requires-python clause, or Poetry's `^X.Y` (#4109). `.*` goes with `==` and `!=`.
-_PY_CLAUSE_RE = re.compile(r"\s*(>=|<=|>|<|==|!=|~=|\^)\s*([0-9]+(?:\.[0-9]+){0,2})(\.\*)?\s*")
+# One requires-python clause, or Poetry's `^X.Y` and `~X.Y` (#4109). `.*` goes with `==` and `!=`.
+_PY_CLAUSE_RE = re.compile(r"\s*(>=|<=|>|<|==|!=|~=|~|\^)\s*([0-9]{1,4}(?:\.[0-9]{1,4}){0,2})(\.\*)?\s*")
 _PY_COMPARE = {
     ">=": operator.ge,
     "<=": operator.le,
@@ -344,8 +344,9 @@ def _meets(version: tuple[int, ...], clause: str) -> bool:
     if op == "==":
         return len(want) > 1 and prefix
     padded = want + (0,) * (3 - len(want))
-    if op in ("~=", "^"):  # X.Y and later, within X
-        return len(want) == 2 and version >= padded and version[0] == want[0]  # noqa: PLR2004
+    if op in ("~=", "^", "~"):  # this or later, within the part that is fixed
+        fixed = {"~=": len(want) - 1, "^": 1, "~": 2}[op]
+        return len(want) > 1 and version >= padded and version[:fixed] == want[:fixed]
     return bool(_PY_COMPARE[op](version, padded))
 
 
@@ -353,7 +354,7 @@ def _python_in_range(wanted: object) -> str | None:
     """The first attr of the table, in its order, that meets a version range."""
     if not isinstance(wanted, str):
         return None
-    clauses = wanted.split(",")
+    clauses = wanted.strip().removesuffix(",").split(",")
     for attr, pinned in _COMMITTED_TOOLS["python"].items():
         version = tuple(int(part) for part in pinned.split("."))
         if all(_meets(version, clause) for clause in clauses):

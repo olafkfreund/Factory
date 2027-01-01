@@ -142,6 +142,11 @@ def test_the_note_refuses_what_the_flake_refuses(env: dict[str, object]) -> None
         (" == 3.11 ", "python311"),
         ("==3.14.4", "python314"),
         ("==3.12,>=3.11", "python312"),
+        (">=3.11,", "python313"),
+        ("~=3.12.0", "python312"),
+        ("^3.11.4", "python313"),
+        ("~3.11", "python311"),
+        ("~3.12.3,", "python312"),
     ],
 )
 def test_a_range_picks_the_first_python_that_meets_it(
@@ -163,7 +168,9 @@ def test_a_range_picks_the_first_python_that_meets_it(
     [
         "<3.11",
         ">=3.15",
-        ">=3.11,",
+        ",",
+        ">=3.11,,<3.13",
+        ">=" + "9" * 5000,
         ">=3.*",
         "===3.12.13",
         "==3",
