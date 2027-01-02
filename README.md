@@ -28,18 +28,18 @@ tool. Each service has its own repository.
 
 ## Status on 2 January 2027
 
-Between 28 December 2026 and 2 January 2027 the pipeline was given fourteen cards, each asking for a small,
+Between 28 December 2026 and 2 January 2027 the pipeline was given fifteen cards, each asking for a small,
 complete app in an empty repository.
 
 - **Works:** a card starts planning, an approved plan starts the build, a clean build opens a pull
-  request and hands over to testing. Seven of the fourteen cards reached Done without help after the plan was approved.
-  Six of them passed every check, and three were clean: every test accepted, no known fault (an app in Go, one in TypeScript, one
-  in Rust). All eleven builds that were measured pass an acceptance test the pipeline never saw.
+  request and hands over to testing. Eight of the fifteen cards reached Done without help after the plan was approved.
+  Seven of them passed every check, and three were clean: every test accepted, no known fault (an app in Go, one in TypeScript, one
+  in Rust). All twelve builds that were measured pass an acceptance test the pipeline never saw.
 - **Needs a person:** approving the plan of a planned card (a card marked low or medium
   difficulty and moved straight to Ready is coded without a plan), answering a coder's question, deciding about a blocked
   card, merging the pull request. From AIFactory 3.30.3 on, a question that has a suggested answer
   and asks for no permission goes on with that answer after the time limit.
-- **Not proven yet:** a clean run every time. Eight of the fourteen runs did not pass, and no Python app has had a clean
+- **Not proven yet:** a clean run every time. Eight of the fifteen runs did not pass, and no Python app has had a clean
   run yet. No run deployed anything, and RFactory took no part in the runs.
 
 The versions are on the release page of each service's repository.
@@ -65,7 +65,7 @@ CFactory ──────▶ PFactory ──────▶ AIFactory ──�
 
 [One run](https://factory.freundcloud.com/one-run/) follows one card, an uptime monitor called
 Pulseboard, from the brief to the point where it stopped: the times, the plan, the code, the tests,
-the cost, every step a person took, and a table of all fourteen runs. The code of each run is public,
+the cost, every step a person took, and a table of all fifteen runs. The code of each run is public,
 for example [e2e-20261230-pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard).
 
 ## Quick start
