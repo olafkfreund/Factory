@@ -297,3 +297,52 @@ def test_pipeline_strip_stage_fits_a_phone() -> None:
     # The phone rules exist once, inside the block: nothing changes from 640px up.
     for rule in ("flex-wrap: wrap; row-gap: var(--f-space-1)", "overflow-wrap: anywhere"):
         assert css.count(rule) == narrow.count(rule) == 1
+
+
+def test_collapsed_card_gives_its_title_the_room() -> None:
+    """A narrow collapsed card showed one letter of its title (Factory#3873)."""
+    raw = (_REPO_ROOT / "shared/factory-ui/shell.css").read_text(encoding="utf-8")
+    css = re.sub(r"/\*.*?\*/", "", raw, flags=re.DOTALL)
+    assert _declarations(css, ".f-card--collapsed").get("container") == "f-card / inline-size"
+    # The age goes first, then the status badge; the title and chevron stay.
+    age = "\n".join(_media_blocks_for(css, "@container f-card (max-width: 360px)"))
+    assert _declarations(age, ".f-card--collapsed .f-card__age").get("display") == "none"
+    badge = "\n".join(_media_blocks_for(css, "@container f-card (max-width: 280px)"))
+    # Hidden from sight only: a screen reader still hears the status.
+    hidden = _declarations(badge, ".f-card--collapsed .f-card__badge")
+    assert hidden.get("position") == "absolute"
+    assert hidden.get("clip-path") == "inset(50%)"
+    assert "display" not in hidden
+
+
+def _media_blocks_for(css: str, at_rule: str) -> list[str]:
+    return re.findall(rf"{re.escape(at_rule)}\s*\{{((?:[^{{}}]*\{{[^{{}}]*\}})*)\s*\}}", css)
+
+
+def test_a_long_project_name_cannot_widen_the_top_bar() -> None:
+    """A long name pushed the page sideways, and the bar overlapped itself (Factory#3873)."""
+    raw = (_REPO_ROOT / "shared/factory-ui/shell.css").read_text(encoding="utf-8")
+    css = re.sub(r"/\*.*?\*/", "", raw, flags=re.DOTALL)
+    trigger = _declarations(css, ".f-project-switcher__trigger")
+    assert trigger.get("min-width") == "0"
+    switcher = _declarations(css, ".f-topbar__crumbs .f-project-switcher")
+    # Basis 0: the view name takes its width first, the project name the rest.
+    assert switcher.get("flex") == "1 1 0"
+    # Cut for the eye only: the text stays whole for a screen reader.
+    assert _declarations(css, ".f-project-switcher__name").get("text-overflow") == "ellipsis"
+    # The controls keep their width; the bar takes two rows before they collide.
+    assert _declarations(css, ".f-topbar__right").get("flex-shrink") == "0"
+    two_rows = re.search(r"@media \(max-width: (\d+)px\) \{\s*\.f-topbar \{\s*display: grid;", css)
+    # 1280px, a common laptop, is one row.
+    assert two_rows is not None and int(two_rows[1]) == 1139
+    # One row is bought with words only: the version and every control stay.
+    one_row = "\n".join(
+        block
+        for width in (1359, 1299, 1219)
+        for block in _media_blocks_for(css, f"@media (max-width: {width}px)")
+    )
+    assert ".f-topbar__version" not in one_row
+    assert _declarations(one_row, ".f-topbar__search").get("font-size") == "0"
+    # Two rows right-align the switcher: its open menu must not hang off the screen.
+    two_row_block = "\n".join(_media_blocks_for(css, "@media (max-width: 1139px)"))
+    assert _declarations(two_row_block, ".f-project-switcher__popover").get("right") == "0"
