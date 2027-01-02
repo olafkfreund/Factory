@@ -43,9 +43,9 @@ to it. Times are UTC.
 The run did not pass: the card has to finish without help after the plan is approved, and it did
 not. [The full story, with every human step]({{ '/one-run/' | relative_url }}).
 
-## Status on 31 December 2026 {#status}
+## Status on 2 January 2027 {#status}
 
-Taken from five recorded runs between 28 and 31 December 2026.
+Taken from [fourteen recorded runs]({{ '/one-run/' | relative_url }}#all-runs) between 28 December 2026 and 2 January 2027.
 
 <div class="status-strip" markdown="0">
   <div>
@@ -53,7 +53,9 @@ Taken from five recorded runs between 28 and 31 December 2026.
     <ul>
       <li>A card starts planning, and an approved plan starts the build.</li>
       <li>A clean build opens a pull request and hands over to testing.</li>
-      <li>Three built apps passed an acceptance test the pipeline never saw: 18 of 18, 14 of 14 and 22 of 22.</li>
+      <li>A card can go from an approved plan to Done without help: seven of fourteen runs did, and six of them passed every check.</li>
+      <li>Three of these runs were clean, with an app in Go, in TypeScript and in Rust: every test accepted, no known fault.</li>
+      <li>All eleven builds that were measured pass an acceptance test the pipeline never saw.</li>
       <li>Testing stopped a build that was not finished.</li>
     </ul>
   </div>
@@ -69,7 +71,7 @@ Taken from five recorded runs between 28 and 31 December 2026.
   <div class="is-open">
     <h3>Not proven yet</h3>
     <ul>
-      <li>A card that reaches Done without help after the plan is approved: none of five runs did.</li>
+      <li>A clean run every time: eight of fourteen runs did not pass, and no Python app has had a clean run yet.</li>
       <li>Deployment: no run deployed anything.</li>
       <li>RFactory took no part in these runs.</li>
     </ul>
