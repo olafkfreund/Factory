@@ -11,8 +11,8 @@ every outage. This page follows that card through the pipeline on 30 December 20
 services did, where a person stepped in, and why the card stopped.
 
 <p class="verdict" markdown="1">**Result: not passed.** The app works, but the card stopped as
-blocked and needed a person. Seven later runs reached Done by themselves after the plan was
-approved. [All fourteen runs](#all-runs) are listed below, the failed ones too.</p>
+blocked and needed a person. Eight later runs reached Done by themselves after the plan was
+approved. [All fifteen runs](#all-runs) are listed below, the failed ones too.</p>
 
 ## What counts as passed
 
@@ -156,11 +156,11 @@ Between step 4 and step 5 nobody touched the run.
 
 ## All runs {#all-runs}
 
-Fourteen runs up to 2 January 2027: six different apps in Python, Go, TypeScript and Rust, each run in its own public
+Fifteen runs up to 2 January 2027: six different apps in Python, Go, TypeScript and Rust, each run in its own public
 repository.
 
-- **Six passed** by the three points above.
-- Three of the six are also **clean**: TFactory accepted every test it wrote, and we know of no wrong behaviour of the
+- **Seven passed** by the three points above.
+- Three of the seven are also **clean**: TFactory accepted every test it wrote, and we know of no wrong behaviour of the
   app. They are a Go, a TypeScript and a Rust app.
 - **Eight did not pass.** No Python app has passed clean yet.
 
@@ -182,6 +182,7 @@ repository.
 | 12 | 1 Jan 2027 | [Pulseboard](https://github.com/olafkfreund/e2e-20270101-pulseboard-5), same brief | Not run | Not reached | No | The build took 57 minutes, its access to GitHub ended before it could push, and the app was lost. |
 | 13 | 2 Jan 2027 | [Pulseboard](https://github.com/olafkfreund/e2e-20270102-pulseboard-6), same brief | 22 of 22 | 20 of 21 accepted, 1 not run | Yes | Done, but not passed: one test never ran, because the cluster did not answer for a moment. |
 | 14 | 2 Jan 2027 | [snapdiff](https://github.com/olafkfreund/e2e-20270102-snapdiff-3), same brief | 28 of 28 | 14 of 14 accepted | Yes | **Passed, clean.** 42 minutes from the approval to Done. |
+| 15 | 2 Jan 2027 | [Pulseboard](https://github.com/olafkfreund/e2e-20270102-pulseboard-7), Python, same brief | 22 of 22 | 21 of 23 accepted, 2 flagged | Yes | **Passed**, not clean: the app has faults in rare cases that the hidden test does not cover, see below. 1 hour 48 minutes from the approval to Done. |
 
 </div>
 
@@ -214,15 +215,19 @@ What each run changed:
 - **Run 13** led to test jobs that survive a short outage of the cluster
   ([TFactory #2086](https://github.com/olafkfreund/TFactory/issues/2086)).
 - **Run 14**: one test that TFactory added breaks a style rule of Rust's `clippy`. The app's own code does not.
+- **Run 15**: the access to GitHub ended during the build again. This time AIFactory kept the work and delivered it by
+  itself. Reading the app against its brief afterwards found faults in rare cases: it accepts an address with a space in
+  the host name, a monitor number too large for the database gives error 500 instead of 404, and a redirect to an unusable
+  address counts as a failed check. One of the two flagged tests only expects an error, a kind of test whose strength
+  TFactory could not check ([TFactory #2091](https://github.com/olafkfreund/TFactory/issues/2091)).
 
 From run 5 on, the operator entered the approval on the owner's standing permission; the owner did not read each plan.
-All fourteen runs used the same installation, on one machine.
+All fifteen runs used the same installation, on one machine.
 
 <!-- next run: add one row to the table above and one bullet here -->
 
 ## What comes next
 
-Run 15 uses the Pulseboard brief again, with the fixes from run 13. Its row will be added to the
-table, whatever the result.
+Run 16 asks for a Python app again. Its row will be added to the table, whatever the result.
 
 Want to try it? [Get started]({{ '/run-locally/' | relative_url }}).
