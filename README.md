@@ -26,23 +26,23 @@ This repository is the hub of the project. It holds what the services share: the
 contracts between the services, the coding standards, the CI scripts and the `factory` command line
 tool. Each service has its own repository.
 
-## Status on 31 December 2026
+## Status on 2 January 2027
 
-Between 28 and 31 December 2026 the pipeline was given five cards, each asking for a small,
+Between 28 December 2026 and 2 January 2027 the pipeline was given fourteen cards, each asking for a small,
 complete app in an empty repository.
 
 - **Works:** a card starts planning, an approved plan starts the build, a clean build opens a pull
-  request and hands over to testing. Three of the built apps passed an acceptance test the
-  pipeline never saw (18 of 18, 14 of 14, 22 of 22).
+  request and hands over to testing. Seven of the fourteen cards reached Done without help after the plan was approved.
+  Six of them passed every check, and three were clean: every test accepted, no known fault (an app in Go, one in TypeScript, one
+  in Rust). All eleven builds that were measured pass an acceptance test the pipeline never saw.
 - **Needs a person:** approving the plan of a planned card (a card marked low or medium
   difficulty and moved straight to Ready is coded without a plan), answering a coder's question, deciding about a blocked
   card, merging the pull request. From AIFactory 3.30.3 on, a question that has a suggested answer
   and asks for no permission goes on with that answer after the time limit.
-- **Not proven yet:** a card that reaches Done without help after the plan is approved. None of the five
-  runs did. The fifth is paused at a question from the coder. No run deployed anything, and RFactory took no part in
-  the runs.
+- **Not proven yet:** a clean run every time. Eight of the fourteen runs did not pass, and no Python app has had a clean
+  run yet. No run deployed anything, and RFactory took no part in the runs.
 
-Released versions: PFactory 0.11.2, AIFactory 3.30.2 (3.30.3 is on its way), TFactory 0.15.6.
+The versions are on the release page of each service's repository.
 
 ## The five services
 
@@ -65,7 +65,7 @@ CFactory ──────▶ PFactory ──────▶ AIFactory ──�
 
 [One run](https://factory.freundcloud.com/one-run/) follows one card, an uptime monitor called
 Pulseboard, from the brief to the point where it stopped: the times, the plan, the code, the tests,
-the cost, every step a person took, and a table of all five runs. The code of each run is public,
+the cost, every step a person took, and a table of all fourteen runs. The code of each run is public,
 for example [e2e-20261230-pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard).
 
 ## Quick start

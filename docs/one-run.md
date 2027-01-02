@@ -11,8 +11,8 @@ every outage. This page follows that card through the pipeline on 30 December 20
 services did, where a person stepped in, and why the card stopped.
 
 <p class="verdict" markdown="1">**Result: not passed.** The app works, but the card stopped as
-blocked and needed a person. So far no run has finished by itself after the plan was approved.
-[All runs](#all-runs) are listed below.</p>
+blocked and needed a person. Seven later runs reached Done by themselves after the plan was
+approved. [All fourteen runs](#all-runs) are listed below, the failed ones too.</p>
 
 ## What counts as passed
 
@@ -27,8 +27,8 @@ The hidden acceptance test was written and locked with a checksum before the bui
 pipeline never sees it. A small reference version of the app passes it 22 of 22, and six
 deliberately broken versions each fail the matching test. Its content is not published, so that it
 stays hidden for later runs. Its SHA-256 is
-`a9a0a196da005179eab71db9a7bc80a134eb367a739021433abecf3c1f282cb2`, the same for runs 3 to 5, so
-it can be checked once the test is published.
+`a9a0a196da005179eab71db9a7bc80a134eb367a739021433abecf3c1f282cb2`, the same for every
+Pulseboard run, so it can be checked once the test is published.
 
 ## The card
 
@@ -156,17 +156,32 @@ Between step 4 and step 5 nobody touched the run.
 
 ## All runs {#all-runs}
 
-Five runs so far, three different apps, each in its own public repository. None has passed.
+Fourteen runs up to 2 January 2027: six different apps in Python, Go, TypeScript and Rust, each run in its own public
+repository.
+
+- **Six passed** by the three points above.
+- Three of the six are also **clean**: TFactory accepted every test it wrote, and we know of no wrong behaviour of the
+  app. They are a Go, a TypeScript and a Rust app.
+- **Eight did not pass.** No Python app has passed clean yet.
 
 <div class="table-wrap table-wrap--wide" markdown="1">
 
-| Run | Date | App | Hidden test | TFactory's tests | Finished by itself | Where it stopped |
+| Run | Date | App | Hidden test | TFactory's tests | Finished by itself | Result |
 |---|---|---|---|---|---|---|
 | 1 | 28 Dec 2026 | [Roombook](https://github.com/olafkfreund/e2e-20261228-roombook), room booking | 18 of 18 | 2 of 17 rejected | No | Sent to a person: three packages without a version limit. A person also had to start the planning, reword the brief twice for the plan review and pass the plan on by hand. |
 | 2 | 29 to 30 Dec 2026 | [Stockroom](https://github.com/olafkfreund/e2e-20261229-stockroom), stock keeping | 14 of 14 | 26 of 26 ran | No | Blocked for one reason: four packages without a version limit. No help after the approval. |
 | 3 | 30 Dec 2026 | [Pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard), uptime monitor | 22 of 22 | 19 of 21 ran | No | Blocked: two tests did not run. The story above. |
 | 4 | 30 Dec 2026 | [Pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard-2), same brief | Not run | 16 of 18 ran | No | AIFactory stopped after 2 of 9 steps and still reported the code as done. TFactory refused the unfinished app and blocked the card. |
-| 5 | 30 to 31 Dec 2026 | [Pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard-3), same brief | Not run yet | Not reached | No, still open | Paused after 9 of 11 steps: the coder found a bug in the app's scheduler and asked a person how to go on. By 31 December nobody had answered. |
+| 5 | 30 to 31 Dec 2026 | [Pulseboard](https://github.com/olafkfreund/e2e-20261230-pulseboard-3), same brief | 22 of 22 | Not reached | No | Waited for an answer after 9 of 11 steps, went on with a release in between, then AIFactory's final checks crashed. The card was blocked. |
+| 6 | 31 Dec 2026 | [Tally](https://github.com/olafkfreund/e2e-20261231-tally), log reports, Go | 21 of 21 | 14 of 16 accepted, 2 rejected | Yes | **Passed.** Both rejected tests were wrong, the app is right. |
+| 7 | 31 Dec 2026 | [Splitpot](https://github.com/olafkfreund/e2e-20261231-splitpot), shared costs, TypeScript | 20 of 20, see below | 14 of 14 accepted | Yes | **Passed, clean.** |
+| 8 | 31 Dec 2026 | [Pulseboard](https://github.com/olafkfreund/e2e-20261231-pulseboard-4), Python | 22 of 22 | 22 of 24 accepted, 1 flagged, 1 rejected | Yes | **Passed.** The rejected test was wrong, the app is right. |
+| 9 | 31 Dec 2026 | [snapdiff](https://github.com/olafkfreund/e2e-20261231-snapdiff), folder snapshots, Rust | Not run | Not reached | No | Blocked: the job for the final checks ran out of disk space, twice. |
+| 10 | 1 Jan 2027 | [snapdiff](https://github.com/olafkfreund/e2e-20261231-snapdiff-2), same brief | 28 of 28 | 14 of 14 accepted | Yes | **Passed**, not clean: the app replaces a symbolic link it should follow. The hidden test does not cover that. |
+| 11 | 1 Jan 2027 | [Tally](https://github.com/olafkfreund/e2e-20270101-tally-2), same brief | 21 of 21 | 14 of 14 accepted | Yes | **Passed, clean.** |
+| 12 | 1 Jan 2027 | [Pulseboard](https://github.com/olafkfreund/e2e-20270101-pulseboard-5), same brief | Not run | Not reached | No | The build took 57 minutes, its access to GitHub ended before it could push, and the app was lost. |
+| 13 | 2 Jan 2027 | [Pulseboard](https://github.com/olafkfreund/e2e-20270102-pulseboard-6), same brief | 22 of 22 | 20 of 21 accepted, 1 not run | Yes | Done, but not passed: one test never ran, because the cluster did not answer for a moment. |
+| 14 | 2 Jan 2027 | [snapdiff](https://github.com/olafkfreund/e2e-20270102-snapdiff-3), same brief | 28 of 28 | 14 of 14 accepted | Yes | **Passed, clean.** 42 minutes from the approval to Done. |
 
 </div>
 
@@ -185,13 +200,29 @@ What each run changed:
   as built at the time, the build then waited for a person and did not use the coder's suggested answer. The
   card did not show that it was waiting ([CFactory #771](https://github.com/olafkfreund/CFactory/issues/771)).
   AIFactory 3.30.3 changes that rule: a question nobody answers in time goes on with the coder's
-  own suggestion, unless it asks for permission or has no suggestion.
+  own suggestion, unless it asks for permission or has no suggestion. With it the build finished,
+  and the final checks crashed on a valid project file ([AIFactory #2636](https://github.com/olafkfreund/AIFactory/issues/2636)).
+- **Runs 6 to 9** were approved in the same minute. Two of them showed that TFactory could reject a right app because its
+  own test was wrong. It now repairs such a test ([TFactory #2066](https://github.com/olafkfreund/TFactory/issues/2066)).
+  Three of these four cards first stopped in the plan review, because PFactory misread words of the brief. Two were
+  solved in PFactory, one by splitting a sentence of the brief in two.
+- **Run 7**: on a machine with 128 cores one hidden test first ran into its time limit, 19 of 20, because the app's test
+  tool takes long to stop there. With 4 cores it is 20 of 20.
+- **Run 9** led to more disk space for the final checks ([AIFactory #2658](https://github.com/olafkfreund/AIFactory/issues/2658)).
+- **Run 12** led to builds that keep their work and get new access when the old one ends
+  ([AIFactory #2666](https://github.com/olafkfreund/AIFactory/issues/2666)).
+- **Run 13** led to test jobs that survive a short outage of the cluster
+  ([TFactory #2086](https://github.com/olafkfreund/TFactory/issues/2086)).
+- **Run 14**: one test that TFactory added breaks a style rule of Rust's `clippy`. The app's own code does not.
+
+From run 5 on, the operator entered the approval on the owner's standing permission; the owner did not read each plan.
+All fourteen runs used the same installation, on one machine.
 
 <!-- next run: add one row to the table above and one bullet here -->
 
 ## What comes next
 
-A sixth run with the same brief is planned once run five has ended and the fixes are released.
-Its row will be added to the table, whatever the result.
+Run 15 uses the Pulseboard brief again, with the fixes from run 13. Its row will be added to the
+table, whatever the result.
 
 Want to try it? [Get started]({{ '/run-locally/' | relative_url }}).
